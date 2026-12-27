@@ -11,6 +11,7 @@ import com.helm.launcher.map.Route
 import com.helm.launcher.map.Trek
 import com.helm.launcher.map.Via
 import com.helm.launcher.system.Update
+import com.helm.launcher.theme.Family
 import com.helm.launcher.theme.HelmTheme
 import com.helm.launcher.theme.Themes
 import com.helm.launcher.ui.Access
@@ -44,6 +45,15 @@ class NewShots : Shots() {
     }
 
     @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi") fun tinyRoute() = cabin("new-route-tiny", o, Space.Map, FormFactor.Landscape, FakeCockpit(journey = ready()))
+
+    /** The themes with their own layout, in their tightest places: Hindi, a choice of routes and Settings on the smallest screen. */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi") fun newThemesTight() = Themes.all.filter { it.look.family != Family.Classic }.forEach { t ->
+        Words.use(Language.Hindi)
+        cabin("new-hindi-${t.id}", t, Space.Map, FormFactor.Landscape, FakeCockpit(journey = FakeCockpit.going(900.0)))
+        Words.use(Language.English)
+        cabin("new-ready-${t.id}", t, Space.Map, FormFactor.Landscape, FakeCockpit(journey = ready()))
+        panel("new-settings-${t.id}", t) { SettingsScreen(SettingsPage.Driving, {}, FakeCockpit.sample, FormFactor.Landscape, true, false, access, { it }, NoSettings) {} }
+    }
 
     private fun spaces(name: String, theme: HelmTheme, form: FormFactor) {
         Words.use(Language.Hindi)

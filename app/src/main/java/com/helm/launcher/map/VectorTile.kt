@@ -12,7 +12,14 @@ enum class LabelKind { City, Town, Area, Road }
 
 /** Position and direction are in world units, so one label works at every zoom. */
 class MapLabel(val text: String, val kind: LabelKind, val x: Double, val y: Double, val dx: Double, val dy: Double, val rank: Int) {
-    var width = 0f
+    private var width = 0f
+    private var face: android.graphics.Typeface? = null
+
+    /** How wide the name is at a text size of 1. Labels outlive a change of theme, and every theme has its own font, so it is measured again for each. */
+    fun width(ink: android.graphics.Paint): Float {
+        if (width == 0f || face !== ink.typeface) { width = ink.measureText(text) / ink.textSize; face = ink.typeface }
+        return width
+    }
 }
 
 /**

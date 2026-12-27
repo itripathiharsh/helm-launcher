@@ -2,6 +2,7 @@ package com.helm.launcher.talk
 
 import com.helm.launcher.data.CarBook
 import com.helm.launcher.data.Fill
+import com.helm.launcher.data.Papers
 import com.helm.launcher.data.Person
 import com.helm.launcher.data.Place
 import com.helm.launcher.data.Space
@@ -10,6 +11,9 @@ import com.helm.launcher.data.Words
 import com.helm.launcher.map.Guide
 import com.helm.launcher.map.Trek
 import com.helm.launcher.system.Comms
+import com.helm.launcher.system.LinkState
+import com.helm.launcher.system.Obd
+import com.helm.launcher.system.posted
 import com.helm.launcher.system.Reach
 import com.helm.launcher.ui.Cockpit
 import com.helm.launcher.ui.SettingsPage
@@ -105,6 +109,12 @@ class Butler(private val k: Cockpit) {
         }
         is Order.Open -> Alike.find(o.app, k.allApps) { it.label }?.let { k.launch(it); Answer.None } ?: Answer("There is no app called ${o.app}", aloud = true)
         is Order.Tell -> tell(o.fact)
+        is Order.Paper -> {
+            val now = System.currentTimeMillis()
+            k.config.papers.filter { o.kind == null || it.kind == o.kind }.minByOrNull { it.until }?.let { Answer(Papers.say(it, now), aloud = true) }
+                ?: Answer("That date isn't saved yet", aloud = true, picks = listOf(Pick("Add it") { k.openSettings(SettingsPage.Car) }))
+        }
+        Order.Front -> { k.show(k.config.openOn); Answer.None }
         is Order.Filled -> {
             val f = Fill(System.currentTimeMillis(), o.cost, o.litres, full = o.full)
             k.logFuel(f)
@@ -206,6 +216,18 @@ class Butler(private val k: Cockpit) {
                 val days = ((d.at - System.currentTimeMillis()) / CarBook.DAY).toInt()
                 if (d.km <= 0 || days <= 0) "The service is due now" else if (d.km == Int.MAX_VALUE) "The service is due in $days days" else "The service is due in ${d.km} km or $days days"
             } ?: "Set the last service in My car first"
+            Fact.Limit -> c.posted(k.road())?.let { "The limit here is $it ${c.speedUnit.label}" } ?: if (c.roadLimits) "The limit of this road isn't on the map" else "Turn on speed limits in Settings first"
+            Fact.Tag -> c.tag?.let { "Your FASTag has ${CarBook.currency()}${it.balance.roundToInt()}" } ?: "Enter your FASTag balance in My car first"
+            Fact.Health -> k.health().let { h ->
+                val codes = h.codes
+                when {
+                    c.adapter == null -> "Connect a car reader in My car first"
+                    h.link != LinkState.On -> "The car reader doesn't answer"
+                    codes == null -> "The car hasn't said anything yet"
+                    codes.isEmpty() -> return Answer(listOfNotNull("No problems found", h.coolant?.let { "The engine is at ${c.temp(it.toFloat())}" }, h.volts?.let { "The battery has ${"%.1f".format(it)} V" }), aloud = true)
+                    else -> return Answer(codes.take(2).map { "$it: ${Words.tr(Obd.meaning(it))}" }, aloud = true)
+                }
+            }
             Fact.Speed -> k.drive().speedMps?.let { "${c.toDisplaySpeed(it).roundToInt()} ${c.speedUnit.label}" } ?: "There is no speed without GPS"
         }, aloud = true)
     }

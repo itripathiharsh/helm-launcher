@@ -1,10 +1,10 @@
 # Installing Helm on your head unit
 
-You need `Helm-2.2.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Helm-2.4.0.apk` and a USB stick. It takes about five minutes with the car parked.
 
-**Coming from 2.1.0?** Install 2.2.0 over it. Everything stays.
+**Coming from 2.1.0 or later?** Install 2.4.0 over it. Everything stays.
 
-**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.2.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.2.0, then tap **Load** on the same page.
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.4.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.4.0, then tap **Load** on the same page.
 
 ## 1. Install
 
@@ -34,8 +34,24 @@ Without this, the previous, play and next buttons still work, but Helm can't sho
 
 Tap **Turn on** next to *Voice*, then use the microphone in the menu bar. Settings > Voice lists what you can say and lets you choose Hindi or English.
 
-Helm listens only after you tap. It can do everything Helm has a button for, and open any app, but it can't press buttons inside other apps.
+Helm listens only after you tap, unless you switch on **Hey Helm** on the same page. Then you can say "Hey Helm" in any app: Helm comes to the front and listens. It needs *Appear on top* to come forward.
+The microphone stays on for that, and Android shows its sign. The sound is only checked on the unit and never kept.
+
+Helm can do everything Helm has a button for, and open any app, but it can't press buttons inside other apps.
 Messages are never sent before you say yes or press send yourself, and 112 is never called without your tap.
+
+## 5. Back from other apps
+
+Tap **Turn on** next to *Appear on top* on the first setup page. A small round Helm button then floats over Spotify, YouTube and every other app.
+Tap it to come back, hold it to talk, drag it where it doesn't bother you. Settings > Apps switches it off. It needs Android 8 or newer. Android hides every floating button inside its own settings and while it asks for a permission.
+
+## 6. Your car (optional)
+
+- **Papers:** Settings > My car. Enter the dates of insurance, PUC, licence and registration once, and the FASTag balance.
+- **Car reader:** plug a Bluetooth OBD2 adapter (ELM327) into the socket under the dashboard and switch the ignition on. Pair it in Android's Bluetooth settings, often with the code 1234 or 0000, then choose it under Settings > My car > *Plug-in car reader*. Adapters that only work with Wi-Fi or with iPhones don't work. Helm only reads the car and never changes anything in it.
+- **On the road:** Settings > Driving has the road's speed limit, speed cameras, breaks, louder at speed, and *Notice a crash*, which is off until you switch it on.
+
+*Notice a crash* is new and has not been proven in real crashes. A deep pothole may set it off and it can miss a real one, so never rely on it alone.
 
 ## If something doesn't work
 
@@ -52,6 +68,10 @@ Messages are never sent before you say yes or press send yourself, and 112 is ne
 | The navigation app stays in front | It is asking something, such as which route to take or its first-time questions. Answer once. *Appear on top* on the first setup page has to be on too |
 | The microphone does nothing | The unit needs a speech service. Install *Speech Services by Google* or the Google app, then check Settings > Voice |
 | Voice hears the wrong words | Settings > Voice > *I speak*. A microphone near the driver helps more than anything else |
+| "Hey Helm" doesn't react | Say it in English, a little slowly, with the music lower. Check that Settings > Voice > *Hey Helm* is on. Android may stop it after a restart until Helm has been on the screen once |
+| The Helm button doesn't show over other apps | Allow *Appear on top* on the first setup page, and check Settings > Apps > *Helm button over other apps* |
+| No speed limit is shown | The road's limit isn't on OpenStreetMap yet, which is true for many roads in India. Anyone can add it at openstreetmap.org |
+| The car reader doesn't answer | Ignition on, adapter pressed in fully, and no other app connected to it. Pair it again in Android if its light doesn't blink |
 | Buttons too small or too big | Settings > Home screen > *Button size* |
 | Anything feels slow | Settings > Home screen > *Fewer animations*, and use command 4 below |
 | Brightness slider only dims Helm | Settings > Setup > *Screen brightness* > Allow |
@@ -63,7 +83,7 @@ Messages are never sent before you say yes or press send yourself, and 112 is ne
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Helm-2.2.0.apk
+adb install -r Helm-2.4.0.apk
 ```
 
 ```powershell

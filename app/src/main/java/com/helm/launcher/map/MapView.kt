@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import com.helm.launcher.theme.MapPalette
+import com.helm.launcher.theme.Marker
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -147,7 +148,7 @@ private class MapPainter(private val store: TileStore, private val p: MapPalette
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = base
             textAlign = Paint.Align.CENTER
-            textSize = d * when (k) { LabelKind.City -> 26f; LabelKind.Town -> 22f; LabelKind.Area -> 18f; LabelKind.Road -> 18f }
+            textSize = d * (if (p.bold > 1f) 1.12f else 1f) * when (k) { LabelKind.City -> 26f; LabelKind.Town -> 22f; LabelKind.Area -> 18f; LabelKind.Road -> 18f }
             letterSpacing = if (k == LabelKind.Area) 0.04f else 0.01f
             strokeJoin = Paint.Join.ROUND
         }
@@ -156,6 +157,17 @@ private class MapPainter(private val store: TileStore, private val p: MapPalette
     private val names = HashMap<String, Offset>()
     private val two = FloatArray(4)
     private val puck = Path().apply { moveTo(0f, -1f); lineTo(0.72f, 0.82f); lineTo(0f, 0.42f); lineTo(-0.72f, 0.82f); close() }
+    private val dash = android.graphics.DashPathEffect(floatArrayOf(22f * d, 9f * d), 0f)
+    private val shape: Path = when (p.marker) {
+        // A dart with a deep notch.
+        Marker.Kite -> Path().apply { moveTo(0f, -1.15f); lineTo(0.80f, 0.95f); lineTo(0f, 0.30f); lineTo(-0.80f, 0.95f); close() }
+        Marker.Plane -> Path().apply {
+            val right = floatArrayOf(0f, -1.1f, 0.13f, -0.85f, 0.15f, -0.30f, 1.05f, 0.28f, 1.05f, 0.48f, 0.15f, 0.22f, 0.11f, 0.72f, 0.42f, 0.95f, 0.42f, 1.10f, 0f, 1.0f)
+            moveTo(right[0], right[1]); for (i in 1 until 10) lineTo(right[i * 2], right[i * 2 + 1]); for (i in 8 downTo 1) lineTo(-right[i * 2], right[i * 2 + 1]); close()
+        }
+        Marker.Block -> Path().apply { moveTo(0f, -1.05f); lineTo(0.95f, 0.10f); lineTo(0.42f, 0.10f); lineTo(0.42f, 0.90f); lineTo(-0.42f, 0.90f); lineTo(-0.42f, 0.10f); lineTo(-0.95f, 0.10f); close() }
+        else -> puck
+    }
     private var routePts = FloatArray(0)
     private var pool: List<MapLabel> = emptyList()
     private var poolOf: Set<TileKey> = emptySet()
@@ -283,9 +295,13 @@ private class MapPainter(private val store: TileStore, private val p: MapPalette
             open = true
         }
         line.color = p.routeDone.toArgb(); line.strokeWidth = 7f * d; c.drawPath(passed, line)
-        line.color = p.route.copy(alpha = 0.22f).toArgb(); line.strokeWidth = 24f * d; c.drawPath(ahead, line)
-        line.color = p.routeEdge.toArgb(); line.strokeWidth = 14f * d; c.drawPath(ahead, line)
-        line.color = p.route.toArgb(); line.strokeWidth = 9.5f * d; c.drawPath(ahead, line)
+        val k = if (p.flat) 1.2f else 1f
+        if (!p.flat && !p.dashed) { line.color = p.route.copy(alpha = 0.22f).toArgb(); line.strokeWidth = 24f * d; c.drawPath(ahead, line) }
+        line.color = p.routeEdge.toArgb(); line.strokeWidth = 14f * d * k; c.drawPath(ahead, line)
+        line.color = p.route.toArgb(); line.strokeWidth = 9.5f * d * k
+        if (p.dashed) { line.strokeCap = Paint.Cap.BUTT; line.pathEffect = dash }
+        c.drawPath(ahead, line)
+        line.strokeCap = Paint.Cap.ROUND; line.pathEffect = null
     }
 
     private fun labels(c: android.graphics.Canvas, s: MapState, keys: List<TileKey>, n: Int, world: Double, w: Float, h: Float, l: Float, t: Float, r0: Float, b: Float, clear: Rect, cards: List<Rect>, car: Boolean) {
@@ -319,8 +335,7 @@ private class MapPainter(private val store: TileStore, private val p: MapPalette
             val x = two[0]; val y = two[1]
             if (x < 0f || x > w || y < 34f * d || y > h) continue
             val ink = inks.getValue(m.kind)
-            if (m.width == 0f) m.width = ink.measureText(m.text) / ink.textSize
-            val tw = m.width * ink.textSize
+            val tw = m.width(ink) * ink.textSize
             var angle = 0f
             if (m.kind == LabelKind.Road) {
                 if (hypot(two[2] - x, two[3] - y) * 2f < tw * 1.05f) continue
@@ -385,13 +400,33 @@ private class MapPainter(private val store: TileStore, private val p: MapPalette
         drawCircle(p.routeEdge, r * 0.42f, head)
     }
 
+    /** The car in the theme's own shape: an outline that stands out from any road, then the colour of the route. */
+    private fun marked(c: android.graphics.Canvas) {
+        val medal = p.marker == Marker.Medal
+        if (medal) {
+            line.style = Paint.Style.FILL
+            line.color = p.puck.toArgb(); c.drawCircle(0f, 0f, 1.12f, line)
+            line.color = p.route.toArgb(); c.drawCircle(0f, 0f, 0.95f, line)
+            c.translate(0f, -0.06f); c.scale(0.66f, 0.66f)
+        } else {
+            line.style = Paint.Style.FILL_AND_STROKE
+            line.color = (if (p.marker == Marker.Block) p.routeEdge else p.casing).toArgb(); line.strokeWidth = 0.42f; c.drawPath(shape, line)
+            line.color = p.puck.toArgb(); line.strokeWidth = 0.16f; c.drawPath(shape, line)
+        }
+        line.style = Paint.Style.FILL
+        line.color = (if (medal || p.marker == Marker.Plane) p.puck else p.route).toArgb()
+        if (!medal && p.marker != Marker.Plane) c.scale(0.84f, 0.84f)
+        c.drawPath(shape, line)
+        line.style = Paint.Style.STROKE
+    }
+
     private fun DrawScope.car(s: MapState, world: Double, th: Double) {
         two[0] = ((s.carX - s.x) * world).toFloat(); two[1] = ((s.carY - s.y) * world).toFloat()
         if (hypot(two[0], two[1]) > size.maxDimension * 2f) return
         cam.mapPoints(two)
         val o = Offset(two[0], two[1])
         val r = 27f * d
-        drawCircle(Brush.radialGradient(listOf(p.route.copy(alpha = 0.42f), p.route.copy(alpha = 0f)), o, r * 2.6f), r * 2.6f, o)
+        if (!p.flat) drawCircle(Brush.radialGradient(listOf(p.route.copy(alpha = 0.42f), p.route.copy(alpha = 0f)), o, r * 2.6f), r * 2.6f, o)
         drawIntoCanvas {
             val c = it.nativeCanvas
             c.save()
@@ -399,6 +434,7 @@ private class MapPainter(private val store: TileStore, private val p: MapPalette
             c.scale(1f, cos(th).toFloat().coerceAtLeast(0.6f))
             c.rotate(s.carHeading - s.bearing)
             c.scale(r, r)
+            if (p.marker != Marker.Arrow) { marked(c); c.restore(); return@drawIntoCanvas }
             line.style = Paint.Style.FILL_AND_STROKE
             line.color = Color.Black.copy(alpha = 0.30f).toArgb(); line.strokeWidth = 0.34f
             c.save(); c.translate(0f, 0.10f); c.drawPath(puck, line); c.restore()

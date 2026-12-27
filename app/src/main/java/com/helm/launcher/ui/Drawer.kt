@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.helm.launcher.system.AppInfo
+import com.helm.launcher.theme.face
 import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.tileBody
 
@@ -99,7 +100,7 @@ private fun AppCell(k: Cockpit, app: AppInfo, raised: Boolean, onMenu: (AppInfo)
     val t = LocalHelm.current
     Column(
         Modifier.fillMaxWidth().height(146.dp).tap(app.label, onLong = { onMenu(app) }) { k.launch(app) }
-            .background(if (raised) t.colors.surfaceHigh.copy(alpha = 0.6f) else t.colors.surfaceHigh.copy(alpha = 0f), t.smallShape).padding(8.dp),
+            .face(if (raised) t.colors.surfaceHigh.copy(alpha = 0.6f) else t.colors.surfaceHigh.copy(alpha = 0f)).padding(8.dp),
         Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         AppIcon(app, 76.dp, k)
@@ -117,7 +118,7 @@ fun TextEntry(value: String, hint: String, modifier: Modifier = Modifier, focus:
         value, onChange, modifier.heightIn(min = 68.dp).focusRequester(requester).semantics { contentDescription = Words.tr(hint) },
         textStyle = t.body(24.sp), singleLine = true, cursorBrush = SolidColor(c.primary), keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.Decimal else KeyboardType.Text, imeAction = ImeAction.Done),
         decorationBox = { field ->
-            Box(Modifier.background(c.surfaceHigh, t.smallShape).padding(horizontal = 20.dp, vertical = 16.dp), Alignment.CenterStart) {
+            Box(Modifier.face(c.surfaceHigh).padding(horizontal = 20.dp, vertical = 16.dp), Alignment.CenterStart) {
                 if (value.isEmpty()) HText(hint, t.body(24.sp, c.muted))
                 field()
             }

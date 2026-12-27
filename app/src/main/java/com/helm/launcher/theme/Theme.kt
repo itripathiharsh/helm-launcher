@@ -2,10 +2,12 @@ package com.helm.launcher.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -26,18 +28,21 @@ import com.helm.launcher.map.Ink
 
 enum class GaugeStyle(val title: String) {
     Arc("Fine arc"), Needle("Chronograph"), Ring("Glow ring"), Strip("Rev strip"), HalfDisc("Half dial"), Segments("Segments"), Digits("Number only"),
+    Tourer("Grand tourer"), Tube("Neon tube"), Ruler("Sliding ruler"), Meter("Meter needle"), Tape("Flight tape"), Stack("Big blocks"), Dots("LED dots"), Lcd("LCD digits"),
 }
 
 enum class ClockStyle(val title: String) {
     Line("One line"), Analogue("Analogue"), Stacked("Stacked"), Hands("Hands only"), Airy("Centred"),
+    Chrono("Chrome dial"), Flip("Flip clock"), Dots("LED dots"), Lcd("LCD digits"),
 }
 
 enum class BackdropStyle(val title: String) {
     Studio("Studio light"), Vignette("Warm glow"), Carbon("Carbon weave"), Mesh("Aurora"), Dunes("Dunes"), Horizon("Living horizon"), Flat("Plain"),
+    Quilt("Quilted leather"), Grid("Neon grid"), Paper("Paper"), Wood("Walnut"), Radar("Radar rings"),
 }
 
 /** What the panels are made of. */
-enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare }
+enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare, Lacquer, Neon, Paper, Deck, Bracket, Block, Framed }
 
 enum class CornerStyle { Round, Cut, Slant }
 
@@ -48,6 +53,12 @@ data class MapPalette(
     val small: Color, val mid: Color, val major: Color, val motorway: Color, val rail: Color,
     val label: Color, val place: Color, val halo: Color, val haze: Color,
     val route: Color, val routeEdge: Color, val routeDone: Color, val puck: Color,
+    /** Thicker roads and bigger names, for screens with few pixels. */
+    val bold: Float = 1f,
+    val marker: Marker = Marker.Arrow,
+    val dashed: Boolean = false,
+    /** A leaned-back map looks deep but smears lines on a coarse screen; this keeps it flat and sharp. */
+    val flat: Boolean = false,
 ) {
     fun road(ink: Ink): Color = when (ink) { Ink.Motorway -> motorway; Ink.Major -> major; Ink.Mid -> mid; else -> small }
 }
@@ -73,7 +84,7 @@ data class HelmTheme(
     val id: String, val name: String, val mood: String, val colors: HelmColors, val type: HelmType,
     val backdrop: BackdropStyle, val tile: TileStyle, val corner: CornerStyle, val radius: Float,
     val gauge: GaugeStyle, val clock: ClockStyle, val map: MapPalette, val iconStroke: Float = 2f, val gap: Float = 12f,
-    val textScale: Float = 1f, val tileOpacity: Float = 1f,
+    val textScale: Float = 1f, val tileOpacity: Float = 1f, val look: Look = Look(),
 ) {
     val shape: Shape = HelmShape(corner, radius)
     /** Same shape language at control size. */
@@ -82,6 +93,7 @@ data class HelmTheme(
     fun number(size: TextUnit, color: Color = colors.text) = TextStyle(
         color = color, fontSize = size, lineHeight = 1.0.em, fontFamily = type.display, fontWeight = type.displayWeight,
         fontFeatureSettings = "tnum", letterSpacing = type.tracking.em,
+        shadow = if (look.glow > 0f) Shadow((if (color == colors.text) colors.primary else color).copy(alpha = 0.9f), Offset.Zero, look.glow) else null,
     )
     fun title(size: TextUnit = 28.sp, color: Color = colors.text) = TextStyle(
         color = color, fontSize = size * textScale, lineHeight = 1.15.em, fontFamily = type.display, fontWeight = type.displayWeight,
@@ -99,7 +111,7 @@ data class HelmTheme(
         gauge = GaugeStyle.entries.firstOrNull { it.name == t.gauge } ?: gauge,
         clock = ClockStyle.entries.firstOrNull { it.name == t.clock } ?: clock,
         radius = radius * t.cornerScale,
-        textScale = t.textScale,
+        textScale = textScale * t.textScale,
         tileOpacity = t.tileOpacity,
     )
 }
@@ -167,15 +179,25 @@ object Fonts {
     val sora = variable(R.font.sora, 300, 400, 500, 600)
     val saira = variable(R.font.saira, 500, 600, 700)
     val oxanium = variable(R.font.oxanium, 300, 500, 600)
+
+    /** One file holds every width of Saira, from tall and narrow to wide and low. */
+    @OptIn(ExperimentalTextApi::class)
+    private fun saira(width: Float, vararg weights: Int): FontFamily = FontFamily(
+        weights.map { w -> Font(R.font.saira, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.width(width))) }
+    )
+    val sairaWide = saira(125f, 300, 400, 500, 600)
+    val sairaTall = saira(62f, 600, 700, 800)
+    /** The unit's own book face, so it costs nothing. */
+    val serif = FontFamily.Serif
     val b612 = FontFamily(Font(R.font.b612_regular, FontWeight.Normal), Font(R.font.b612_bold, FontWeight.Bold))
     val b612Mono = FontFamily(Font(R.font.b612_mono_regular, FontWeight.Normal), Font(R.font.b612_mono_bold, FontWeight.Bold))
 }
 
 object Themes {
-    private fun c(bg: Long, surface: Long, high: Long, primary: Long, second: Long, text: Long, muted: Long, outline: Long, danger: Long) =
+    internal fun c(bg: Long, surface: Long, high: Long, primary: Long, second: Long, text: Long, muted: Long, outline: Long, danger: Long) =
         HelmColors(Color(bg), Color(surface), Color(high), Color(primary), Color(second), Color(text), Color(muted), Color(outline), Color(danger))
 
-    private fun map(
+    internal fun map(
         id: String, land: Long, water: Long, park: Long, building: Long, casing: Long, small: Long, mid: Long, major: Long, motorway: Long,
         label: Long, place: Long, route: Long, edge: Long, done: Long, puck: Long = 0xFFFFFFFF,
     ) = MapPalette(
@@ -183,7 +205,7 @@ object Themes {
         Color(label), Color(place), Color(land), Color(land), Color(route), Color(edge), Color(done), Color(puck),
     )
 
-    val all: List<HelmTheme> = listOf(
+    private val classic: List<HelmTheme> = listOf(
         HelmTheme(
             "obsidian", "Obsidian", "Black glass, white light",
             c(0xFF08090B, 0xFF13151A, 0xFF22252C, 0xFFF1F3F6, 0xFF6DB0FF, 0xFFF4F6F8, 0xFF9DA5B0, 0xFF3C424C, 0xFFFF6F61),
@@ -246,6 +268,8 @@ object Themes {
             map("dune", 0xFFF3EADB, 0xFFB5D3D3, 0xFFD9DFB9, 0xFFE8DCC8, 0xFFD5C5AB, 0xFFFFFDF8, 0xFFFFFDF8, 0xFFFFE6BF, 0xFFF7C489, 0xFF66533F, 0xFF2A1D12, 0xFFC4481A, 0xFF7C2807, 0xFFBDA98E),
         ),
     )
+
+    val all: List<HelmTheme> = classic + signatureThemes() + crispThemes()
 
     /** Names from Helm 1, so an updated unit opens in the closest new look instead of a random one. */
     private val renamed = mapOf(

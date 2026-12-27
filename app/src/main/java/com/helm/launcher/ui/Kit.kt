@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.DelegatableNode
@@ -69,7 +70,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.helm.launcher.theme.BarStyle
+import com.helm.launcher.theme.FaceStyle
 import com.helm.launcher.theme.LocalHelm
+import com.helm.launcher.theme.face
 import kotlinx.coroutines.launch
 
 /** Google's minimum for in-car touch targets. */
@@ -115,11 +119,12 @@ fun PlainLabel(text: String, modifier: Modifier = Modifier, color: Color = Local
 }
 
 /** Press feedback happens purely while drawing; a visible ring covers units with a rotary knob or remote. */
-private data class PressFeedback(val color: Color, val focus: Color, val shape: Shape) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, color, focus, shape)
+private data class PressFeedback(val color: Color, val focus: Color, val shape: Shape, val sinks: Boolean) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, color, focus, shape, sinks)
 }
 
-private class PressNode(val source: InteractionSource, val color: Color, val focus: Color, val shape: Shape) : Modifier.Node(), DrawModifierNode {
+/** [sinks]: a real key goes down under the finger instead of shrinking. */
+private class PressNode(val source: InteractionSource, val color: Color, val focus: Color, val shape: Shape, val sinks: Boolean) : Modifier.Node(), DrawModifierNode {
     private val press = Animatable(0f)
     private var focused by mutableStateOf(false)
 
@@ -138,7 +143,7 @@ private class PressNode(val source: InteractionSource, val color: Color, val foc
 
     override fun ContentDrawScope.draw() {
         val p = press.value
-        if (p == 0f) drawContent() else scale(1f - 0.035f * p) { this@draw.drawContent() }
+        if (p == 0f) drawContent() else if (sinks) translate(top = 3.dp.toPx() * p) { this@draw.drawContent() } else scale(1f - 0.035f * p) { this@draw.drawContent() }
         if (p > 0f || focused) {
             val o = shape.createOutline(size, layoutDirection, this)
             if (p > 0f) drawOutline(o, color.copy(alpha = 0.10f * p))
@@ -152,7 +157,8 @@ fun Modifier.tap(
     label: String? = null, shape: Shape = LocalHelm.current.smallShape, enabled: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit,
 ): Modifier {
     val c = LocalHelm.current.colors
-    val feedback = remember(c, shape) { PressFeedback(c.text, c.primary, shape) }
+    val sinks = LocalHelm.current.look.face == FaceStyle.Key
+    val feedback = remember(c, shape, sinks) { PressFeedback(c.text, c.primary, shape, sinks) }
     return combinedClickable(
         interactionSource = null, indication = feedback, enabled = enabled, onClickLabel = label?.let(Words::tr), role = Role.Button, onLongClick = onLong, onClick = onClick,
     )
@@ -167,7 +173,7 @@ fun IconButton(
     val back = fill ?: if (filled) t.colors.primary else Color.Transparent
     val front = tint ?: if (filled) t.colors.onPrimary else t.colors.text
     Box(
-        modifier.size(size).tap(description, onLong = onLong, enabled = enabled, onClick = onClick).background(back, t.smallShape)
+        modifier.size(size).tap(description, onLong = onLong, enabled = enabled, onClick = onClick).face(back)
             .semantics { contentDescription = Words.tr(description) },
         Alignment.Center,
     ) { HelmIcon(icon, if (enabled) front else front.copy(alpha = 0.4f), iconSize) }
@@ -183,7 +189,7 @@ fun PillButton(
     val ink = when { primary -> c.onPrimary; danger -> c.danger; else -> c.text }
     Row(
         modifier.defaultMinSize(minHeight = Touch).tap(enabled = enabled, onClick = onClick)
-            .background(if (enabled) fill else fill.copy(alpha = 0.4f), t.smallShape).padding(horizontal = 24.dp),
+            .face(if (enabled) fill else fill.copy(alpha = 0.4f)).padding(horizontal = 24.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
         if (icon != null) { HelmIcon(icon, ink, 28.dp); Spacer(Modifier.width(12.dp)) }
@@ -198,7 +204,7 @@ fun Choice(text: String, isSelected: Boolean, modifier: Modifier = Modifier, ico
     val c = t.colors
     val ink = if (isSelected) c.onPrimary else c.text
     Row(
-        modifier.defaultMinSize(minHeight = Touch).tap(onClick = onClick).background(if (isSelected) c.primary else c.surfaceHigh, t.smallShape)
+        modifier.defaultMinSize(minHeight = Touch).tap(onClick = onClick).face(if (isSelected) c.primary else c.surfaceHigh)
             .semantics { selected = isSelected }.padding(horizontal = 20.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
@@ -214,6 +220,7 @@ fun ToggleRow(title: String, detail: String?, on: Boolean, modifier: Modifier = 
     val c = t.colors
     SettingRow(title, detail, modifier.semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }, onClick = { onChange(!on) }) {
         Box(Modifier.size(84.dp, 48.dp).drawBehind {
+            if (t.look.bar != BarStyle.Round) return@drawBehind switch(t, on)
             val r = size.height / 2
             drawRoundRect(if (on) c.primary else c.surfaceHigh, cornerRadius = CornerRadius(r))
             if (!on) drawRoundRect(c.outline, cornerRadius = CornerRadius(r), style = Stroke(2.dp.toPx()))

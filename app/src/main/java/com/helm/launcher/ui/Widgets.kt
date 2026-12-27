@@ -59,12 +59,19 @@ import com.helm.launcher.data.Tile
 import com.helm.launcher.data.WidgetType
 import com.helm.launcher.system.AppInfo
 import com.helm.launcher.system.DriveState
+import com.helm.launcher.system.Health
 import com.helm.launcher.system.NextTurn
 import com.helm.launcher.system.NowPlaying
+import com.helm.launcher.system.Road
 import com.helm.launcher.system.Song
 import com.helm.launcher.system.Sky
 import com.helm.launcher.system.Trip
 import com.helm.launcher.system.Weather
+import com.helm.launcher.system.limitNow
+import com.helm.launcher.system.posted
+import com.helm.launcher.theme.BarStyle
+import com.helm.launcher.theme.GaugeStyle
+import com.helm.launcher.theme.face
 import com.helm.launcher.theme.LocalHelm
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -94,6 +101,10 @@ interface Cockpit {
     val tiles: TileStore?
     val desk: MapDesk
     val musicApps: List<AppInfo>
+    /** Speed limit and cameras on the road under the car. */
+    val road: () -> Road get() = { Road() }
+    /** What the car's own computer says, with an adapter plugged in. */
+    val health: () -> Health get() = { Health() }
     /** A newer Helm is out. */
     val updateReady: Boolean get() = false
     /** Most played first. */
@@ -244,6 +255,18 @@ internal fun Ask(icon: Icon, text: String, action: String, onClick: () -> Unit) 
     }
 }
 
+/** The speed, with the road's own limit as a small sign in the corner whenever it is known. */
+@Composable
+fun SpeedWithLimit(k: Cockpit, modifier: Modifier = Modifier, resting: Boolean = false) = BoxWithConstraints(modifier.fillMaxSize()) {
+    val speed = remember(k) { { k.drive().speedMps?.let(k.config::toDisplaySpeed) } }
+    val limit by remember(k) { derivedStateOf { k.config.limitNow(k.road()) } }
+    val sign by remember(k) { derivedStateOf { k.config.posted(k.road()) } }
+    SpeedGauge(speed, k.config.speedUnit.dialMax, k.config.speedUnit.label, limit, k.animate, resting = resting)
+    // Away from the parts of each speedometer that move.
+    val corner = if (LocalHelm.current.gauge == GaugeStyle.Strip) Alignment.BottomEnd else Alignment.TopEnd
+    sign?.let { LimitSign(it, if (minOf(maxWidth, maxHeight) > 190.dp) 68.dp else 52.dp, Modifier.align(corner)) }
+}
+
 @Composable
 private fun SpeedWidget(k: Cockpit) {
     // Derived, so a new GPS fix redraws the gauge without recomposing this widget.
@@ -251,11 +274,10 @@ private fun SpeedWidget(k: Cockpit) {
     if (!allowed) return Ask(Icon.Gauge, "Speed comes from GPS", "Allow", k::grantLocation)
     val early by remember(k) { derivedStateOf { k.drive().beforeDrive } }
     if (early) return SpeedLater(Modifier.fillMaxSize())
-    val speed = remember(k) { { k.drive().speedMps?.let(k.config::toDisplaySpeed) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val spare = maxHeight - maxWidth > 70.dp && maxWidth > 220.dp
         Column(Modifier.fillMaxSize()) {
-            SpeedGauge(speed, k.config.speedUnit.dialMax, k.config.speedUnit.label, k.config.speedAlert, k.animate, Modifier.weight(1f))
+            SpeedWithLimit(k, Modifier.weight(1f))
             if (spare) Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), Arrangement.SpaceEvenly) {
                 val t = LocalHelm.current
                 val trip = k.trip()
@@ -282,7 +304,7 @@ private fun MusicWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize())
         Modifier.size(size).clip(t.smallShape).background(c.surfaceHigh).tap("Open player", onClick = k::openPlayer), Alignment.Center,
     ) {
         val art = now.art
-        if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else HelmIcon(Icon.Music, c.primary, size * 0.42f)
+        if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = t.artFilter()) else HelmIcon(Icon.Music, c.primary, size * 0.42f)
     }
 
     @Composable fun Words(m: Modifier, size: Int, lines: Int) = Column(m.tap("Open player", onClick = k::openPlayer).padding(4.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
@@ -305,7 +327,8 @@ private fun MusicWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize())
         if (now.durationMs <= 0L) return
         var tick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
         LaunchedEffect(now.playing, now.positionAt) { while (true) { tick = SystemClock.elapsedRealtime(); if (!now.playing) break; delay(1000) } }
-        Spacer(m.height(6.dp).drawBehind {
+        if (t.look.bar != BarStyle.Round) Spacer(m.height(14.dp).drawBehind { level(t, now.progress(tick), 7.dp.toPx(), false) })
+        else Spacer(m.height(6.dp).drawBehind {
             val y = size.height / 2
             drawLine(c.surfaceHigh, Offset(y, y), Offset(size.width - y, y), size.height, StrokeCap.Round)
             val x = (size.width - y * 2) * now.progress(tick)
@@ -357,7 +380,7 @@ private fun NavigateWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize
         val sign = minOf(maxHeight, maxWidth * 0.34f, 190.dp)
         val roomy = maxHeight > 200.dp
         Row(Modifier.fillMaxSize().tap("Open navigation", onClick = k::openNavigation), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-            Box(Modifier.size(sign).background(c.primary, t.smallShape).padding(sign * 0.14f), Alignment.Center) {
+            Box(Modifier.size(sign).face(c.primary).padding(sign * 0.14f), Alignment.Center) {
                 if (turn.icon != null) Image(turn.icon, null, Modifier.fillMaxSize(), colorFilter = if (turn.tintable) ColorFilter.tint(c.onPrimary) else null) else HelmIcon(Icon.Navigate, c.onPrimary, sign * 0.6f)
             }
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
@@ -389,7 +412,7 @@ private fun NavigateWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize
     val cols = (2..most).firstOrNull { (shown.size + it - 1) / it <= rows } ?: most
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
         if (showSearch) Row(
-            Modifier.fillMaxWidth().height(Touch).tap("Open navigation", onClick = k::openNavigation).background(c.primary, t.smallShape).padding(horizontal = 24.dp),
+            Modifier.fillMaxWidth().height(Touch).tap("Open navigation", onClick = k::openNavigation).face(c.primary).padding(horizontal = 24.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) { HelmIcon(Icon.Navigate, c.onPrimary, 32.dp); HText("Where to?", t.title(26.sp, c.onPrimary)) }
         shown.chunked(cols).forEach { line ->
@@ -401,7 +424,7 @@ private fun NavigateWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize
 @Composable
 private fun RowScope.BigTarget(icon: Icon, label: String, onClick: () -> Unit) {
     val t = LocalHelm.current
-    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().tap(label, onClick = onClick).background(t.colors.surfaceHigh, t.smallShape), Alignment.Center) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().tap(label, onClick = onClick).face(t.colors.surfaceHigh), Alignment.Center) {
         val room = maxHeight > 84.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             HelmIcon(icon, t.colors.primary, if (room) 34.dp else 28.dp)
@@ -514,7 +537,7 @@ fun AppIcon(app: AppInfo, size: Dp, k: Cockpit, modifier: Modifier = Modifier) {
     val bitmap = image
     Box(modifier.size(size), Alignment.Center) {
         if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize())
-        else Box(Modifier.fillMaxSize().background(t.colors.surfaceHigh, t.smallShape), Alignment.Center) { Plain(app.label.take(1).uppercase(), t.title((size.value * 0.45f).sp, t.colors.primary)) }
+        else Box(Modifier.fillMaxSize().face(t.colors.surfaceHigh), Alignment.Center) { Plain(app.label.take(1).uppercase(), t.title((size.value * 0.45f).sp, t.colors.primary)) }
     }
 }
 
@@ -541,7 +564,7 @@ private fun AppsWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize(), 
 @Composable
 private fun BigApp(k: Cockpit, app: AppInfo) {
     val t = LocalHelm.current
-    BoxWithConstraints(Modifier.fillMaxSize().tap(app.label) { k.launch(app) }.background(t.colors.surfaceHigh.copy(alpha = 0.55f), t.smallShape), Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().tap(app.label) { k.launch(app) }.face(t.colors.surfaceHigh.copy(alpha = 0.55f)), Alignment.Center) {
         val icon = minOf(maxHeight * 0.52f, maxWidth * 0.62f, 104.dp)
         val roomForName = maxHeight > 96.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

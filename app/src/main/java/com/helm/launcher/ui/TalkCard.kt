@@ -33,6 +33,7 @@ import com.helm.launcher.data.Words
 import com.helm.launcher.talk.Butler
 import com.helm.launcher.talk.Pick
 import com.helm.launcher.talk.Talk
+import com.helm.launcher.theme.face
 import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.tileBody
 
@@ -72,5 +73,5 @@ fun TalkCard(talk: Talk, level: () -> Float, animate: Boolean, onEnough: () -> U
 @Composable
 private fun Named(text: String, onClick: () -> Unit) {
     val t = LocalHelm.current
-    Box(Modifier.heightIn(min = Touch).widthIn(max = 420.dp).tap(onClick = onClick).background(t.colors.surfaceHigh, t.smallShape).padding(horizontal = 20.dp), Alignment.Center) { Plain(text, t.body(20.sp), maxLines = 2) }
+    Box(Modifier.heightIn(min = Touch).widthIn(max = 420.dp).tap(onClick = onClick).face(t.colors.surfaceHigh).padding(horizontal = 20.dp), Alignment.Center) { Plain(text, t.body(20.sp), maxLines = 2) }
 }

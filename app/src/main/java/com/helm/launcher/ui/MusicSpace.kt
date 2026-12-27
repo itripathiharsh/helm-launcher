@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.*
 import com.helm.launcher.data.*
 import com.helm.launcher.map.*
@@ -50,6 +51,7 @@ fun clockOf(ms: Long): String = (ms / 1000).let { s -> if (s >= 3600) "%d:%02d:%
 @Composable
 fun AlbumArt(now: NowPlaying, size: Dp, modifier: Modifier = Modifier, lift: Dp = 0.dp) {
     val t = LocalHelm.current
+    if (t.look.art != ArtStyle.Cover || t.look.crisp) return ThemedArt(now, size, modifier, lift)
     val c = t.colors
     val shape = if (size > 140.dp) t.shape else t.smallShape
     Box(modifier.size(size).shadow(lift, shape).clip(shape).background(Brush.linearGradient(listOf(c.surfaceHigh, lerp(c.surfaceHigh, c.primary, 0.22f)))), Alignment.Center) {
@@ -64,6 +66,8 @@ private fun Modifier.artLight(now: NowPlaying): Modifier {
     val t = LocalHelm.current
     val c = t.colors
     val glow = now.glow
+    // Paper has no light behind it, and a coarse screen only shows the blur as bands.
+    if (t.look.crisp || t.tile == TileStyle.Paper) return this
     return drawWithCache {
         val shade = Brush.verticalGradient(listOf(c.bg.copy(alpha = if (c.isLight) 0.80f else 0.66f), c.bg.copy(alpha = if (c.isLight) 0.90f else 0.88f)))
         onDrawBehind {
@@ -88,6 +92,7 @@ fun SeekBar(k: Cockpit, now: NowPlaying, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().height(44.dp).semantics { contentDescription = Words.tr("Song position") }
                 .then(Modifier.dragLevel { change(it) })
                 .drawBehind {
+                    if (t.look.bar != BarStyle.Round) return@drawBehind level(t, now.progress(tick), 10.dp.toPx(), true)
                     val y = size.height / 2
                     val h = 10.dp.toPx()
                     val x = (size.width - h) * now.progress(tick)
@@ -102,7 +107,19 @@ fun SeekBar(k: Cockpit, now: NowPlaying, modifier: Modifier = Modifier) {
 
 @Composable
 fun Transport(k: Cockpit, now: NowPlaying, big: Dp, side: Dp, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(big * 0.18f, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-    val c = LocalHelm.current.colors
+    val t = LocalHelm.current
+    val c = t.colors
+    if (t.look.face != FaceStyle.Flat || t.look.crisp) {
+        // Round where the theme is round; otherwise the same keys as everywhere else in it.
+        val shape = if (t.look.face == FaceStyle.Chrome || t.look.face == FaceStyle.Ink) CircleShape else t.smallShape
+        val back = if (t.look.face == FaceStyle.Chrome || t.look.face == FaceStyle.Ink || t.look.face == FaceStyle.Neon) Color.Transparent else c.surfaceHigh
+        val keys = t.look.face == FaceStyle.Key
+        IconButton(Icon.Previous, "Previous track", if (keys) Modifier.weight(1f, false) else Modifier, size = side, iconSize = if (t.look.crisp) 36.dp else side * 0.48f, fill = back, onClick = k::mediaPrevious)
+        Box(Modifier.size(if (keys) big * 1.15f else big, if (keys) side else big).tap(if (now.playing) "Pause" else "Play", shape, onClick = k::mediaPlayPause).semantics { contentDescription = Words.tr(if (now.playing) "Pause" else "Play") }.face(c.primary, shape), Alignment.Center) {
+            HelmIcon(if (now.playing) Icon.Pause else Icon.Play, c.onPrimary, big * 0.46f)
+        }
+        return@Row IconButton(Icon.Next, "Next track", if (keys) Modifier.weight(1f, false) else Modifier, size = side, iconSize = if (t.look.crisp) 36.dp else side * 0.48f, fill = back, onClick = k::mediaNext)
+    }
     IconButton(Icon.Previous, "Previous track", size = side, iconSize = side * 0.52f, onClick = k::mediaPrevious)
     Box(
         Modifier.size(big).tap(if (now.playing) "Pause" else "Play", CircleShape, onClick = k::mediaPlayPause).semantics { contentDescription = Words.tr(if (now.playing) "Pause" else "Play") }
@@ -117,7 +134,8 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
     val t = LocalHelm.current
     val c = t.colors
     val now = k.now()
-    BoxWithConstraints(modifier.fillMaxSize().tileBody(t).clip(t.shape).artLight(now).padding(24.dp)) {
+    val fresh = t.look.family != Family.Classic
+    BoxWithConstraints(modifier.fillMaxSize().tileBody(t).clip(t.shape).artLight(now).padding(24.dp, if (fresh && LocalConfiguration.current.screenHeightDp < 560) 14.dp else 24.dp)) {
         val w = maxWidth
         val songs = k.songs().take(Plays.TOP)
         // The favourites get their own row only where the player keeps enough room; the star opens them everywhere.
@@ -132,7 +150,7 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
         val roomForList = w > 900.dp && list.isNotEmpty()
 
         @Composable fun Words(m: Modifier, size: Int) = Column(m, Arrangement.spacedBy(6.dp)) {
-            Plain(now.title, t.title(size.sp), maxLines = 2)
+            Plain(now.title, t.title(size.sp), maxLines = if (fresh && h < 340.dp) 1 else 2)
             if (now.artist.isNotBlank()) Plain(now.artist, t.body((size * 0.66f).coerceAtLeast(21f).sp, c.muted))
         }
 
@@ -143,7 +161,7 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
             now.sources.mapNotNull(k::appOf).take(4).forEachIndexed { i, app ->
                 Row(
                     Modifier.height(Touch).tap(if (i == 0) "Open ${app.label}" else "Switch to ${app.label}") { if (i == 0) k.openPlayer() else k.useSource(app.pkg) }
-                        .background(if (i == 0) c.text.copy(alpha = 0.12f) else Color.Transparent, t.smallShape).padding(horizontal = 14.dp),
+                        .face(if (i == 0) c.text.copy(alpha = 0.12f) else Color.Transparent).padding(horizontal = 14.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                 ) { AppIcon(app, 44.dp, k); if (i == 0 && named) Plain(app.label, t.body(20.sp)) }
             }
@@ -171,7 +189,7 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
                         Words(Modifier.fillMaxWidth(), if (tight) 28 else 38)
                         if (now.durationMs > 0) SeekBar(k, now)
                         val room = w - art - 32.dp - if (roomForList) 340.dp else 0.dp
-                        val big = minOf(if (tight) 88.dp else 116.dp, room * 0.32f)
+                        val big = minOf(if (tight) 88.dp else 116.dp, room * 0.32f).let { if (fresh) minOf(it, h - 226.dp).coerceAtLeast(64.dp) else it }
                         Transport(k, now, big, minOf(big * 0.80f, 92.dp).coerceAtLeast(64.dp), Modifier.fillMaxWidth())
                         Tools()
                     }
@@ -183,7 +201,8 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
                     Words(Modifier.fillMaxWidth(), 32)
                 } else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) { AlbumArt(now, minOf(112.dp, w * 0.3f)); Words(Modifier.weight(1f), 26) }
                 if (now.durationMs > 0) SeekBar(k, now)
-                Transport(k, now, 104.dp, 80.dp, Modifier.fillMaxWidth())
+                val big = if (fresh) minOf(104.dp, h - 276.dp).coerceAtLeast(72.dp) else 104.dp
+                Transport(k, now, big, min(80.dp, big), Modifier.fillMaxWidth())
                 Tools()
             }
             if (roomForList) Column(Modifier.width(304.dp).fillMaxHeight(), Arrangement.spacedBy(8.dp)) { Label("Up next"); UpNext(k, list, Modifier.weight(1f)) }
@@ -202,7 +221,7 @@ private fun Cover(k: Cockpit, song: Song, size: Dp) {
     val art by produceState<ImageBitmap?>(null, song.key, song.plays) { value = k.cover(song) }
     Box(Modifier.size(size).clip(t.smallShape).background(Brush.linearGradient(listOf(c.surfaceHigh, lerp(c.surfaceHigh, c.primary, 0.30f)))), Alignment.Center) {
         val a = art
-        if (a != null) Image(a, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else HelmIcon(if (song.isList) Icon.Queue else Icon.Music, c.primary, size * 0.42f)
+        if (a != null) Image(a, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = t.artFilter()) else HelmIcon(if (song.isList) Icon.Queue else Icon.Music, c.primary, size * 0.42f)
         if (song.pinned && size < 100.dp) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).background(c.primary, CircleShape), Alignment.Center) { HelmIcon(Icon.Bookmark, c.onPrimary, 15.dp) }
     }
 }
@@ -235,7 +254,7 @@ fun Starting(k: Cockpit, song: Song?, place: com.helm.launcher.data.Place? = nul
         val (s, p) = last
         Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = 0.72f)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
             Row(Modifier.widthIn(max = 620.dp).padding(24.dp).tileBody(t).padding(24.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-                if (s != null) Cover(k, s, 132.dp) else Box(Modifier.size(132.dp).background(c.primary, t.smallShape), Alignment.Center) { HelmIcon(Icon.Navigate, c.onPrimary, 64.dp) }
+                if (s != null) Cover(k, s, 132.dp) else Box(Modifier.size(132.dp).face(c.primary), Alignment.Center) { HelmIcon(Icon.Navigate, c.onPrimary, 64.dp) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Label("Starting")
                     Plain(s?.shortTitle ?: Words.name(p?.name.orEmpty()), t.title(34.sp), maxLines = 2)
@@ -290,7 +309,7 @@ private fun Players(k: Cockpit) = Column(Modifier.fillMaxSize(), Arrangement.spa
     if (k.musicApps.isEmpty()) PillButton("Choose a music app", onClick = k::openPlayer)
     else FlowRow(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(12.dp)) {
         k.musicApps.forEach { app ->
-            Column(Modifier.size(148.dp, 140.dp).tap(app.label) { k.launch(app) }.background(t.colors.surfaceHigh.copy(alpha = 0.7f), t.smallShape).padding(12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Column(Modifier.size(148.dp, 140.dp).tap(app.label) { k.launch(app) }.face(t.colors.surfaceHigh.copy(alpha = 0.7f)).padding(12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 AppIcon(app, 68.dp, k); Plain(app.label, t.body(19.sp))
             }
         }

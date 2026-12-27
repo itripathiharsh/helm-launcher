@@ -36,6 +36,31 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [27], application = android.app.Application::class)
 class DeviceRulesTest {
+    /**
+     * The published "Hey Helm" model crashes the whole app at the first word, because six of its steps add a frame too many.
+     * This fails when somebody puts the original file back. See licenses/NOTICE-hey-helm.txt.
+     */
+    @Test fun wakeModelIsTheRepairedOne() {
+        val assets = org.robolectric.RuntimeEnvironment.getApplication().assets
+        val file = assets.open("wake/encoder.onnx").use { it.readBytes() }
+        assertEquals("687a86869e34ad1e828868354fa42830a71be713da93873b52cc254dc2a35c73", java.security.MessageDigest.getInstance("SHA-256").digest(file).joinToString("") { "%02x".format(it) })
+        // The words to wait for are made of parts the model knows.
+        val known = assets.open("wake/tokens.txt").bufferedReader().readLines().map { it.substringBeforeLast(' ') }.toSet()
+        val words = assets.open("wake/keywords.txt").bufferedReader().readLines().filter { it.isNotBlank() }
+        assertTrue(words.isNotEmpty())
+        words.forEach { l -> l.split(' ').filter { p -> p.first() !in "@:#" }.forEach { assertTrue(it, it in known) } }
+    }
+
+    /** One map serves every theme, so a street name must not keep the width it had in the font of the theme before. */
+    @Test fun streetNamesAreMeasuredInTheFontOfTheThemeInUse() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        fun ink(font: Int) = android.graphics.Paint().apply { typeface = app.resources.getFont(font); textSize = 20f }
+        val wide = ink(R.font.b612_mono_bold); val slim = ink(R.font.barlow_semi_medium)
+        val m = com.helm.launcher.map.MapLabel("Tolstoy Marg", com.helm.launcher.map.LabelKind.Road, 0.0, 0.0, 0.0, 0.0, 1)
+        for (i in listOf(wide, slim, wide)) assertEquals(i.measureText(m.text) / 20f, m.width(i), 0.001f)
+        assertTrue(m.width(wide) > m.width(slim) * 1.2f)
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val main = File(context.filesDir, "helm.json")

@@ -1,9 +1,16 @@
 package com.helm.launcher
 
+import com.helm.launcher.data.Adapter
 import com.helm.launcher.data.DriverSlot
 import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.Language
+import com.helm.launcher.data.Paper
+import com.helm.launcher.data.PaperKind
 import com.helm.launcher.data.Person
+import com.helm.launcher.data.Tag
+import com.helm.launcher.system.Health
+import com.helm.launcher.system.LinkState
+import com.helm.launcher.system.Road
 import com.helm.launcher.data.Place
 import com.helm.launcher.data.Space
 import com.helm.launcher.data.ThemeMode
@@ -56,6 +63,9 @@ class ButlerTest {
         override fun stopTrek() { did += "stop" }
         override fun addStop(place: Place) { did += "stop at ${place.name}" }
         override fun nearby(what: String) { did += "near $what" }
+        var limit = Road(); var car = Health()
+        override val road = { limit }
+        override val health = { car }
         val butler = Butler(this)
         fun say(vararg s: String, place: Boolean = false): Answer = runBlocking { butler.handle(s.toList(), place) }
     }
@@ -110,6 +120,20 @@ class ButlerTest {
         assertEquals(2, car.say("the quick brown fox").picks.size); assertTrue(car.did.isEmpty())
         // The second guess of the recogniser makes sense where the first doesn't.
         car.say("neck song", "next song"); assertEquals("next", car.did.single())
+    }
+
+    @Test fun carAndPapers() {
+        did("go back to helm", "show ${base.openOn}")
+        val soon = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 12) }.let { it.get(java.util.Calendar.YEAR) * 10_000 + (it.get(java.util.Calendar.MONTH) + 1) * 100 + it.get(java.util.Calendar.DAY_OF_MONTH) }
+        val c = Car(base.copy(papers = listOf(Paper(PaperKind.Puc, soon), Paper(PaperKind.Insurance, soon + 10_000)), tag = Tag(415.0, 1L)))
+        assertEquals("PUC certificate runs out in 12 days", c.say("when do my papers expire").english); assertEquals("PUC certificate runs out in 12 days", c.say("puc kab tak hai").english)
+        assertEquals("Add it", c.say("when does my licence expire").picks.single().title); assertTrue("415" in c.say("fastag balance").english); assertTrue("first" in Car().say("fastag balance").english)
+        assertEquals("The limit of this road isn't on the map", c.say("speed limit").english); c.limit = Road(50f); assertEquals("The limit here is 50 km/h", c.say("speed limit").english)
+        assertEquals("Connect a car reader in My car first", c.say("is my car okay").english)
+        val r = Car(base.copy(adapter = Adapter("OBDII", "00:11"))); assertEquals("The car reader doesn't answer", r.say("is my car okay").english)
+        r.car = Health(LinkState.On, true, coolant = 88, volts = 14.1f, codes = emptyList()); assertTrue(r.say("is my car okay").english.startsWith("No problems found"))
+        r.car = r.car.copy(codes = listOf("P0301")); assertEquals("P0301: Cylinder 1 misfires", r.say("is my car okay").english)
+        assertTrue(r.did.isEmpty())
     }
 
     @Test fun everyHintWorks() {

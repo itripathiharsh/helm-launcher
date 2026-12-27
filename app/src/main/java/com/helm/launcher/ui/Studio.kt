@@ -39,8 +39,13 @@ import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.LayoutPreset
 import com.helm.launcher.data.ThemeMode
 import com.helm.launcher.data.ThemeTweaks
+import com.helm.launcher.theme.face
 import com.helm.launcher.theme.BackdropStyle
+import com.helm.launcher.theme.CabinStyle
 import com.helm.launcher.theme.ClockStyle
+import com.helm.launcher.theme.Family
+import com.helm.launcher.theme.PickStyle
+import androidx.compose.ui.platform.LocalConfiguration
 import com.helm.launcher.theme.GaugeStyle
 import com.helm.launcher.theme.HelmTheme
 import com.helm.launcher.theme.LocalHelm
@@ -54,6 +59,7 @@ fun ThemePreview(theme: HelmTheme, modifier: Modifier = Modifier) {
     val real = LocalDensity.current
     CompositionLocalProvider(LocalHelm provides theme, LocalDensity provides Density(real.density * 0.40f, 1f)) {
         val c = theme.colors
+        if (theme.look.cabin != CabinStyle.Console || theme.look.pick != PickStyle.Fill) return@CompositionLocalProvider ThemedPreview(theme, modifier)
         Box(modifier.drawBehind { mapSketch(theme.map, androidx.compose.ui.geometry.Offset(0.74f, 0.70f)) }.padding(14.dp)) {
             Row(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.width(250.dp).fillMaxHeight().tileBody(theme).padding(16.dp)) {
@@ -70,6 +76,36 @@ fun ThemePreview(theme: HelmTheme, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+private val previewItems = listOf(Icon.Navigate to "Map", Icon.Music to "Music", Icon.Phone to "Phone", Icon.Widgets to "Board", Icon.Apps to "Apps").mapIndexed { i, (icon, name) -> RailItem(icon, name, i == 0) }
+
+/** Same idea for the themes that move things around: their own arrangement, menu bar, dial and clock. */
+@Composable
+private fun ThemedPreview(theme: HelmTheme, modifier: Modifier) = BoxWithConstraints(modifier.background(theme.colors.bg)) {
+    val cabin = theme.look.cabin
+    val w = maxWidth
+    val gap = theme.gap.dp
+    val full = cabin == CabinStyle.Cluster || cabin == CabinStyle.Islands || cabin == CabinStyle.Flight
+    val sketch = @Composable { m: Modifier -> androidx.compose.foundation.layout.Spacer(m.drawBehind { mapSketch(theme.map, androidx.compose.ui.geometry.Offset(if (cabin == CabinStyle.Islands) 0.62f else 0.5f, 0.70f)) }) }
+    val rail = @Composable { m: Modifier, v: Boolean -> ThemedRail(previewItems, v, m, live = false) }
+    val clock = @Composable { size: Float -> BigFigures("14:29", size, theme.clock.figures) }
+    val speed = @Composable { m: Modifier -> Box(m) { SpeedGauge({ 72f }, 180, "km/h", 0, false) } }
+    if (full) sketch(Modifier.fillMaxSize())
+    Column(Modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
+        if (cabin == CabinStyle.Columns) rail(Modifier.fillMaxWidth().height(62.dp), false)
+        Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) {
+            when (cabin) {
+                CabinStyle.Cluster -> { speed(Modifier.width(w * 0.33f).fillMaxHeight()); Spacer(Modifier.weight(1f)); ChronoDial(10, 9, "", Modifier.width(w * 0.33f).fillMaxHeight()) }
+                CabinStyle.Islands -> Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.SpaceBetween) { clock(52f); speed(Modifier.size(204.dp).tileBody(theme).padding(10.dp)) }
+                CabinStyle.Flight -> { speed(Modifier.width(150.dp).fillMaxHeight().tileBody(theme).padding(8.dp)); HeadingTape({ 24f }, Modifier.weight(1f).height(50.dp)); Box(Modifier.width(170.dp).fillMaxHeight().tileBody(theme).padding(12.dp)) { clock(44f) } }
+                CabinStyle.Deck -> { Column(Modifier.width(w * 0.40f).fillMaxHeight(), Arrangement.spacedBy(gap)) { Box(Modifier.fillMaxWidth().height(100.dp).tileBody(theme), Alignment.Center) { clock(62f) }; speed(Modifier.weight(1f).fillMaxWidth().tileBody(theme).padding(14.dp)) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
+                CabinStyle.Columns -> { Column(Modifier.width(w * 0.38f).fillMaxHeight().tileBody(theme).padding(top = 16.dp, start = 10.dp, end = 10.dp, bottom = 8.dp)) { clock(58f); speed(Modifier.weight(1f).fillMaxWidth()) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
+                CabinStyle.Console -> { rail(Modifier.width(96.dp).fillMaxHeight(), true); Column(Modifier.width(w * 0.34f).fillMaxHeight().tileBody(theme).padding(12.dp)) { clock(58f); speed(Modifier.weight(1f).fillMaxWidth()) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
+            }
+        }
+        if (cabin != CabinStyle.Columns && cabin != CabinStyle.Console) rail(Modifier.fillMaxWidth().height(74.dp), false)
     }
 }
 
@@ -92,11 +128,18 @@ fun ThemeCard(theme: HelmTheme, isSelected: Boolean, modifier: Modifier = Modifi
 @Composable
 fun ThemeGallery(chosen: String, themes: List<HelmTheme>, onPick: (HelmTheme) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val cols = (maxWidth / 270.dp).toInt().coerceIn(1, 4)
+    // On a unit with few pixels the themes made for it come first.
+    val small = LocalConfiguration.current.let { minOf(it.screenWidthDp, it.screenHeightDp) * it.densityDpi / 160 } < 540
+    val order = if (small) listOf(Family.Crisp, Family.Signature, Family.Classic) else listOf(Family.Signature, Family.Crisp, Family.Classic)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-        themes.chunked(cols).forEach { line ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                line.forEach { ThemeCard(it, it.id == chosen, Modifier.weight(1f)) { onPick(it) } }
-                repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
+        order.forEach { family ->
+            val some = themes.filter { it.look.family == family }
+            if (some.isNotEmpty()) Label(family.title, Modifier.padding(start = 12.dp, top = 6.dp))
+            some.chunked(cols).forEach { line ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    line.forEach { ThemeCard(it, it.id == chosen, Modifier.weight(1f)) { onPick(it) } }
+                    repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
@@ -137,7 +180,7 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
             val on = config.tweaks.accent == a
             Box(
                 Modifier.size(Touch).tap("Accent ${i + 1}") { tweak { it.copy(accent = a) } }.semantics { selected = on; contentDescription = Words.tr("Accent colour ${i + 1}") }
-                    .background(Color(a), t.smallShape).border(if (on) 4.dp else 0.dp, if (on) c.text else Color.Transparent, t.smallShape),
+                    .face(Color(a)).border(if (on) 4.dp else 0.dp, if (on) c.text else Color.Transparent, t.smallShape),
                 Alignment.Center,
             ) { if (on) HelmIcon(Icon.Check, com.helm.launcher.theme.readableOn(Color(a)), 34.dp) }
         }
@@ -180,7 +223,7 @@ fun PresetCard(preset: LayoutPreset, form: FormFactor, config: HelmConfig, modif
     val t = LocalHelm.current
     val c = t.colors
     val page = remember(preset, form, config.driverSide) { preset.pages(form, config.driverSide).first() }
-    Column(modifier.tap(preset.title, onClick = onClick).background(c.surfaceHigh.copy(alpha = 0.6f), t.smallShape).semantics { selected = isSelected }.padding(16.dp), Arrangement.spacedBy(6.dp)) {
+    Column(modifier.tap(preset.title, onClick = onClick).face(c.surfaceHigh.copy(alpha = 0.6f)).semantics { selected = isSelected }.padding(16.dp), Arrangement.spacedBy(6.dp)) {
         Spacer(Modifier.fillMaxWidth().height(if (form == FormFactor.Portrait) 170.dp else 96.dp).drawWithCache {
             val g = 5.dp.toPx()
             val cw = size.width / form.cols

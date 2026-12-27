@@ -81,7 +81,8 @@ import java.util.Calendar
 
 /** A believable car, frozen in time. */
 open class FakeCockpit(override val config: HelmConfig = sample, private val playing: Boolean = true, private val turn: NextTurn? = null, private val speed: Float? = 20.1f, private val granted: Boolean = true,
-    private val journey: Trek = Trek.Idle, private val ringing: Call? = null) : Cockpit {
+    private val journey: Trek = Trek.Idle, private val ringing: Call? = null, private val posted: Float? = null) : Cockpit {
+    override val road = { com.helm.launcher.system.Road(posted) }
     private val spot = (journey as? Trek.Going)?.let { it.route.pointAt(it.progress.done) }
     override val drive = { DriveState(granted, if (granted) speed else null, spot?.heading ?: 48f, 216.0, if (granted) spot?.lat ?: Delhi.car.lat else null, if (granted) spot?.lon ?: Delhi.car.lon else null) }
     override val trek = { journey }

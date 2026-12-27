@@ -61,6 +61,10 @@ class Controls(private val context: Context) {
         _volume.value = f.coerceIn(0f, 1f)
     }
 
+    val volumeSteps get() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+    fun volumeStep() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    fun setVolumeStep(step: Int) { runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, step.coerceIn(0, volumeSteps), 0) }; _volume.value = readVolume() }
+
     fun toggleMute() {
         if (_volume.value > 0.001f) { beforeMute = _volume.value; setVolume(0f) } else setVolume(beforeMute)
     }

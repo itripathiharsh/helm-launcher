@@ -1,0 +1,2 @@
+# The "Hey Helm" engine reads these byte for byte.
+app/src/main/assets/wake/* -text

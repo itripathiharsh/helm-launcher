@@ -77,6 +77,23 @@ fun ClockFace(minute: Long, h24: Boolean, modifier: Modifier = Modifier) {
         }
 
         when (t.clock) {
+            ClockStyle.Flip, ClockStyle.Dots, ClockStyle.Lcd -> Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                val f = t.clock.figures
+                val size = minOf(h.value * (if (roomForDate) 0.60f else 0.90f), w.value * 0.92f * suffixShare / f.width(text), 240f)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    BigFigures(text, size, f)
+                    if (suffix.isNotEmpty()) HText(suffix, t.body((size * 0.24f).coerceAtLeast(18f).sp, c.muted), Modifier.padding(start = 8.dp))
+                }
+                if (roomForDate) Label(date, Modifier.padding(top = 8.dp))
+            }
+            ClockStyle.Chrono -> {
+                val dial = minOf(h, w * (if (w > h * 1.5f) 0.42f else 1f))
+                val face: @Composable () -> Unit = { ChronoDial(hour24, cal.get(Calendar.MINUTE), date, Modifier.size(dial)) }
+                if (w > h * 1.5f) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+                    face()
+                    Column { Time(fitSize(text, t.number(100.sp), (w - dial - 20.dp) * suffixShare, h * 0.40f)); Label(date, Modifier.padding(top = 4.dp)) }
+                } else face()
+            }
             ClockStyle.Line -> Column(Modifier.fillMaxSize(), Arrangement.Center) {
                 Time(line)
                 if (roomForDate) Label(date, Modifier.padding(top = 4.dp))

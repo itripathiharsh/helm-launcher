@@ -68,14 +68,14 @@ fun PhoneSpace(k: Cockpit, moving: Boolean, modifier: Modifier = Modifier) = Box
 @Composable
 private fun RowScope.Tab(icon: Icon, name: String, on: Boolean, onClick: () -> Unit) {
     val t = LocalHelm.current
-    Box(Modifier.weight(1f).height(Touch).tap(name, onClick = onClick).background(if (on) t.colors.primary else t.colors.surfaceHigh, t.smallShape).semantics { selected = on }, Alignment.Center) {
+    Box(Modifier.weight(1f).height(Touch).tap(name, onClick = onClick).face(if (on) t.colors.primary else t.colors.surfaceHigh).semantics { selected = on }, Alignment.Center) {
         HelmIcon(icon, if (on) t.colors.onPrimary else t.colors.text, 32.dp)
     }
 }
 
 /** Always in the same corner of the phone screen, and it only opens a card: nothing rings by accident. */
 @Composable
-private fun SosButton(k: Cockpit) = Box(Modifier.size(96.dp, Touch).tap("Emergency") { k.sos() }.background(callRed, LocalHelm.current.smallShape), Alignment.Center) { Plain("SOS", LocalHelm.current.title(24.sp, Color.White)) }
+private fun SosButton(k: Cockpit) = Box(Modifier.size(96.dp, Touch).tap("Emergency") { k.sos() }.face(callRed), Alignment.Center) { Plain("SOS", LocalHelm.current.title(24.sp, Color.White)) }
 
 @Composable
 private fun People(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -88,7 +88,7 @@ private fun People(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize()) {
         people.chunked(cols).forEach { line ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 line.forEach { p ->
-                    Column(Modifier.weight(1f).height(148.dp).tap("Call ${p.name}") { k.dial(p.number) }.background(c.surfaceHigh.copy(alpha = 0.6f), t.smallShape).padding(10.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).height(148.dp).tap("Call ${p.name}") { k.dial(p.number) }.face(c.surfaceHigh.copy(alpha = 0.6f)).padding(10.dp), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                         Face(p.name, 76.dp); Plain(p.name, t.body(21.sp))
                     }
                 }
@@ -125,11 +125,11 @@ private fun Dialler(k: Cockpit, moving: Boolean) = BoxWithConstraints(Modifier.f
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 row.forEach { d ->
                     val label = d.toString()
-                    Box(Modifier.weight(1f).height(key).tap(label, onLong = if (d == '0') ({ number += "+" }) else null) { if (number.length < 20) number += d }.background(c.surfaceHigh.copy(alpha = 0.7f), t.smallShape), Alignment.Center) { HText(label, t.title(30.sp)) }
+                    Box(Modifier.weight(1f).height(key).tap(label, onLong = if (d == '0') ({ number += "+" }) else null) { if (number.length < 20) number += d }.face(c.surfaceHigh.copy(alpha = 0.7f)), Alignment.Center) { HText(label, t.title(30.sp)) }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().height(key).tap("Call", enabled = number.isNotEmpty()) { k.dial(number) }.background(callGreen.copy(alpha = if (number.isEmpty()) 0.45f else 1f), t.smallShape), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(key).tap("Call", enabled = number.isNotEmpty()) { k.dial(number) }.face(callGreen.copy(alpha = if (number.isEmpty()) 0.45f else 1f)), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             HelmIcon(Icon.Phone, Color.White, 30.dp); HText("Call", t.body(24.sp, Color.White))
         }
     }
@@ -143,7 +143,7 @@ private fun Inbox(k: Cockpit, list: List<Message>, moving: Boolean) {
     if (list.isEmpty()) return Box(Modifier.fillMaxSize(), Alignment.Center) { HText("New messages appear here", t.body(color = c.muted)) }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(list, key = { it.key }) { m ->
-            Column(Modifier.fillMaxWidth().background(c.surfaceHigh.copy(alpha = 0.6f), t.smallShape).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().face(c.surfaceHigh.copy(alpha = 0.6f)).padding(14.dp), Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Face(m.from, 52.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Plain(m.from, t.body(24.sp)); PlainLabel(m.app) }
@@ -170,7 +170,7 @@ fun CallCard(k: Cockpit, call: Call, modifier: Modifier = Modifier) {
     var secs by remember(call.key, call.ringing) { mutableLongStateOf(0L) }
     LaunchedEffect(call.key, call.ringing) { while (!call.ringing) { secs = (System.currentTimeMillis() - call.since) / 1000; delay(1000) } }
     @Composable fun Act(icon: Icon, text: String, color: Color, m: Modifier, onClick: () -> Unit) =
-        Row(m.height(84.dp).tap(text, onClick = onClick).background(color, t.smallShape).padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { HelmIcon(icon, Color.White, 32.dp); HText(text, t.body(24.sp, Color.White)) }
+        Row(m.height(84.dp).tap(text, onClick = onClick).face(color).padding(horizontal = 24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { HelmIcon(icon, Color.White, 32.dp); HText(text, t.body(24.sp, Color.White)) }
     Column(modifier.widthIn(max = 640.dp).fillMaxWidth().tileBody(solid, highlighted = call.ringing).padding(20.dp), Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             Face(call.name, 76.dp)

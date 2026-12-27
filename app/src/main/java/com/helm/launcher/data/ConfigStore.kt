@@ -147,6 +147,8 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
                     nightTheme = Themes.current(c.nightTheme),
                     dayTheme = Themes.current(c.dayTheme),
                     uiScale = c.uiScale.coerceIn(0.8f, 1.6f),
+                    speedVolume = c.speedVolume.coerceIn(0, 3),
+                    breakAfter = if (c.breakAfter <= 0) 0 else c.breakAfter.coerceIn(30, 360),
                     driver = if (c.driver in c.drivers.indices) c.driver else 0,
                     layouts = c.layouts.mapValues { (form, pages) -> pages.map { GridEngine.sanitise(it, form) }.ifEmpty { listOf(Page()) } },
                     tweaks = c.tweaks.copy(

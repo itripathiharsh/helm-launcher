@@ -1,8 +1,9 @@
 package com.helm.launcher.talk
 
+import com.helm.launcher.data.PaperKind
 import java.text.Normalizer
 
-enum class Fact { Time, Weather, Arrival, Today, Song, Mileage, Service, Speed }
+enum class Fact { Time, Weather, Arrival, Today, Song, Mileage, Service, Speed, Limit, Tag, Health }
 enum class Room { Map, Music, Phone, Board, Apps, Settings, Car }
 
 /** One thing the driver asked for. */
@@ -41,6 +42,10 @@ sealed interface Order {
     data class Show(val room: Room) : Order
     data class Open(val app: String) : Order
     data class Tell(val fact: Fact) : Order
+    /** When a car paper runs out; null means the next one that does. */
+    data class Paper(val kind: PaperKind?) : Order
+    /** Back to Helm's own first page. */
+    data object Front : Order
     data class Filled(val cost: Double, val litres: Double, val full: Boolean = false) : Order
     data class Driver(val name: String) : Order
     data object Yes : Order
@@ -136,6 +141,17 @@ object Orders {
         private fun fold2(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).filter { it != '\u093C' }.replace('ँ', 'ं')
     }
 
+    private const val PAPER = "(insurance|bima|puc|p u c|pollution(?: certificate| check)?|(?:driving )?licen[cs]e|dl|rc|registration|papers|documents|इंश्योरेंस|बीमा|पीयूसी|पॉल्यूशन|(?:ड्राइविंग )?लाइसेंस|आरसी|कागज|कागजात)"
+    private fun paper(said: String): PaperKind? = fold(said).let { s ->
+        when {
+            listOf("insurance", "bima", "इंश्योरेंस", "बीमा").any { fold(it) in s } -> PaperKind.Insurance
+            listOf("puc", "p u c", "pollution", "पीयूसी", "पॉल्यूशन").any { fold(it) in s } -> PaperKind.Puc
+            listOf("licen", "dl", "लाइसेंस").any { fold(it) in s } -> PaperKind.Licence
+            listOf("rc", "registration", "आरसी").any { fold(it) in s } -> PaperKind.Registration
+            else -> null
+        }
+    }
+
     private const val SONG = "(?:song|songs|track|music|gana|gaana|gane|गाना|गाने|म्यूजिक|संगीत|सॉन्ग)"
     private const val MSG = "(?:message|messages|msg|text|texts|sms|whatsapp|whatsapp message|whatsapp messages|sandesh|मैसेज|संदेश|व्हाट्सएप|व्हाट्सऐप|वॉट्सऐप)"
     private const val DO = "(?:karo|kar do|kardo|kare|karna|करो|कर दो|करें|करना|करदो)"
@@ -211,6 +227,11 @@ object Orders {
         on(Order.Tell(Fact.Arrival), "when (?:will|do|are) (?:i|we) (?:reach|arrive|get|be|going).*|how (?:long|far|much time|much longer|much further|much more).*|(?:whats |what is )?(?:my |the )?(?:eta|e t a|arrival time)|(?:kab|kitne baje) (?:tak )?pahu?n?ch.*|kitn[aie] (?:time|der|dur|door|samay|km|kilometre|kilometer).*", "(?:कब|कितने बजे) (?:तक )?पहुंच.*|(?:और )?कितनी (?:देर|दूर|दूरी).*|(?:और )?कितना (?:समय|टाइम|वक्त|दूर).*")
         on(Order.Tell(Fact.Mileage), "(?:whats |what is |tell me |show )?(?:my |the |car )?(?:mileage|fuel average|average|fuel economy)(?: (?:kya|kitna)(?: hai)?| batao)?|(?:gaadi |gadi )?(?:kitna|kya) (?:average|mileage) (?:deti hai|de rahi hai|hai)", "(?:गाड़ी का |मेरा )?(?:माइलेज|एवरेज)(?: (?:क्या|कितना)(?: है)?| बताओ)?")
         on(Order.Tell(Fact.Service), "(?:when|whens|kab|कब).*(?:service|servicing|सर्विस).*|(?:is )?(?:the |my |car )*(?:service|servicing|सर्विस) (?:due|kab|कब).*")
+        on(Order.Tell(Fact.Limit), "(?:whats |what is )?(?:the )?speed limit(?: here| on this road| of this road| now)?(?: (?:kya|kitni|kitna)(?: hai)?)?", "(?:यहां )?(?:की )?(?:स्पीड|गति) (?:लिमिट|सीमा)(?: (?:क्या|कितनी)(?: है)?)?")
+        on(Order.Tell(Fact.Tag), "(?:whats |what is |tell me |show |check )?(?:my |the )?(?:fastag|fast tag|fas tag)(?: mein| me)?(?: ka)?(?: balance)?(?: left)?(?: (?:kya|kitna)(?: bacha)?(?: hai)?)?", "(?:मेरा |मेरे )?(?:फास्टैग|फास्टटैग|फास्ट टैग)(?: में| का)?(?: बैलेंस)?(?: (?:क्या|कितना)(?: बचा)?(?: है)?)?")
+        on(Order.Tell(Fact.Health), "(?:how is|hows|check)(?: my| the)? (?:car|engine)(?: health| doing)?|(?:car|engine|gaadi|gadi) (?:health|check|check karo|problem)|is (?:my |the )?(?:car|engine) (?:ok|okay|fine|all right|alright)|(?:kya )?(?:gaadi|gadi|engine) (?:theek|thik|sahi) hai(?: kya)?", "(?:क्या )?(?:गाड़ी|इंजन) (?:ठीक|सही) है(?: क्या)?|(?:गाड़ी|इंजन) चेक करो")
+        on("(?:when (?:does|do|is|will) |tell me (?:when )?)?(?:my |the |car )*$PAPER(?: (?:expire|expires|run out|runs out|end|ends|valid|due|over|expiry|date|validity|kab|kitne din|khatam).*)", "(?:मेरा |मेरी |गाड़ी का |गाड़ी की )*$PAPER (?:कब|कितने दिन|खत्म).*") { g -> Order.Paper(paper(g(1))) }
+        on(Order.Front, "(?:come|go) back(?: to helm)?|back(?: to helm)?|(?:open|show|launch)(?: me)? (?:helm|the launcher|launcher)|wapas(?: helm pe| helm par)? (?:aao|aa jao|chalo|lao)|(?:helm )?kholo", "वापस (?:आओ|आ जाओ|चलो|लाओ)|(?:हेल्म )?खोलो")
         on(Order.Tell(Fact.Speed), "(?:whats |what is |how )?(?:my |the )?(?:speed|fast am i(?: going| driving)?)|(?:speed|स्पीड) (?:kya|kitni|क्या|कितनी)(?: hai| है)?")
 
         // Names of any kind come last, because they match nearly everything

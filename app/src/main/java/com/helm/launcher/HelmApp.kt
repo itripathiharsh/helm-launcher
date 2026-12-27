@@ -24,17 +24,21 @@ import com.helm.launcher.map.OnlineTiles
 import com.helm.launcher.map.TileStore
 import com.helm.launcher.map.Trek
 import com.helm.launcher.map.Voice
-import com.helm.launcher.system.Comms
 import com.helm.launcher.system.AppsRepo
+import com.helm.launcher.system.CarLink
+import com.helm.launcher.system.CoPilot
+import com.helm.launcher.system.Comms
 import com.helm.launcher.system.Controls
 import com.helm.launcher.system.DriveRepo
 import com.helm.launcher.system.MediaRepo
 import com.helm.launcher.system.NextTurn
 import com.helm.launcher.system.OutsideNav
 import com.helm.launcher.system.Plays
+import com.helm.launcher.system.Roads
 import com.helm.launcher.system.TripLog
 import com.helm.launcher.system.Updates
 import com.helm.launcher.system.WeatherRepo
+import com.helm.launcher.talk.Mic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +68,11 @@ class AppGraph(val app: Context) {
     val nav = Navigator(scope, drive.state, store.config, voice)
     val outside = OutsideNav(context, scope, apps, nextTurn)
     val trips = TripLog(context, scope, drive, store)
+    val mic = Mic()
+    val roads = Roads(context, scope, store.config)
+    val car = CarLink(context, scope, store.config, drive.awake)
+    val pilot = CoPilot(context, scope, drive, store, voice, controls, comms, roads, car.health)
+    val bubble = Bubble(context, scope, { store.config.value.backButton }) { media.coming.value != null || outside.coming.value != null }
     val widgetManager: AppWidgetManager? = runCatching { AppWidgetManager.getInstance(context) }.getOrNull()
     val widgetHost = AppWidgetHost(context, 1)
     /** Set once per process so "start with the car" apps open once per boot, not on every Home press. */
@@ -106,7 +115,7 @@ class TripService : Service() {
                 .createNotificationChannel(NotificationChannel(CHANNEL, Words.tr("Trip recording"), NotificationManager.IMPORTANCE_LOW))
         }
         val note: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_helm).setContentTitle(if (graph.nav.trek.value is Trek.Going) Words.tr("Guiding you") else Words.tr("Recording your trip")).setOngoing(true).setSilent(true).build()
+            .setSmallIcon(R.drawable.ic_stat_helm).setContentTitle(if (graph.nav.trek.value is Trek.Going) Words.tr("Guiding you") else Words.tr("Recording your trip")).setContentIntent(MainActivity.opener(this)).setOngoing(true).setSilent(true).build()
         val started = runCatching {
             ServiceCompat.startForeground(this, 1, note, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
         }.isSuccess

@@ -19,7 +19,7 @@ import java.util.TimeZone
 data class Talk(val listening: Boolean, val heard: String = "", val answer: Answer? = null)
 
 /** One conversation at a time: listen, do it, answer, and listen again when Helm has asked something. */
-class Assistant(context: Context, private val scope: CoroutineScope, private val butler: Butler, private val voice: Voice, private val config: () -> HelmConfig) {
+class Assistant(context: Context, private val scope: CoroutineScope, private val butler: Butler, private val voice: Voice, private val mic: Mic = Mic(), private val config: () -> HelmConfig) {
     private val ear = Ear(context)
     private val _talk = MutableStateFlow<Talk?>(null)
     val talk: StateFlow<Talk?> = _talk.asStateFlow()
@@ -27,6 +27,9 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
     /** How loud the driver is, for the moving ring around the microphone. */
     val level: StateFlow<Float> = _level.asStateFlow()
     private var job: Job? = null
+
+    /** While the card is up, "Hey Helm" leaves the microphone alone. */
+    private fun put(t: Talk?) { mic.talking = t != null; _talk.value = t }
 
     /** False on units whose voice typing is a window of its own, or missing. */
     fun available() = ear.available()
@@ -36,7 +39,13 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
         job?.cancel()
         voice.hush()
         _level.value = 0f
-        _talk.value = Talk(true, answer = question)
+        put(Talk(true, answer = question))
+        if (!mic.held) return hear(place)
+        // Old units have one microphone for one app, so "Hey Helm" has to let go of it first.
+        job = scope.launch { var n = 0; while (mic.held && n++ < 40) delay(25); hear(place) }
+    }
+
+    private fun hear(place: Boolean) {
         ear.hear(language(config().talkIn), { part -> _talk.value?.let { if (it.listening) _talk.value = it.copy(heard = part) } }, { _level.value = it }) { h ->
             _level.value = 0f
             when (h) {
@@ -51,7 +60,7 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
     /** Also the way in for units whose voice typing is a window of its own. */
     fun act(said: List<String>, place: Boolean = false) {
         job?.cancel()
-        _talk.value = Talk(false, said.firstOrNull().orEmpty())
+        put(Talk(false, said.firstOrNull().orEmpty()))
         job = scope.launch {
             // The music gets its turn back first, or "pause" would be undone as it returns.
             delay(250)
@@ -61,20 +70,20 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
 
     fun enough() = ear.enough()
 
-    fun close() { job?.cancel(); ear.cancel(); butler.forget(); voice.hush(); _talk.value = null }
+    fun close() { job?.cancel(); ear.cancel(); butler.forget(); voice.hush(); put(null) }
 
-    fun pick(p: Pick) { job?.cancel(); voice.hush(); _talk.value = null; p.run() }
+    fun pick(p: Pick) { job?.cancel(); voice.hush(); put(null); p.run() }
 
     private fun say(heard: String, a: Answer) { job?.cancel(); job = scope.launch { show(heard, a) } }
 
     private suspend fun show(heard: String, a: Answer) {
-        if (a.lines.isEmpty()) { _talk.value = null; return }
-        _talk.value = Talk(false, heard, a)
+        if (a.lines.isEmpty()) { put(null); return }
+        put(Talk(false, heard, a))
         if (a.aloud) voice.tell(a.shown, a.english)
         if (a.asks) { job = null; if (ear.available()) listen(a.asksPlace, a); return }
         delay(if (a.picks.isNotEmpty()) 9_000 else if (a.aloud) 2_500 else 2_800)
         butler.forget()
-        _talk.value = null
+        put(null)
     }
 
     companion object {

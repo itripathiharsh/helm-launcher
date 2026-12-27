@@ -4,11 +4,13 @@ import com.helm.launcher.data.Words
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -26,7 +28,9 @@ import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.helm.launcher.data.ConfigStore
 import com.helm.launcher.map.Trek
 import com.helm.launcher.system.HelmListener
@@ -34,6 +38,7 @@ import com.helm.launcher.system.HomeRole
 import com.helm.launcher.system.Links
 import com.helm.launcher.system.Song
 import com.helm.launcher.system.fitWithin
+import com.helm.launcher.talk.WakeService
 import com.helm.launcher.ui.Access
 import com.helm.launcher.ui.HelmRoot
 import com.helm.launcher.ui.Host
@@ -70,6 +75,8 @@ class MainActivity : ComponentActivity(), Host {
         lifecycleScope.launch { g.store.config.map { it.hideSystemBars }.distinctUntilChanged().collect(::showBars) }
         // A drive that has begun is counted to its end, or the parking spot would be wrong whenever another app is in front.
         lifecycleScope.launch { combine(g.store.config, g.nav.trek, g.trips.driving) { c, t, d -> c.backgroundTrip || t is Trek.Going || d != null && (c.autoPark || c.keepTrips) }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
+        // Android only lets the microphone be switched on while Helm is on the screen. After that it may stay on.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { g.store.config.map { it.wake }.distinctUntilChanged().collect { WakeService.sync(this@MainActivity) } } }
         startCarApps()
     }
 
@@ -106,6 +113,7 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun onStart() {
         super.onStart()
+        g.bubble.hide()
         g.drive.acquire(UI)
         g.media.refresh()
         g.controls.refresh()
@@ -117,6 +125,7 @@ class MainActivity : ComponentActivity(), Host {
         g.store.flush()
         g.drive.release(UI)
         runCatching { g.widgetHost.stopListening() }
+        if (!isFinishing) g.bubble.show()
         super.onStop()
     }
 
@@ -144,7 +153,7 @@ class MainActivity : ComponentActivity(), Host {
         g.scope.launch {
             delay(2500)
             for (key in wanted) if (g.apps.launch(key)) delay(3000)
-            startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            front(this@MainActivity)
         }
     }
 
@@ -154,7 +163,7 @@ class MainActivity : ComponentActivity(), Host {
         val lowRam = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
         return Access(
             home = HomeRole.isDefault(this), location = g.drive.hasPermission(), media = g.media.hasAccess(),
-            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mic = granted(Manifest.permission.RECORD_AUDIO), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29,
+            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mic = granted(Manifest.permission.RECORD_AUDIO), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29, feels = g.pilot.canFeel,
         )
     }
 
@@ -191,6 +200,7 @@ class MainActivity : ComponentActivity(), Host {
     override fun listen(onText: (String) -> Unit) {
         heard = onText
         val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT, Words.tr("Where to?"))
+        g.mic.rest(15_000)
         @Suppress("DEPRECATION")
         launchOr({ startActivityForResult(ask, SPEECH) }) { g.apps.toast("This unit has no voice typing. The Google app adds it.") }
     }
@@ -210,6 +220,8 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun withMic(then: () -> Unit) = once(Manifest.permission.RECORD_AUDIO, then)
+    override fun withBluetooth(then: () -> Unit) = if (Build.VERSION.SDK_INT < 31) then() else once(Manifest.permission.BLUETOOTH_CONNECT, then)
+    override fun openBluetooth() { if (!g.apps.start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))) openAndroidSettings() }
     override fun allowCalls(then: () -> Unit) = once(Manifest.permission.CALL_PHONE, then)
 
     override fun openAndroidSettings() { g.apps.start(Intent(Settings.ACTION_SETTINGS)) }
@@ -326,10 +338,19 @@ class MainActivity : ComponentActivity(), Host {
         g.widgetHost.createView(applicationContext, id, info)
     }.getOrNull()
 
-    private companion object {
-        const val UI = "ui"
-        const val BIND = 11
-        const val CONFIGURE = 12
-        const val SPEECH = 13
+    companion object {
+        private const val UI = "ui"
+        private const val BIND = 11
+        private const val CONFIGURE = 12
+        private const val SPEECH = 13
+        /** Not MAIN, which would also go back to the first page. */
+        private const val RETURN = "com.helm.launcher.RETURN"
+
+        private fun back(context: Context, talk: Boolean) = Intent(context, MainActivity::class.java).setAction(if (talk) Intent.ACTION_VOICE_COMMAND else RETURN)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+
+        /** Brings Helm back from behind another app, just as it was left. */
+        fun front(context: Context, talk: Boolean = false): Boolean = runCatching { context.startActivity(back(context, talk)) }.isSuccess
+        fun opener(context: Context): PendingIntent = PendingIntent.getActivity(context, 1, back(context, false), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

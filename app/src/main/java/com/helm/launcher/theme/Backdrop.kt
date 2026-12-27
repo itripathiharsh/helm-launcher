@@ -147,6 +147,7 @@ fun DrawScope.paintBackdrop(theme: HelmTheme, sun: Float) {
             }
         }
         BackdropStyle.Horizon -> paintHorizon(sun, u)
+        else -> paintNewBackdrop(theme, u)
     }
 }
 
@@ -229,13 +230,18 @@ private fun DrawScope.paintHorizon(sun: Float, u: Float) {
  */
 @Composable
 fun Modifier.tileBody(theme: HelmTheme, highlighted: Boolean = false, lift: Float = 1f): Modifier {
-    val deep = when (theme.tile) { TileStyle.Bare -> 0f; TileStyle.Soft -> 10f; else -> 14f } * lift
+    val deep = when (theme.tile) {
+        TileStyle.Bare, TileStyle.Neon, TileStyle.Paper, TileStyle.Bracket, TileStyle.Block, TileStyle.Framed -> 0f
+        TileStyle.Soft -> 10f
+        else -> 14f
+    } * lift
     val lifted = if (deep <= 0f || theme.tileOpacity < 0.95f) this
     else shadow(deep.dp, theme.shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = if (theme.colors.isLight) 0.35f else 0.9f))
     return lifted.then(Modifier.tileFace(theme, highlighted))
 }
 
 private fun Modifier.tileFace(theme: HelmTheme, highlighted: Boolean): Modifier = drawWithCache {
+    if (theme.tile > TileStyle.Bare) return@drawWithCache newTile(theme, highlighted)
     val c = theme.colors
     val o = theme.shape.createOutline(size, layoutDirection, this)
     val a = theme.tileOpacity
@@ -275,7 +281,7 @@ private fun Modifier.tileFace(theme: HelmTheme, highlighted: Boolean): Modifier 
             sheen = null
             edge = down(white.copy(alpha = 0.34f), Color.Black.copy(alpha = 0.55f))
         }
-        TileStyle.Bare -> {
+        else -> {
             body = down(c.bg.copy(alpha = 0.985f * a), c.bg.copy(alpha = 0.985f * a))
             sheen = null
             edge = down(c.outline.copy(alpha = 0.55f), c.outline.copy(alpha = 0.20f))

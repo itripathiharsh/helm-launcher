@@ -57,6 +57,9 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
     val trip: StateFlow<Trip> = _trip.asStateFlow()
 
     private val holders = mutableSetOf<String>()
+    private val _awake = MutableStateFlow(false)
+    /** Helm is on the screen, or a drive is being recorded. */
+    val awake: StateFlow<Boolean> = _awake.asStateFlow()
     private var watchdog: Job? = null
     private var lastFixAt = 0L
     private var lastSave = 0L
@@ -82,6 +85,7 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
         _state.value = _state.value.copy(hasPermission = granted)
         val first = holders.isEmpty()
         holders += holder
+        _awake.value = true
         if (!granted || (!first && watchdog?.isActive == true)) return
         runCatching {
             if (LocationManager.GPS_PROVIDER in manager.allProviders) {
@@ -114,6 +118,7 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
     fun release(holder: String) {
         holders -= holder
         if (holders.isNotEmpty()) return
+        _awake.value = false
         runCatching { manager.removeUpdates(listener) }
         runCatching { manager.removeUpdates(roughListener) }
         watchdog?.cancel()

@@ -16,6 +16,11 @@ import com.helm.launcher.system.SpeedFilter
 import com.helm.launcher.system.Sun
 import com.helm.launcher.system.TripMeter
 import com.helm.launcher.system.WeatherRepo
+import com.helm.launcher.theme.BackdropStyle
+import com.helm.launcher.theme.EnterStyle
+import com.helm.launcher.theme.Family
+import com.helm.launcher.theme.Look
+import com.helm.launcher.theme.Marker
 import com.helm.launcher.theme.Themes
 import com.helm.launcher.theme.contrast
 import com.helm.launcher.ui.toDisplaySpeed
@@ -79,6 +84,20 @@ class RulesTest {
             assertTrue("${t.id} ${a.toString(16)}", contrast(c.primary, c.surface) >= 4.5f && contrast(c.primary, c.bg) >= 4.5f)
             assertTrue(contrast(c.onPrimary, c.primary) >= 4.5f)
         }
+    }
+
+    /** The first eight keep the Helm 2 look. Every later one has to change more than colour: its place for things, its dial, its menu bar. */
+    @Test fun newThemesChangeMoreThanColour() {
+        val (old, new) = Themes.all.partition { it.look.family == Family.Classic }
+        assertEquals(8, old.size)
+        assertTrue(old.all { it.look == Look() && it.map.bold == 1f && it.map.marker == Marker.Arrow && !it.map.flat && !it.map.dashed })
+        assertEquals(new.size, new.map { it.gauge }.toSet().size)
+        assertEquals(new.size, new.map { listOf(it.look.cabin, it.look.pick, it.look.art) }.toSet().size)
+        assertTrue(new.none { it.gauge in old.map { o -> o.gauge } })
+        // Thin lines, soft light and slow movement are what a 480-line screen shows worst.
+        val crisp = new.filter { it.look.family == Family.Crisp }
+        assertTrue(crisp.size >= 3)
+        for (t in crisp) assertTrue(t.id, t.look.crisp && t.look.glow == 0f && t.look.enter == EnterStyle.None && t.map.flat && t.map.bold > 1f && t.backdrop == BackdropStyle.Flat)
     }
 
     @Test fun themesAreDistinctAndHaveBothDayAndNight() {

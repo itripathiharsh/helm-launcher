@@ -1,6 +1,7 @@
 package com.helm.launcher.ui
 
 import com.helm.launcher.data.Words
+import com.helm.launcher.system.Health
 import com.helm.launcher.system.Update
 import com.helm.launcher.map.Offline
 import com.helm.launcher.data.Drive
@@ -34,8 +35,10 @@ import com.helm.launcher.data.DockPlace
 import com.helm.launcher.data.FormFactor
 import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.LayoutPreset
+import com.helm.launcher.data.PaperKind
 import com.helm.launcher.data.Side
 import com.helm.launcher.data.SpeedUnit
+import com.helm.launcher.theme.face
 import com.helm.launcher.theme.LocalHelm
 import kotlin.math.roundToInt
 
@@ -51,7 +54,7 @@ enum class SettingsPage(val title: String, val icon: Icon) {
     Backup("Backup", Icon.Save),
 }
 
-class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val onTop: Boolean, val mediaBlocked: Boolean, val mic: Boolean = false)
+class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val onTop: Boolean, val mediaBlocked: Boolean, val mic: Boolean = false, /** There is a sensor that can feel a crash. */ val feels: Boolean = false)
 
 /** Everything settings can ask the outside world to do. */
 interface SettingsActions {
@@ -65,6 +68,12 @@ interface SettingsActions {
     fun addFuel() = Unit
     fun setOdo() = Unit
     fun clearTrips() = Unit
+    /** Asks for the microphone first when it is needed. */
+    fun wake(on: Boolean) = Unit
+    fun editPaper(kind: PaperKind) = Unit
+    fun editTag() = Unit
+    fun pickAdapter() = Unit
+    fun tryCrash() = Unit
     fun change(f: (HelmConfig) -> HelmConfig)
     fun applyPreset(p: LayoutPreset)
     fun editLayout()
@@ -93,7 +102,7 @@ interface SettingsActions {
 @Composable
 fun SettingsScreen(
     page: SettingsPage, onPage: (SettingsPage) -> Unit, config: HelmConfig, form: FormFactor, night: Boolean, moving: Boolean, access: Access,
-    appName: (String?) -> String?, actions: SettingsActions, offline: Offline = Offline(), update: Update? = null, version: String = "", trips: List<Drive> = emptyList(), onClose: () -> Unit,
+    appName: (String?) -> String?, actions: SettingsActions, offline: Offline = Offline(), update: Update? = null, version: String = "", trips: List<Drive> = emptyList(), health: Health = Health(), onClose: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val twoPane = maxWidth > 860.dp
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -103,12 +112,12 @@ fun SettingsScreen(
             Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
                 SettingsPage.entries.forEach { Tab(it, it == page, Modifier.fillMaxWidth()) { onPage(it) } }
             }
-            Body(page, config, form, night, access, appName, actions, offline, update, version, trips, Modifier.weight(1f))
+            Body(page, config, form, night, access, appName, actions, offline, update, version, trips, health, Modifier.weight(1f))
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 SettingsPage.entries.forEach { Tab(it, it == page, Modifier) { onPage(it) } }
             }
-            Body(page, config, form, night, access, appName, actions, offline, update, version, trips, Modifier.weight(1f))
+            Body(page, config, form, night, access, appName, actions, offline, update, version, trips, health, Modifier.weight(1f))
         }
     }
 }
@@ -126,7 +135,7 @@ private fun Tab(page: SettingsPage, on: Boolean, modifier: Modifier, onClick: ()
     val t = LocalHelm.current
     val c = t.colors
     Row(
-        modifier.heightIn(min = Touch).tap(page.title, onClick = onClick).background(if (on) c.surfaceHigh else c.surfaceHigh.copy(alpha = 0f), t.smallShape)
+        modifier.heightIn(min = Touch).tap(page.title, onClick = onClick).face(if (on) c.surfaceHigh else c.surfaceHigh.copy(alpha = 0f))
             .semantics { selected = on }.padding(horizontal = 16.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
@@ -137,7 +146,7 @@ private fun Tab(page: SettingsPage, on: Boolean, modifier: Modifier, onClick: ()
 
 @Composable
 private fun Body(
-    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, offline: Offline, update: Update?, version: String, trips: List<Drive>, modifier: Modifier,
+    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, offline: Offline, update: Update?, version: String, trips: List<Drive>, health: Health, modifier: Modifier,
 ) = key(page) {
     Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), Arrangement.spacedBy(6.dp)) {
         when (page) {
@@ -157,6 +166,7 @@ private fun Body(
                 }
                 if (form != FormFactor.Portrait) {
                     SectionTitle("Menu bar")
+                    if (LocalHelm.current.look.cabin != com.helm.launcher.theme.CabinStyle.Console) HText("The theme you use now has its own place for it", LocalHelm.current.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                     ChoiceRow {
                         Choice("Next to me", config.dockPlace == DockPlace.DriverSide) { a.change { it.copy(dockPlace = DockPlace.DriverSide) } }
                         Choice("Far side", config.dockPlace == DockPlace.PassengerSide) { a.change { it.copy(dockPlace = DockPlace.PassengerSide) } }
@@ -185,6 +195,18 @@ private fun Body(
                 Stepper("Match my dashboard", "Car speedometers read a little high. Add the difference here.", if (config.speedCorrection > 0) "+${config.speedCorrection}" else "${config.speedCorrection}", { a.change { it.copy(speedCorrection = (it.speedCorrection - 1).coerceAtLeast(-10)) } }) {
                     a.change { it.copy(speedCorrection = (it.speedCorrection + 1).coerceAtMost(10)) }
                 }
+                SectionTitle("On the road")
+                ToggleRow("Speed limit of the road", "Shown as a sign beside your speed. Many roads in India aren't on the map yet, and then nothing is shown.", config.roadLimits) { on -> a.change { it.copy(roadLimits = on) } }
+                ToggleRow("Speed cameras", "Says when one is ahead. Only knows the ones people have put on the map. Not allowed in every country.", config.cameras) { on -> a.change { it.copy(cameras = on) } }
+                if (config.roadLimits || config.cameras) HText("For this, the area you are in goes to overpass-api.de, about 5 km wide. Never your exact position.", t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+                SettingRow("Time for a break", "Helm speaks up when you have driven this long without a stop of 15 minutes")
+                ChoiceRow { listOf(0 to "Off", 60 to "1 h", 120 to "2 h", 180 to "3 h").forEach { (m, s) -> Choice(s, config.breakAfter == m) { a.change { it.copy(breakAfter = m) } } } }
+                SettingRow("Louder at speed", "The music goes up as the road gets louder, and down again when you slow. The volume you choose stays the starting point.")
+                ChoiceRow { listOf("Off", "A little", "Medium", "A lot").forEachIndexed { i, s -> Choice(s, config.speedVolume == i) { a.change { it.copy(speedVolume = i) } } } }
+                if (access.feels) {
+                    ToggleRow("Notice a crash", "After a hard knock and a sudden stop, Helm asks if you are all right. Without an answer the emergency page opens. Helm never calls by itself.", config.crashWatch) { on -> a.change { it.copy(crashWatch = on) } }
+                    if (config.crashWatch) SettingRow("New and not proven on the road", "A very deep pothole may set it off, and it can miss a real crash. Never rely on it alone.") { PillButton("Try it", onClick = a::tryCrash) }
+                } else SettingRow("Notice a crash", "This unit has no sensor that can feel one")
                 SectionTitle("While moving")
                 ToggleRow("Lock fiddly things", "Settings, editing and the keyboard wait until you stop", config.simplifyWhileMoving) { on -> a.change { it.copy(simplifyWhileMoving = on) } }
                 ToggleRow("Keep counting the trip in other apps", "Shows a small notification while it records", config.backgroundTrip) { on -> a.change { it.copy(backgroundTrip = on) } }
@@ -210,7 +232,10 @@ private fun Body(
             }
 
             SettingsPage.Talk -> {
-                Status("Microphone", if (access.mic) "Helm listens only after you tap the microphone" else "Needed so Helm can hear you", access.mic, "Allow", a::requestMic)
+                Status("Microphone", if (!access.mic) "Needed so Helm can hear you" else if (config.wake) "Helm waits for \"Hey Helm\"" else "Helm listens only after you tap the microphone", access.mic, "Allow", a::requestMic)
+                ToggleRow("Hey Helm", "Say it in any app: Helm comes back to the front and listens. Say it in English, a little slowly.", config.wake && access.mic, onChange = a::wake)
+                if (config.wake) HText("The microphone stays on, and Android shows its sign for that. The sound never leaves this unit and nothing is kept.", t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+                if (config.wake && !access.onTop) SettingRow("Helm can't come to the front yet", "Allow it to appear on top, or \"Hey Helm\" only works while Helm is on the screen.") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
                 SettingRow("Try it", "Tap the microphone in the menu bar on any screen, then say what you want") { PillButton("Talk", icon = Icon.Mic, primary = true, onClick = a::talk) }
                 SectionTitle("I speak")
                 ChoiceRow { Language.entries.forEach { l -> Choice(if (l == Language.Auto) "Same as the screen" else l.label, config.talkIn == l) { a.change { it.copy(talkIn = l) } } } }
@@ -221,9 +246,11 @@ private fun Body(
                 HText("A voice button on the steering wheel works too, if your unit lets you choose Helm for it.", t().label(), Modifier.padding(12.dp), maxLines = 3)
             }
 
-            SettingsPage.Car -> CarPage(config, trips, a)
+            SettingsPage.Car -> CarPage(config, trips, a, health)
 
             SettingsPage.Apps -> {
+                ToggleRow("Helm button over other apps", "A small round button that brings you back here. Drag it out of the way, or hold it to talk.", config.backButton) { on -> a.change { it.copy(backButton = on) } }
+                if (config.backButton && !access.onTop) SettingRow("The button can't show yet", "Allow Helm to appear on top first") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
                 SettingRow("Music app", (appName(config.musicApp) ?: "Automatic") + ". Opens when nothing is playing.") { PillButton("Choose", onClick = a::pickMusicApp) }
                 SettingRow("Start with the car", config.autoStart.mapNotNull(appName).joinToString().ifEmpty { Words.tr("Nothing starts by itself") }, plain = true) { PillButton("Choose", onClick = a::pickAutoStart) }
                 SettingRow("Hidden apps", if (config.hiddenApps.isEmpty()) "None" else "${config.hiddenApps.size} hidden") { PillButton("Manage", onClick = a::manageHidden) }
@@ -246,7 +273,7 @@ private fun Body(
                     t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
                 )
                 Status("Screen brightness", if (access.brightness) "The slider dims every app" else "The slider only dims Helm for now", access.brightness, "Allow", a::requestBrightness)
-                Status("Appear on top", if (access.onTop) "Helm stays on screen while a song or navigation app starts" else "Your music or navigation app shows for a moment when Helm starts it", access.onTop, "Allow", a::requestOnTop)
+                Status("Appear on top", if (access.onTop) "Helm stays on screen while a song or navigation app starts, and its button brings you back from other apps" else "Needed for the button that brings you back from other apps", access.onTop, "Allow", a::requestOnTop)
                 SectionTitle("Your unit")
                 ChoiceRow {
                     PillButton("Sound", icon = Icon.Sound, onClick = a::openSound)

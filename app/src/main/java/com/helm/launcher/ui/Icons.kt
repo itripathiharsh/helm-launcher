@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -12,6 +14,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
@@ -19,7 +22,38 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.helm.launcher.system.Sky
+import com.helm.launcher.theme.IconStyle
 import com.helm.launcher.theme.LocalHelm
+import com.helm.launcher.theme.Look
+import kotlin.math.roundToInt
+
+/** The other ways to draw the same icon: square ends, a tint inside, a glow around it, or fitted to whole pixels. */
+private fun CacheDrawScope.drawn(icon: Icon, line: Path, solid: Path, tint: Color, weight: Float, k: Float, look: Look): DrawResult {
+    val square = look.icons == IconStyle.Square
+    val cap = if (square) StrokeCap.Square else StrokeCap.Round
+    val join = if (square) StrokeJoin.Miter else StrokeJoin.Round
+    // On a coarse screen the grid steps by half pixels and the line is a whole number of pixels, so straight lines come out clean.
+    val near = (k * 2f).roundToInt() / 2f
+    val grid = if (!look.crisp) k else (if (near <= k * 1.07f) near else near - 0.5f).coerceAtLeast(0.5f)
+    val wide = if (look.crisp) (weight * grid * 0.92f).roundToInt().coerceAtLeast(2) / grid else weight
+    val stroke = Stroke(wide, cap = cap, join = join, miter = 3f)
+    val halo = if (look.glow > 0f) Stroke(weight * 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round) else null
+    val slack = (size.minDimension - grid * 24f) / 2f
+    val nudge = if (look.crisp) slack.toInt() + (if ((wide * grid).roundToInt() % 2 == 1) 0.5f else 0f) else 0f
+    val inside = look.icons == IconStyle.Duo && icon in closed
+    return onDrawBehind {
+        translate(nudge, nudge) {
+            scale(grid, Offset.Zero) {
+                if (icon.solid.isNotEmpty()) drawPath(solid, tint)
+                if (icon.line.isNotEmpty()) {
+                    if (inside) drawPath(line, tint, alpha = 0.26f)
+                    if (halo != null) drawPath(line, tint, alpha = 0.16f, style = halo)
+                    drawPath(line, tint, style = stroke)
+                }
+            }
+        }
+    }
+}
 
 private const val DOT = "0.01"
 
@@ -95,6 +129,11 @@ enum class Icon(val line: String = "", val solid: String = "") {
     Share("M12 15v-11 M7.5 8l4.5 -4.5l4.5 4.5 M6 11.5v8.5h12v-8.5"),
     Sos("M12 3.5l9 16h-18z M12 9.5v5 M12 17.2v$DOT"),
     Tools("M20 6.5a5 5 0 0 1 -6.6 5.9l-6.9 6.9a2 2 0 0 1 -2.8 -2.8l6.9 -6.9a5 5 0 0 1 5.9 -6.6l-2.9 2.9l0.5 2.9l2.9 0.5z"),
+    Paper("M6 3.5h8l4.5 4.5v12.5h-12.5z M14 3.5v4.5h4.5 M9 12.5h6.5 M9 16h6.5"),
+    Camera("M3.5 7.5h11.5v9h-11.5z M15 11l5.5 -2.8v7.6l-5.5 -2.8 M7 20h5"),
+    Cup("M5 9h11v5.5a5 5 0 0 1 -5 5h-1a5 5 0 0 1 -5 -5z M16 10.5h1.3a2.4 2.4 0 0 1 0 4.8h-1.5 M8.5 6v-2 M12.5 6v-2"),
+    Engine("M6 10h2.5l1.5 -2.5h4.5l2 2.5h1.5v-1.5h2.5v8h-2.5v-1.5h-1.5l-2 3h-6l-2.5 -2.5z M3.5 10v5 M3.5 12.5h2.5 M12 7.5v-3 M9.5 4.5h5"),
+    Battery("M3.5 8.5h17v10h-17z M6.5 8.5v-2.5h3v2.5 M14.5 8.5v-2.5h3v2.5 M6.5 13.5h3 M14.5 13.5h3 M16 12v3"),
     Save("M12 4v11 M7 10.5l5 5l5 -5 M4.5 20h15"),
     Load("M12 15.5v-11 M7 9l5 -5l5 5 M4.5 20h15"),
 }
@@ -116,14 +155,22 @@ private fun Icon.paths(): Pair<Path, Path> = parsed[ordinal] ?: run {
     (parse(line) to parse(solid)).also { parsed[ordinal] = it }
 }
 
+/** Icons that enclose something, and so can carry a tint inside. */
+private val closed = setOf(
+    Icon.Apps, Icon.Navigate, Icon.Work, Icon.Parking, Icon.Mic, Icon.Message, Icon.Cloud, Icon.Rain, Icon.Snow, Icon.Fog, Icon.Partly, Icon.Phone, Icon.Pin, Icon.Star, Icon.Layout,
+    Icon.Car, Icon.Radio, Icon.Clock, Icon.Widgets, Icon.Bookmark, Icon.Paper, Icon.Camera, Icon.Cup, Icon.Battery, Icon.Lock, Icon.Moon, Icon.Sun, Icon.Charge, Icon.Compass, Icon.Info, Icon.Music, Icon.Settings, Icon.Search,
+)
+
 @Composable
 fun HelmIcon(icon: Icon, tint: Color, size: Dp = 32.dp, modifier: Modifier = Modifier, description: String? = null, heavy: Float = 1f) {
+    val look = LocalHelm.current.look
     val weight = LocalHelm.current.iconStroke * heavy
     val named = if (description == null) modifier else modifier.semantics { contentDescription = Words.tr(description) }
     Spacer(
         named.size(size).drawWithCache {
             val (line, solid) = icon.paths()
             val k = this.size.minDimension / 24f
+            if (look.icons != IconStyle.Round || look.crisp) return@drawWithCache drawn(icon, line, solid, tint, weight, k, look)
             val stroke = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)
             onDrawBehind {
                 scale(k, Offset.Zero) {

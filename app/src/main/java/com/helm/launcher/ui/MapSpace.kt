@@ -70,6 +70,9 @@ import com.helm.launcher.map.Turn
 import com.helm.launcher.map.route
 import com.helm.launcher.map.zoomFor
 import com.helm.launcher.system.NextTurn
+import com.helm.launcher.theme.face
+import com.helm.launcher.theme.CabinStyle
+import com.helm.launcher.theme.Family
 import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.MapPalette
 import com.helm.launcher.theme.tileBody
@@ -107,7 +110,8 @@ fun rememberMapState(k: Cockpit, zoom: Float = 15.8f): MapState = remember {
 /** Keeps the camera behind the car. While guiding, the car sits exactly on the route instead of wobbling beside it. */
 @Composable
 fun FollowCar(k: Cockpit, map: MapState, tilt: Float, zoomOut: Float = 0f) {
-    LaunchedEffect(map, k) {
+    val flat = LocalHelm.current.map.flat
+    LaunchedEffect(map, k, flat) {
         var first = true
         snapshotFlow { Triple(k.drive(), k.trek() as? Trek.Going, map.following) }.collectLatest { (d, going, _) ->
             val lat = d.lat ?: return@collectLatest
@@ -115,7 +119,7 @@ fun FollowCar(k: Cockpit, map: MapState, tilt: Float, zoomOut: Float = 0f) {
             val live = d.speedMps != null
             val on = going?.takeIf { live && !it.rerouting && it.progress.done > 0 }?.let { it.route.pointAt(it.progress.done) }
             val zoom = zoomFor(d.speedMps) - zoomOut
-            map.drive(on?.lat ?: lat, on?.lon ?: lon, on?.heading ?: d.headingDeg, zoom, if (live) tilt else 0f, live, if (first || !k.animate) 0 else 950)
+            map.drive(on?.lat ?: lat, on?.lon ?: lon, on?.heading ?: d.headingDeg, zoom, if (live && !flat) tilt else 0f, live, if (first || !k.animate) 0 else 950)
             first = false
         }
     }
@@ -131,45 +135,55 @@ fun LiveMap(k: Cockpit, map: MapState, focus: Offset, modifier: Modifier = Modif
     MapView(tiles, map, t.map, face, k.trek().route, { (k.trek() as? Trek.Going)?.progress?.done ?: 0.0 }, focus, { k.drive().lat != null }, modifier, interactive, labels, clear, cards)
 }
 
-/** [start] and [end] are the widths other panels cover. */
+/** [start], [end], [top] and [bottom] are what other panels cover; [footStart] and [footEnd] cover only the row of cards at the bottom. */
 @Composable
-fun MapSpace(k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, moving: Boolean, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
+fun MapSpace(
+    k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, moving: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, footStart: Dp = 0.dp, footEnd: Dp = 0.dp, buttons: Boolean = true,
+) = BoxWithConstraints(modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val free = maxWidth - start - end
-    val focus = Offset((start + free / 2) / maxWidth, 0.66f)
+    val high = maxHeight - top - bottom
     val trek = k.trek()
     // Street names are only worth drawing where nothing covers them.
-    val foot = when (trek) { is Trek.Ready -> 338.dp; is Trek.Failed -> 250.dp; else -> 136.dp }
+    // A map in a frame is lower than the screen; there the car has to stay above the cards on purpose.
+    val framed = t().look.cabin != CabinStyle.Console
+    val short = framed && high < 430.dp
+    val foot = when (trek) { is Trek.Ready -> if (short) 212.dp else 338.dp; is Trek.Failed -> 250.dp; else -> 136.dp }
+    val focus = Offset((start + free / 2) / maxWidth, if (!framed) 0.66f else (top + min(high * 0.66f, if (foot == 136.dp) high - 150.dp else high)) / maxHeight)
     val head = when { trek is Trek.Going || trek is Trek.Idle && k.nextTurn() != null -> 162.dp; trek is Trek.Idle -> 98.dp; else -> 0.dp }
     // With no card at the top, the zoom buttons move up there, clear of the taller card at the bottom.
     val buttonsUp = trek is Trek.Ready || trek is Trek.Failed
     val zoomTall = if (map.following) 184.dp else 272.dp
-    val zoomTop = if (buttonsUp) 0.dp else (maxHeight - zoomTall) / 2
-    val roomForZoom = if (buttonsUp) maxHeight > foot + zoomTall + 28.dp else zoomTop >= head || free > 700.dp
-    LiveMap(k, map, focus, clear = Rect(start / maxWidth, 0f, 1f - end / maxWidth, 1f - foot / maxHeight), cards = listOf(
-        Rect(start / maxWidth, 0f, (start + min(free, 588.dp)) / maxWidth, head / maxHeight),
-        Rect((maxWidth - end - 98.dp) / maxWidth, zoomTop / maxHeight, (maxWidth - end) / maxWidth, (zoomTop + zoomTall) / maxHeight),
+    val zoomTop = if (buttonsUp) 0.dp else (high - zoomTall) / 2
+    val roomForZoom = buttons && when {
+        buttonsUp -> high > foot + zoomTall + 28.dp
+        !framed -> zoomTop >= head || free > 700.dp
+        else -> zoomTop >= head || free > 700.dp && (zoomTop >= 114.dp || free - footStart - footEnd > 880.dp && footEnd == 0.dp)
+    }
+    LiveMap(k, map, focus, clear = Rect(start / maxWidth, top / maxHeight, 1f - end / maxWidth, 1f - (bottom + foot) / maxHeight), cards = listOf(
+        Rect(start / maxWidth, 0f, (start + min(free, 588.dp)) / maxWidth, (top + head) / maxHeight),
+        Rect((maxWidth - end - 98.dp) / maxWidth, (top + zoomTop) / maxHeight, (maxWidth - end) / maxWidth, (top + zoomTop + zoomTall) / maxHeight),
     ))
     FollowCar(k, map, 48f)
     val ready = trek as? Trek.Ready
     LaunchedEffect(ready?.route, maxWidth, maxHeight) {
         // The card at the bottom takes 338 dp; the route goes in the middle of what is left above it.
-        if (ready != null) with(density) { map.frame(ready.route, Size((free - 200.dp).toPx(), (maxHeight - 438.dp).coerceAtLeast(110.dp).toPx()), this.density, (maxHeight * focus.y - (maxHeight - 324.dp) / 2).toPx()) }
+        if (ready != null) with(density) { map.frame(ready.route, Size((free - 200.dp).toPx(), (if (short) (high - foot - 60.dp).coerceAtLeast(70.dp) else (high - 438.dp).coerceAtLeast(110.dp)).toPx()), this.density, (maxHeight * focus.y - top - (high - foot + 14.dp) / 2).toPx()) }
     }
     LaunchedEffect(trek is Trek.Going, trek is Trek.Idle) { map.following = trek !is Trek.Ready }
 
-    Box(Modifier.padding(start = start, end = end).fillMaxSize().padding(14.dp)) {
+    Box(Modifier.padding(start = start, end = end, top = top, bottom = bottom).fillMaxSize().padding(14.dp)) {
         if (k.desk.searching) { SearchPanel(k, moving); return@Box }
         val outside = k.nextTurn()
-        val top = Modifier.align(Alignment.TopStart)
+        val first = Modifier.align(Alignment.TopStart)
         when {
-            trek is Trek.Going -> TurnCard(k, trek, top)
-            trek is Trek.Idle && outside != null -> OutsideTurn(k, outside, top)
-            trek is Trek.Idle -> SearchPill(k, top)
+            trek is Trek.Going -> TurnCard(k, trek, first)
+            trek is Trek.Idle && outside != null -> OutsideTurn(k, outside, first)
+            trek is Trek.Idle -> SearchPill(k, first)
             else -> Unit
         }
         MapButtons(map, zoom = roomForZoom, Modifier.align(if (buttonsUp) Alignment.TopEnd else Alignment.CenterEnd))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = footStart, end = footEnd), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.padding(start = 6.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
                 HText("© OpenStreetMap", t().body(14.sp, t().map.label))
                 if (k.tiles?.let { it.version; it.starved } == true) HText(if (k.config.mapOnline) "No internet for this part of the map" else "Map downloads are off in Settings", t().body(18.sp, t().map.place))
@@ -181,7 +195,7 @@ fun MapSpace(k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, mo
                     else -> Shortcuts(k)
                 }
                 is Trek.Finding -> Note(Icon.Route, "Finding the way to ${Words.name(trek.dest.name)}", "Cancel", k::stopTrek)
-                is Trek.Ready -> RouteCard(k, trek)
+                is Trek.Ready -> RouteCard(k, trek, short)
                 is Trek.Going -> TripBar(k, trek)
                 is Trek.Arrived -> Note(Icon.Flag, "You have arrived at ${Words.name(trek.dest.name)}", "Done", k::stopTrek)
                 is Trek.Failed -> FailedCard(k, trek)
@@ -246,7 +260,7 @@ private fun Note(icon: Icon, text: String, action: String, onClick: () -> Unit) 
     val t = t()
     Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().heightIn(min = 104.dp).tileBody(t).padding(horizontal = 24.dp, vertical = 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
         HelmIcon(icon, t.colors.primary, 36.dp)
-        HText(text, t.body(24.sp), Modifier.weight(1f), maxLines = 2)
+        HText(text, t.body(if (t.look.family == Family.Classic) 24.sp else 22.sp), Modifier.weight(1f), maxLines = if (t.look.family == Family.Classic) 2 else 3)
         PillButton(action, primary = true, onClick = onClick)
     }
 }
@@ -283,23 +297,27 @@ private fun Figure(value: String, unit: String, size: Int, modifier: Modifier = 
 }
 
 @Composable
-private fun RouteCard(k: Cockpit, r: Trek.Ready) = BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
+private fun RouteCard(k: Cockpit, r: Trek.Ready, short: Boolean) = BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
     val t = t()
     // On a narrow card Start needs the whole width, so the other app goes in the row that scrolls.
     val roomy = maxWidth > 480.dp
     val (time, unit) = minutes(r.route.seconds)
     val (dist, du) = Guide.shown(r.route.meters, k.config.speedUnit)
-    Column(Modifier.fillMaxWidth().tileBody(t).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+    val pad = if (short) 12.dp else 20.dp
+    Column(Modifier.fillMaxWidth().tileBody(t).padding(pad), Arrangement.spacedBy(if (short) 8.dp else 16.dp)) {
         Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 Plain((r.route.vias.map { it.place.name } + Words.name(r.route.dest.name)).joinToString(" › "), t.title(28.sp))
                 val tolls = when { !k.config.avoidTolls -> ""; r.route.toll == false -> " · no tolls"; else -> " · may have tolls" }
                 Label("$dist $du · arrive ${arrival(k, r.route.seconds)}$tolls")
             }
-            Figure(time, unit, 54)
+            Figure(time, unit, if (short) 44 else 54)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            if (r.options.size > 1) r.options.forEach { o ->
+        // On a low map one row has to do: Start and Cancel stay put, everything else scrolls between them.
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        if (short) PillButton("Start", Modifier, Icon.Navigate, primary = true, onClick = k::startTrek)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+            if (r.options.size > 1) r.options.filter { !short || it !== r.route }.forEach { o ->
                 val (m, mu) = minutes(o.seconds)
                 val (d, unitOf) = Guide.shown(o.meters, k.config.speedUnit)
                 Choice("${Words.tr("$m $mu")} · $d $unitOf", o === r.route) { k.pickRoute(o) }
@@ -307,9 +325,11 @@ private fun RouteCard(k: Cockpit, r: Trek.Ready) = BoxWithConstraints(Modifier.w
             PillButton("Add a stop", icon = Icon.Plus) { k.desk.open(); k.desk.stop = true }
             if (r.route.vias.isNotEmpty()) PillButton("Remove stops", icon = Icon.Close, onClick = k::clearStops)
             Choice("Avoid tolls", k.config.avoidTolls) { k.avoidTolls(!k.config.avoidTolls) }
-            if (!roomy) PillButton("Other app") { k.handOff(r.route.dest) }
+            if (!roomy || short) PillButton("Other app") { k.handOff(r.route.dest) }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        if (short) IconButton(Icon.Close, "Cancel this route", fill = t.colors.surfaceHigh, onClick = k::stopTrek)
+        }
+        if (!short) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             PillButton("Start", Modifier.weight(1f), Icon.Navigate, primary = true, onClick = k::startTrek)
             if (roomy) PillButton("Other app") { k.handOff(r.route.dest) }
             IconButton(Icon.Close, "Cancel this route", fill = t.colors.surfaceHigh, onClick = k::stopTrek)
@@ -320,7 +340,8 @@ private fun RouteCard(k: Cockpit, r: Trek.Ready) = BoxWithConstraints(Modifier.w
 @Composable
 private fun TripBar(k: Cockpit, g: Trek.Going) = BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
     val t = t()
-    val roomy = maxWidth > 560.dp
+    // The wider figures of the newer themes need more room before everything fits.
+    val roomy = maxWidth > if (t.look.family == Family.Classic) 560.dp else 660.dp
     val (time, unit) = minutes(g.progress.secondsLeft)
     val (dist, du) = Guide.shown(g.progress.left, k.config.speedUnit)
     Row(Modifier.fillMaxWidth().height(100.dp).tileBody(t).padding(start = 26.dp, end = 12.dp), Arrangement.spacedBy(if (roomy) 28.dp else 16.dp), Alignment.CenterVertically) {
@@ -363,7 +384,7 @@ fun TurnLine(k: Cockpit, g: Trek.Going, height: Dp, modifier: Modifier = Modifie
     val (dist, unit) = Guide.shown(g.progress.toNext, k.config.speedUnit)
     val big = height > 100.dp
     Row(modifier.height(height), Arrangement.spacedBy(if (big) 22.dp else 14.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(height).background(c.primary, t.smallShape), Alignment.Center) { Arrow(k, next?.turn ?: Turn.Straight, height * 0.62f, c.onPrimary) }
+        Box(Modifier.size(height).face(c.primary), Alignment.Center) { Arrow(k, next?.turn ?: Turn.Straight, height * 0.62f, c.onPrimary) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(if (big) 6.dp else 2.dp)) {
             if (g.rerouting) HText("Finding a new way", t.title(if (big) 32.sp else 24.sp))
             else {
@@ -409,7 +430,7 @@ private fun OutsideTurn(k: Cockpit, n: NextTurn, modifier: Modifier) {
     val t = t()
     val c = t.colors
     Row(modifier.widthIn(max = 560.dp).fillMaxWidth().tileBody(t).tap("Open navigation", t.shape, onClick = k::openNavigation).padding(16.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(112.dp).background(c.primary, t.smallShape).padding(16.dp), Alignment.Center) {
+        Box(Modifier.size(112.dp).face(c.primary).padding(16.dp), Alignment.Center) {
             if (n.icon != null) Image(n.icon, null, Modifier.fillMaxSize(), colorFilter = if (n.tintable) ColorFilter.tint(c.onPrimary) else null) else HelmIcon(Icon.Navigate, c.onPrimary, 64.dp)
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
@@ -461,7 +482,7 @@ private fun SearchPanel(k: Cockpit, moving: Boolean) {
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(list) { f ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).tap("Go to ${f.place.name}") { go(f.place) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                        Box(Modifier.size(52.dp).background(c.surfaceHigh, t.smallShape), Alignment.Center) { HelmIcon(if (f.detail == "Recent") Icon.Clock else if (f.detail == "Saved place") Icon.Star else nearby.firstOrNull { it.tag == tag }?.icon ?: Icon.Pin, c.primary, 28.dp) }
+                        Box(Modifier.size(52.dp).face(c.surfaceHigh), Alignment.Center) { HelmIcon(if (f.detail == "Recent") Icon.Clock else if (f.detail == "Saved place") Icon.Star else nearby.firstOrNull { it.tag == tag }?.icon ?: Icon.Pin, c.primary, 28.dp) }
                         Column(Modifier.weight(1f)) { Plain(Words.name(f.place.name), t.body(24.sp)); if (f.detail.isNotEmpty()) PlainLabel(if (f.detail == "Recent" || f.detail == "Saved place") Words.tr(f.detail) else f.detail) }
                         f.meters?.let { m -> Guide.shown(m, k.config.speedUnit).let { (v, u) -> HText("$v $u", t.body(22.sp, c.muted)) } }
                     }

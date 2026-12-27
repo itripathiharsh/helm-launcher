@@ -62,7 +62,7 @@ import kotlin.math.sin
  * part is redrawn, and only the digits recompose, at most once per GPS fix.
  */
 @Composable
-fun SpeedGauge(speed: () -> Float?, max: Int, unit: String, limit: Int, animate: Boolean, modifier: Modifier = Modifier) {
+fun SpeedGauge(speed: () -> Float?, max: Int, unit: String, limit: Int, animate: Boolean, modifier: Modifier = Modifier, resting: Boolean = false) {
     val t = LocalHelm.current
     val latest by rememberUpdatedState(speed)
     val shown = remember { Animatable(speed() ?: 0f) }
@@ -81,7 +81,8 @@ fun SpeedGauge(speed: () -> Float?, max: Int, unit: String, limit: Int, animate:
         val side = min(w, h)
         @Composable fun Dial(m: Modifier = Modifier.fillMaxSize(), d: CacheDrawScope.() -> DrawResult) = Spacer(m.drawWithCache(d))
         // A dial needs height for its scale; a shallow space gets clean digits instead.
-        val style = if (side < 150.dp && t.gauge in setOf(GaugeStyle.Arc, GaugeStyle.Needle, GaugeStyle.Ring)) GaugeStyle.Digits else t.gauge
+        val wanted = t.gauge
+        val style = if (side < 150.dp && wanted in setOf(GaugeStyle.Arc, GaugeStyle.Needle, GaugeStyle.Ring, GaugeStyle.Tourer, GaugeStyle.Tube) || h < 96.dp && wanted > GaugeStyle.Digits) GaugeStyle.Digits else wanted
         when (style) {
             GaugeStyle.Arc -> {
                 Dial { arc(t, accent, max, measurer, fraction) }
@@ -109,6 +110,7 @@ fun SpeedGauge(speed: () -> Float?, max: Int, unit: String, limit: Int, animate:
                 Box(Modifier.weight(1f), Alignment.Center) { Readout(digits, unit, min((h - band) * 0.62f, w * 0.52f), limit, over) }
                 if (style == GaugeStyle.Segments) Dial(Modifier.fillMaxWidth().height(band)) { segments(t, accent, max, measurer, fraction) }
             }
+            else -> NewGauge(style, Speed(digits, { shown.value }, fraction, max, unit, limit, over, accent, measurer, resting), w, h)
         }
     }
 }
@@ -124,12 +126,12 @@ fun SpeedLater(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Readout(digits: Int?, unit: String, size: Dp, limit: Int, over: Boolean) {
+internal fun Readout(digits: Int?, unit: String, size: Dp, limit: Int, over: Boolean, resting: Boolean = false) {
     val t = LocalHelm.current
     Column(verticalArrangement = Arrangement.spacedBy(size * 0.05f), horizontalAlignment = Alignment.CenterHorizontally) {
         HText(digits?.toString() ?: "–", t.number(size.value.coerceAtLeast(28f).sp, if (over) t.colors.danger else t.colors.text))
         when {
-            digits == null -> Label("No GPS signal")
+            digits == null && !resting -> Label("No GPS signal")
             // A filled badge as well as a colour change, so the warning doesn't rely on seeing red.
             over -> Box(Modifier.background(t.colors.danger, t.smallShape).padding(horizontal = 14.dp, vertical = 3.dp)) { HText("Limit $limit", t.body(19.sp, readableOn(t.colors.danger))) }
             else -> HText(unit, t.body((size.value * 0.19f).coerceIn(18f, 26f).sp, t.colors.muted))
@@ -137,21 +139,21 @@ private fun Readout(digits: Int?, unit: String, size: Dp, limit: Int, over: Bool
     }
 }
 
-private fun CacheDrawScope.square(inset: Float): Rect {
+internal fun CacheDrawScope.square(inset: Float): Rect {
     val s = size.minDimension - inset * 2
     return Rect(Offset((size.width - s) / 2, (size.height - s) / 2), Size(s, s))
 }
 
 private fun HelmTheme.track(): Color = if (colors.isLight) lerp(colors.surfaceHigh, colors.outline, 0.55f) else lerp(colors.surfaceHigh, colors.outline, 0.45f)
 
-private fun polar(c: Offset, r: Float, deg: Float): Offset {
+internal fun polar(c: Offset, r: Float, deg: Float): Offset {
     val a = Math.toRadians(deg.toDouble())
     return Offset(c.x + (r * cos(a)).toFloat(), c.y + (r * sin(a)).toFloat())
 }
 
 /** Scale numbers sitting on a circle. */
-private fun CacheDrawScope.figures(t: HelmTheme, m: TextMeasurer, max: Int, every: Int, c: Offset, r: Float, start: Float, sweep: Float, sp: Float) = (0..max step every).map { v ->
-    val l = m.measure(v.toString(), t.number(sp.sp, t.colors.muted))
+internal fun CacheDrawScope.figures(t: HelmTheme, m: TextMeasurer, max: Int, every: Int, c: Offset, r: Float, start: Float, sweep: Float, sp: Float, color: Color = t.colors.muted) = (0..max step every).map { v ->
+    val l = m.measure(v.toString(), t.number(sp.sp, color).copy(shadow = null))
     val p = polar(c, r, start + sweep * v / max)
     l to Offset(p.x - l.size.width / 2f, p.y - l.size.height / 2f)
 }

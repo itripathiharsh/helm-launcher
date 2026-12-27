@@ -62,6 +62,21 @@ data class HelmConfig(
     val fills: List<Fill> = emptyList(),
     val odo: Odo? = null,
     val service: Service = Service(),
+    /** A small button over other apps that brings Helm back. */
+    val backButton: Boolean = true,
+    /** Waits for "Hey Helm" without a tap. */
+    val wake: Boolean = false,
+    val roadLimits: Boolean = true,
+    /** Drivers may not use camera warnings in some countries, so there they start switched off. */
+    val cameras: Boolean = java.util.TimeZone.getDefault().id !in NO_CAMERAS,
+    val papers: List<Paper> = emptyList(),
+    val tag: Tag? = null,
+    /** Louder music at speed: 0 is off, 3 is a lot. */
+    val speedVolume: Int = 0,
+    /** Minutes at the wheel before Helm suggests a break; 0 is off. */
+    val breakAfter: Int = 120,
+    val crashWatch: Boolean = false,
+    val adapter: Adapter? = null,
 ) {
     /** Takes a driver out. With only one left there is nothing to choose between. */
     fun without(gone: Int): HelmConfig {
@@ -85,6 +100,12 @@ data class HelmConfig(
         )
     }
 }
+
+/** A car reader that is paired with this unit. */
+@Serializable
+data class Adapter(val name: String, val address: String)
+
+private val NO_CAMERAS = setOf("Europe/Berlin", "Europe/Busingen", "Europe/Paris", "Europe/Zurich")
 
 /** What belongs to a person and not to the car. */
 @Serializable

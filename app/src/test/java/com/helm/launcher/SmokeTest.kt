@@ -123,6 +123,25 @@ abstract class Smoke {
         assertEquals(store.config.value, reread)
     }
 
+    /** The question comes up over everything, and only a tap on "I need help" opens the emergency page before the time is up. */
+    @Test fun asksAfterACrash() {
+        setUpHelm()
+        app.graph.pilot.tryCrash(); sees("Are you all right?"); press("I'm fine")
+        assertFalse(rule.onAllNodesWithText("Are you all right?").fetchSemanticsNodes().isNotEmpty()); assertFalse(rule.onAllNodesWithText("Emergency").fetchSemanticsNodes().isNotEmpty())
+        app.graph.pilot.tryCrash(); sees("Are you all right?"); press("I need help"); sees("Emergency")
+    }
+
+    @Test fun papersAreSavedAndRemindedOf() {
+        setUpHelm()
+        press("Settings"); press("My car")
+        rule.onAllNodesWithText("Set")[0].performScrollTo().performClick(); rule.waitForIdle(); sees("The last day it is valid, as printed on the paper")
+        press("Back")
+        store.update { it.copy(papers = listOf(com.helm.launcher.data.Paper(com.helm.launcher.data.PaperKind.Puc, 20200101))) }
+        rule.waitForIdle(); app.graph.pilot.remind(System.currentTimeMillis()); sees("PUC certificate has run out"); press("Okay")
+        app.graph.pilot.remind(System.currentTimeMillis()); rule.waitForIdle()
+        assertFalse("not twice", rule.onAllNodesWithText("PUC certificate has run out").fetchSemanticsNodes().isNotEmpty())
+    }
+
     @Test fun drivingLocksSettingsAndCountsTheTrip() {
         setUpHelm()
         repeat(12) { drive(20f, it) }

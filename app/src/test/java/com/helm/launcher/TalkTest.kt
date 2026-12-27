@@ -1,5 +1,6 @@
 package com.helm.launcher
 
+import com.helm.launcher.data.PaperKind
 import com.helm.launcher.talk.Alike
 import com.helm.launcher.talk.Fact
 import com.helm.launcher.talk.Order
@@ -66,6 +67,18 @@ class TalkTest {
         "how far did I drive today" to Tell(Fact.Today), "aaj kitna chala" to Tell(Fact.Today), "what song is this" to Tell(Fact.Song), "ye kaun sa gana hai" to Tell(Fact.Song), "what's my mileage" to Tell(Fact.Mileage), "when is the service due" to Tell(Fact.Service),
         "I filled petrol for 1,000 rupees, 9.6 litres" to Filled(1000.0, 9.6), "petrol ₹500" to Filled(500.0, 0.0), "पेट्रोल 1000 रुपये 10 लीटर" to Filled(1000.0, 10.0),
         "switch driver to Asha" to Driver("Asha"), "Asha is driving" to Driver("Asha"), "what can I say" to Hints,
+    )
+
+    @Test fun comingBack() = check(
+        "go back to Helm" to Front, "Hey Helm, come back" to Front, "open Helm" to Front, "Helm kholo" to Front, "wapas aao" to Front, "वापस आओ" to Front, "back" to Front, "hey helm open spotify" to Open("spotify"), "open the launcher" to Front,
+    )
+
+    @Test fun carAndPapers() = check(
+        "what's the speed limit" to Tell(Fact.Limit), "speed limit here" to Tell(Fact.Limit), "speed limit kya hai" to Tell(Fact.Limit), "यहाँ की स्पीड लिमिट क्या है" to Tell(Fact.Limit), "how fast am I going" to Tell(Fact.Speed),
+        "FASTag balance" to Tell(Fact.Tag), "what's my FASTag balance" to Tell(Fact.Tag), "fastag mein kitna bacha hai" to Tell(Fact.Tag), "फास्टैग में कितना बैलेंस है" to Unknown("फास्टैग में कितना बैलेंस है"), "फास्टैग का बैलेंस कितना है" to Tell(Fact.Tag),
+        "is my car okay" to Tell(Fact.Health), "check the engine" to Tell(Fact.Health), "gaadi theek hai" to Tell(Fact.Health), "गाड़ी ठीक है क्या" to Tell(Fact.Health),
+        "when does my insurance expire" to Paper(PaperKind.Insurance), "insurance kab khatam hoga" to Paper(PaperKind.Insurance), "PUC kab tak hai" to Paper(PaperKind.Puc), "when is my driving licence due" to Paper(PaperKind.Licence), "बीमा कब खत्म होगा" to Paper(PaperKind.Insurance), "when do my papers expire" to Paper(null),
+        "play Insurance" to Play("Insurance"), "call insurance office" to Call("insurance office"),
     )
 
     @Test fun severalAtOnce() = check(

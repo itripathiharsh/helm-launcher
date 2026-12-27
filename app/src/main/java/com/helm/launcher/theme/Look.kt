@@ -1,0 +1,67 @@
+package com.helm.launcher.theme
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+
+/** Headings in the theme gallery. */
+enum class Family(val title: String) { Signature("Signature"), Crisp("Sharp on small screens"), Classic("Classic") }
+
+/** Where everything sits. Each one works on every shape of screen Helm supports. */
+enum class CabinStyle {
+    /** Menu bar and one tall panel beside the map. */
+    Console,
+    /** Two round instruments with the map between them. */
+    Cluster,
+    /** The map is the whole screen and everything floats on it. */
+    Islands,
+    /** Words along the top, columns below, the map framed like a picture. */
+    Columns,
+    /** Separate units stacked like a hi-fi, with keys along the bottom. */
+    Deck,
+    /** Speed on a tape, heading across the top, soft keys below. */
+    Flight,
+}
+
+/** How the menu bar looks and how it shows where you are. */
+enum class PickStyle { Fill, Lamp, Glow, Word, Key, Softkey, Block, Invert }
+
+enum class IconStyle { Round, Square, Duo }
+
+/** What buttons are made of. */
+enum class FaceStyle { Flat, Chrome, Neon, Ink, Key, Bezel, Framed }
+
+/** Song position, sliders and switches. */
+enum class BarStyle { Round, Tube, Hairline, Slot, Cells }
+
+enum class ArtStyle { Cover, Disc, Tape, Print, Pixel, Mono }
+
+/** How a new page arrives. */
+enum class EnterStyle { None, Rise, Zoom, Slide }
+
+/** Your car on the map. */
+enum class Marker { Arrow, Medal, Kite, Plane, Block }
+
+/**
+ * Everything about a theme that is not a colour, a font or a dial. The defaults are the Helm 2 look, so a theme that says nothing keeps it.
+ *
+ * [crisp] is for screens with few pixels: whole-pixel edges, no soft shadows or fades, a flat map, and nothing thinner than two pixels.
+ */
+@Immutable
+data class Look(
+    val family: Family = Family.Classic,
+    val cabin: CabinStyle = CabinStyle.Console,
+    val pick: PickStyle = PickStyle.Fill,
+    val icons: IconStyle = IconStyle.Round,
+    val face: FaceStyle = FaceStyle.Flat,
+    val bar: BarStyle = BarStyle.Round,
+    val art: ArtStyle = ArtStyle.Cover,
+    val enter: EnterStyle = EnterStyle.None,
+    val glow: Float = 0f,
+    val crisp: Boolean = false,
+    /** One colour per item of the menu bar, for [PickStyle.Block]. */
+    val blocks: List<Color> = emptyList(),
+)
+
+/** False when the driver asked for less movement. */
+val LocalMotion = staticCompositionLocalOf { true }

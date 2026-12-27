@@ -21,8 +21,13 @@ import androidx.compose.ui.unit.sp
 import com.helm.launcher.data.CarBook
 import com.helm.launcher.data.Drive
 import com.helm.launcher.data.HelmConfig
+import com.helm.launcher.data.PaperKind
+import com.helm.launcher.data.Papers
 import com.helm.launcher.data.Service
 import com.helm.launcher.data.Words
+import com.helm.launcher.system.Health
+import com.helm.launcher.system.LinkState
+import com.helm.launcher.system.Obd
 import com.helm.launcher.theme.LocalHelm
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -35,7 +40,7 @@ private fun span(ms: Long): String = (ms / 60_000).let { m -> if (m < 60) "$m mi
 
 /** Who drives, how far, what it costs, and when the garage is due. */
 @Composable
-fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, now: Long = System.currentTimeMillis()) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: Health = Health(), now: Long = System.currentTimeMillis()) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     val t = LocalHelm.current
     val today = remember(now / 60_000) { CarBook.startOfDay(now) }
     fun far(m: Double) = config.distance(m).let { (v, u) -> "$v $u" }
@@ -89,6 +94,9 @@ fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, now: Lon
         }
     }
 
+    PapersPart(config, a, now)
+    HealthPart(config, health, a)
+
     SectionTitle("Service")
     val km = CarBook.odometer(config.odo, trips)
     SettingRow("Car's km", if (km == null) "Needed to remind you by distance" else "$km km") { PillButton(if (km == null) "Set" else "Edit", icon = Icon.Edit, onClick = a::setOdo) }
@@ -125,4 +133,58 @@ private fun Week(trips: List<Drive>, today: Long, config: HelmConfig) {
             }
         }
     }
+}
+
+/** What must be renewed, and what is left on the FASTag. */
+@Composable
+private fun PapersPart(config: HelmConfig, a: SettingsActions, now: Long) {
+    SectionTitle("Car papers")
+    PaperKind.entries.forEach { kind ->
+        val p = config.papers.firstOrNull { it.kind == kind }
+        val left = p?.let { Papers.daysLeft(it.until, now) }
+        SettingRow(kind.title, when {
+            p == null || left == null -> "Enter the date once, and Helm reminds you before it runs out"
+            left < 0 -> "It has run out"
+            left == 0 -> "Valid until today"
+            else -> "Valid until ${SimpleDateFormat("d MMM yyyy", Words.locale).format(Date(Papers.millis(p.until)))}"
+        }) {
+            if (left != null && left <= 30) HelmIcon(Icon.Sos, LocalHelm.current.colors.danger, 34.dp, description = "Runs out soon")
+            PillButton(if (p == null) "Set" else "Edit", icon = Icon.Edit) { a.editPaper(kind) }
+        }
+    }
+    val tag = config.tag
+    SettingRow(
+        if (tag == null) "FASTag" else "FASTag: ${money(tag.balance)}",
+        if (tag == null) "Helm reminds you when it gets low. Bank messages about tolls keep it up to date, if this unit gets them." else "As of ${day(tag.at)}. Reminds you below ${money(tag.low.toDouble())}.",
+    ) {
+        if (tag?.isLow == true) HelmIcon(Icon.Sos, LocalHelm.current.colors.danger, 34.dp, description = "Runs out soon")
+        PillButton(if (tag == null) "Set" else "Edit", icon = Icon.Edit, onClick = a::editTag)
+    }
+}
+
+/** What the car's own computer says through an adapter. */
+@Composable
+private fun HealthPart(config: HelmConfig, h: Health, a: SettingsActions) {
+    val t = LocalHelm.current
+    SectionTitle("Car health")
+    val adapter = config.adapter
+    if (adapter == null) return SettingRow("Plug-in car reader", "Shows engine warnings, real fuel use and the battery. Needs an OBD2 Bluetooth adapter (ELM327) in the socket under the dashboard. Most cars since 2010 have one.") { PillButton("Connect", icon = Icon.Plus, onClick = a::pickAdapter) }
+    SettingRow(adapter.name, Words.tr(when (h.link) {
+        LinkState.On -> if (h.running) "Connected, engine on" else "Connected, engine off"
+        LinkState.NoAnswer -> "No answer. Is it plugged in, and the ignition on?"
+        else -> "Connecting…"
+    }), plain = true) { PillButton("Change", icon = Icon.Edit, onClick = a::pickAdapter); PillButton("Forget") { a.change { it.copy(adapter = null) } } }
+    if (h.link != LinkState.On) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(24.dp)) {
+        @Composable fun Value(title: String, v: String?) = Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Label(title); HText(v ?: "–", t.title(30.sp)) }
+        Value("Engine", h.coolant?.let { config.temp(it.toFloat()) })
+        Value("Battery", h.volts?.let { "${"%.1f".format(it)} V" })
+        Value("This drive", h.kmPerLitre?.let { "${"%.1f".format(it)} km/L" })
+        Value("Fuel tank", h.fuelPercent?.let { "$it%" })
+    }
+    val codes = h.codes
+    if (codes == null) return
+    if (codes.isEmpty()) return SettingRow("No problems found", if (h.warning) "But the engine light is on. A garage can read more." else "The car's computer has nothing to report") { HelmIcon(Icon.Check, t.colors.primary, 40.dp, Modifier.padding(18.dp), "Ready") }
+    codes.forEach { c -> SettingRow(c, Obd.meaning(c)) { HelmIcon(Icon.Engine, t.colors.danger, 36.dp) } }
+    HText("Show these codes to your garage. Helm only reads the car and never changes anything in it.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
 }

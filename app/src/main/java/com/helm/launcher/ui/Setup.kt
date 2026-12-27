@@ -110,8 +110,8 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
         add { Grant("Location", "For speed, map and navigation. Searches and routes are looked up online, only when you ask.", access.location, actions::requestLocation) }
         if (!access.mediaBlocked) add { Grant("Music, calls and messages", "Find Helm in the list and switch it on. What it reads stays on this unit.", access.media, actions::requestMedia) }
         add { Grant("Open Helm with the car", "Choose Helm, then Always. You can change back any time.", access.home, actions::requestHome) }
-        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Helm and switch it on. It stays on screen while your music or navigation app starts.", access.onTop, actions::requestOnTop) }
-        add { Grant("Voice", "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Helm listens only after you tap the microphone.", access.mic, actions::requestMic) }
+        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Helm and switch it on. A small Helm button then brings you back from any other app.", access.onTop, actions::requestOnTop) }
+        add { Grant("Voice", "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Helm listens only after you tap, unless you switch on \"Hey Helm\" later.", access.mic, actions::requestMic) }
         add { Grant("Screen brightness", "Lets Helm's slider dim every app, not just Helm.", access.brightness, actions::requestBrightness) }
         add { Grant("Weather", "Looks up the forecast for your rough position online.", config.weatherEnabled) { actions.change { it.copy(weatherEnabled = true) } } }
     }

@@ -51,6 +51,7 @@ import com.helm.launcher.data.GridEngine
 import com.helm.launcher.data.Page
 import com.helm.launcher.data.Side
 import com.helm.launcher.data.Tile
+import com.helm.launcher.theme.face
 import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.tileBody
 import kotlin.math.roundToInt
@@ -201,17 +202,17 @@ private fun EditablePage(k: Cockpit, page: Page, form: FormFactor, actions: Home
                 // Sits on top so the widget underneath can't be pressed while arranging.
                 Box(Modifier.fillMaxSize().then(dragging(Grab.Move)).background(c.bg.copy(alpha = 0.62f), t.shape), Alignment.Center) {
                     // Centred in what the two handles leave free.
-                    HText(tile.type.title, t.body(20.sp), Modifier.padding(end = 60.dp).background(c.surfaceHigh, t.smallShape).padding(horizontal = 12.dp, vertical = 8.dp))
+                    HText(tile.type.title, t.body(20.sp), Modifier.padding(end = 60.dp).face(c.surfaceHigh).padding(horizontal = 12.dp, vertical = 8.dp))
                 }
                 IconButton(Icon.Close, "Remove ${tile.type.title}", Modifier.align(Alignment.TopEnd), size = 56.dp, iconSize = 26.dp, fill = c.surfaceHigh, tint = c.danger) {
                     actions.changePage(index) { GridEngine.remove(it, tile.id) }
                 }
-                Box(Modifier.align(Alignment.BottomEnd).size(60.dp).then(dragging(Grab.Resize)).background(c.primary, t.smallShape), Alignment.Center) {
+                Box(Modifier.align(Alignment.BottomEnd).size(60.dp).then(dragging(Grab.Resize)).face(c.primary), Alignment.Center) {
                     HelmIcon(Icon.Resize, c.onPrimary, 28.dp, description = "Drag to resize ${tile.type.title}")
                 }
             }
         }
-        if (refused) Box(Modifier.align(Alignment.TopCenter).background(c.surfaceHigh, t.smallShape).padding(16.dp)) { HText("No room there. Shrink or remove something first.", t.body(20.sp)) }
+        if (refused) Box(Modifier.align(Alignment.TopCenter).face(c.surfaceHigh).padding(16.dp)) { HText("No room there. Shrink or remove something first.", t.body(20.sp)) }
     }
 }
 

@@ -27,8 +27,8 @@ android {
         applicationId = "com.helm.launcher"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.2.0"
+        versionCode = 6
+        versionName = "2.4.0"
     }
     if (!signing.isEmpty) signingConfigs.create("own") {
         storeFile = rootProject.file(signing.getProperty("storeFile"))
@@ -49,6 +49,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // The wake-word engine is large, so it travels compressed and is unpacked when Helm is installed.
+    packaging.jniLibs.useLegacyPackaging = true
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -78,6 +80,8 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    // Finds "Hey Helm" in sound, on the unit itself. Comes from its makers' own release page: see settings.gradle.kts.
+    implementation("k2-fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
 
     // Android 8.1 is what most head units really run; Android 15 is the newest we target closely.
     robolectric8("org.robolectric:android-all-instrumented:8.1.0-robolectric-4611349-i7") { isTransitive = false }
@@ -90,3 +94,6 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// Head units are all ARM. The emulator's versions of the wake-word engine would only make the download bigger.
+androidComponents { onVariants(selector().withBuildType("release")) { it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**") } }

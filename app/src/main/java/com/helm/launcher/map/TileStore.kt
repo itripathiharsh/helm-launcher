@@ -195,8 +195,8 @@ class TileStore(context: Context, private val scope: CoroutineScope, private val
             stroke(Ink.Rail, p.rail.toArgb(), if (k.z >= 13) 1.6f else 0.8f)
             if (k.z >= 16) stroke(Ink.Track, p.rail.toArgb(), 1.5f)
             val roads = listOf(Ink.Service, Ink.Minor, Ink.Mid, Ink.Major, Ink.Motorway)
-            for (r in roads) width(r, k.z).let { w -> if (w >= 3f) stroke(r, p.casing.toArgb(), w + 2.5f) }
-            for (r in roads) stroke(r, p.road(r).toArgb(), width(r, k.z))
+            for (r in roads) (width(r, k.z) * p.bold).let { w -> if (w >= 3f) stroke(r, p.casing.toArgb(), w + 2.5f * p.bold) }
+            for (r in roads) stroke(r, p.road(r).toArgb(), width(r, k.z) * p.bold)
             return out
         }
 
