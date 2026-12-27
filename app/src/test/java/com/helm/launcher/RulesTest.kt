@@ -1,0 +1,114 @@
+package com.helm.launcher
+
+import androidx.compose.ui.graphics.Color
+import com.helm.launcher.data.ConfigStore
+import com.helm.launcher.data.FormFactor
+import com.helm.launcher.data.HelmConfig
+import com.helm.launcher.data.LayoutPreset
+import com.helm.launcher.data.Side
+import com.helm.launcher.data.ThemeTweaks
+import com.helm.launcher.data.pagesFor
+import com.helm.launcher.system.Sky
+import com.helm.launcher.system.SpeedFilter
+import com.helm.launcher.system.Sun
+import com.helm.launcher.system.TripMeter
+import com.helm.launcher.system.WeatherRepo
+import com.helm.launcher.theme.Themes
+import com.helm.launcher.theme.contrast
+import com.helm.launcher.ui.toDisplaySpeed
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The promises in docs/REQUIREMENTS.md, checked for every theme. */
+class RulesTest {
+    @Test fun everyThemeIsReadable() {
+        for (t in Themes.all) {
+            val c = t.colors
+            for ((where, back) in listOf("bg" to c.bg, "surface" to c.surface, "surfaceHigh" to c.surfaceHigh)) {
+                assertTrue("${t.id} text on $where ${contrast(c.text, back)}", contrast(c.text, back) >= 7f)
+                assertTrue("${t.id} muted on $where ${contrast(c.muted, back)}", contrast(c.muted, back) >= 4.5f)
+            }
+            assertTrue("${t.id} primary", contrast(c.primary, c.surface) >= 4.5f)
+            assertTrue("${t.id} danger", contrast(c.danger, c.surface) >= 4.5f)
+            assertTrue("${t.id} on primary", contrast(c.onPrimary, c.primary) >= 4.5f)
+        }
+    }
+
+    @Test fun anyAccentStaysReadableOnAnyTheme() {
+        val picks = Themes.accents + listOf(0xFF0000FF, 0xFF000000, 0xFFFFFFFF, 0xFFFF0000, 0xFF202020)
+        for (t in Themes.all) for (a in picks) {
+            val c = t.with(ThemeTweaks(accent = a)).colors
+            assertTrue("${t.id} ${a.toString(16)}", contrast(c.primary, c.surface) >= 4.5f && contrast(c.primary, c.bg) >= 4.5f)
+            assertTrue(contrast(c.onPrimary, c.primary) >= 4.5f)
+        }
+    }
+
+    @Test fun themesAreDistinctAndHaveBothDayAndNight() {
+        assertEquals(Themes.all.size, Themes.all.map { it.id }.toSet().size)
+        assertTrue(Themes.all.count { it.colors.isLight } >= 2)
+        val d = HelmConfig()
+        assertFalse(Themes.byId(d.nightTheme).colors.isLight)
+        assertTrue(Themes.byId(d.dayTheme).colors.isLight)
+        assertEquals(d.nightTheme, Themes.byId(d.nightTheme).id)
+        assertEquals(d.dayTheme, Themes.byId(d.dayTheme).id)
+        assertTrue(contrast(Color.White, Color.Black) > 20f)
+    }
+
+    @Test fun backupSurvivesARoundTripAndOldOrBrokenFiles() {
+        val json = Json { encodeDefaults = true }
+        val c = HelmConfig(onboarded = true, driverSide = Side.Right, layouts = mapOf(FormFactor.Portrait to LayoutPreset.Calm.pages(FormFactor.Portrait, Side.Right)))
+        assertEquals(c, ConfigStore.decode(json.encodeToString(HelmConfig.serializer(), c)))
+        assertEquals("rally", ConfigStore.decode("""{"nightTheme":"rally","somethingNew":[1,2]}""")!!.nightTheme)
+        assertEquals(HelmConfig().themeMode, ConfigStore.decode("""{"themeMode":"Sideways"}""")!!.themeMode)
+        assertEquals(1.6f, ConfigStore.decode("""{"uiScale":99}""")!!.uiScale)
+        assertNull(ConfigStore.decode("not json"))
+        assertTrue(HelmConfig().pagesFor(FormFactor.Landscape).isNotEmpty())
+    }
+
+    @Test fun formFactorsMatchRealUnits() {
+        val cases = mapOf(
+            (1024f to 600f) to FormFactor.Landscape, (1280f to 720f) to FormFactor.Landscape, (2000f to 1200f) to FormFactor.Landscape, (800f to 480f) to FormFactor.Landscape,
+            (1920f to 720f) to FormFactor.UltraWide, (1280f to 480f) to FormFactor.UltraWide, (768f to 1024f) to FormFactor.Portrait, (1080f to 1920f) to FormFactor.Portrait,
+        )
+        for ((s, f) in cases) assertEquals("$s", f, FormFactor.of(s.first, s.second))
+    }
+
+    @Test fun sunKnowsDayFromNight() {
+        val noonDelhi = 1_782_023_400_000L // 21 Jun 2026 06:30 UTC, local noon
+        assertTrue(Sun.elevation(28.6, 77.2, noonDelhi) > 80)
+        assertTrue(Sun.isDay(28.6, 77.2, noonDelhi))
+        assertFalse(Sun.isDay(28.6, 77.2, noonDelhi + 12 * 3_600_000L))
+        assertTrue("midnight sun", Sun.isDay(71.0, 25.8, noonDelhi + 15 * 3_600_000L))
+    }
+
+    @Test fun tripAddsUpAndIgnoresGaps() {
+        val m = TripMeter()
+        for (s in 0..60) m.add(20f, s * 1000L, 5L) // 20 m/s for a minute
+        assertEquals(1200.0, m.trip.meters, 0.5)
+        assertEquals(20f, m.trip.averageMps, 0.1f)
+        m.pause(); m.add(20f, 10_000_000L, 5L)
+        assertEquals(1200.0, m.trip.meters, 0.5)
+        m.reset(9L); assertEquals(0.0, m.trip.meters, 0.0)
+    }
+
+    @Test fun speedIgnoresJitterAndWorksWithoutGpsSpeed() {
+        val f = SpeedFilter()
+        assertEquals(0f, f.next(0.5f, 28.0, 77.0, 1000), 0f)
+        assertEquals(0f, f.next(null, 28.0, 77.0, 2000), 0f)
+        assertEquals(11.1f, f.next(null, 28.0001, 77.0, 3000), 0.2f)
+        val c = HelmConfig(speedCorrection = 3)
+        assertEquals(0f, c.toDisplaySpeed(0f), 0f)
+        assertEquals(39f, c.toDisplaySpeed(10f), 0.01f)
+    }
+
+    @Test fun weatherAsksForARoundedPositionOnly() {
+        val u = WeatherRepo.url(28.613939, 77.209023)
+        assertTrue(u, "latitude=28.61&" in u && "longitude=77.21&" in u && u.startsWith("https://"))
+        assertEquals(Sky.Storm, WeatherRepo.sky(95))
+        assertEquals(Sky.Clear, WeatherRepo.sky(0))
+    }
+}

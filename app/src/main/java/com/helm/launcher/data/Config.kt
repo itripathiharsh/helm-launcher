@@ -1,0 +1,128 @@
+package com.helm.launcher.data
+
+import kotlinx.serialization.Serializable
+
+/** Everything the user can change. Saved as one small JSON file, which is also the backup format. */
+@Serializable
+data class HelmConfig(
+    val version: Int = 1,
+    val onboarded: Boolean = false,
+    val nightTheme: String = "plumbline",
+    val dayTheme: String = "paper",
+    val themeMode: ThemeMode = ThemeMode.Auto,
+    val tweaks: ThemeTweaks = ThemeTweaks(),
+    val driverSide: Side = Side.Left,
+    val dockPlace: DockPlace = DockPlace.DriverSide,
+    val dock: List<String> = emptyList(),
+    val hiddenApps: Set<String> = emptySet(),
+    val layouts: Map<FormFactor, List<Page>> = emptyMap(),
+    val speedUnit: SpeedUnit = SpeedUnit.Kmh,
+    val speedCorrection: Int = 0,
+    /** In [speedUnit]; 0 means off. */
+    val speedAlert: Int = 0,
+    val speedAlertSound: Boolean = false,
+    val fahrenheit: Boolean = false,
+    val clock24h: Boolean = true,
+    val weatherEnabled: Boolean = false,
+    val places: List<Place> = emptyList(),
+    val navApp: String? = null,
+    val musicApp: String? = null,
+    val autoStart: List<String> = emptyList(),
+    val simplifyWhileMoving: Boolean = true,
+    val backgroundTrip: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val hideSystemBars: Boolean = false,
+    /** On top of the automatic scale; lets big screens with wrong density get finger-sized buttons. */
+    val uiScale: Float = 1f,
+    val lockLayout: Boolean = false,
+    val parked: Place? = null,
+)
+
+@Serializable
+enum class ThemeMode { Auto, Day, Night }
+
+@Serializable
+enum class Side { Left, Right }
+
+@Serializable
+enum class DockPlace { DriverSide, PassengerSide, Bottom }
+
+@Serializable
+enum class SpeedUnit(val label: String, val perMps: Float, val dialMax: Int) {
+    Kmh("km/h", 3.6f, 180),
+    Mph("mph", 2.2369363f, 120),
+}
+
+/** User adjustments layered over whichever theme is active. Null means "as the theme designed it". */
+@Serializable
+data class ThemeTweaks(
+    val accent: Long? = null,
+    val backdrop: String? = null,
+    val gauge: String? = null,
+    val clock: String? = null,
+    val cornerScale: Float = 1f,
+    val textScale: Float = 1f,
+    val tileOpacity: Float = 1f,
+    /** File name inside the app's private storage, so a removed SD card can't break the home screen. */
+    val wallpaper: String? = null,
+    val wallpaperDim: Float = 0.45f,
+)
+
+@Serializable
+data class Place(val name: String, val query: String = "", val lat: Double? = null, val lon: Double? = null, val savedAt: Long = 0L) {
+    val isSet: Boolean get() = query.isNotBlank() || (lat != null && lon != null)
+}
+
+@Serializable
+enum class FormFactor(val cols: Int, val rows: Int) {
+    Landscape(12, 6),
+    UltraWide(18, 6),
+    Portrait(6, 12);
+
+    companion object {
+        fun of(width: Float, height: Float): FormFactor {
+            val ratio = if (height <= 0f) 1.7f else width / height
+            return when {
+                ratio < 1.05f -> Portrait
+                ratio > 2.2f -> UltraWide
+                else -> Landscape
+            }
+        }
+    }
+}
+
+@Serializable
+enum class WidgetType(val title: String, val blurb: String, val minW: Int, val minH: Int, val defW: Int, val defH: Int) {
+    Speed("Speed", "GPS speed in your theme's gauge", 2, 2, 4, 4),
+    Clock("Clock", "Time and date", 2, 1, 4, 2),
+    Music("Now playing", "Controls whatever is playing", 3, 2, 5, 3),
+    Navigate("Navigate", "One tap to home, work, fuel and more", 3, 2, 5, 3),
+    Weather("Weather", "Now and the next few hours", 2, 2, 4, 2),
+    Trip("Trip", "Distance, time and average speed", 2, 2, 4, 2),
+    Compass("Compass", "Heading and altitude", 2, 2, 3, 3),
+    Apps("Favourite apps", "Your dock apps as big tiles", 2, 2, 4, 3),
+    App("Single app", "One app as a large button", 1, 1, 2, 2),
+    Quick("Quick controls", "Volume, brightness and day/night", 2, 2, 4, 2),
+    Parking("Parked car", "Save where you left the car", 2, 2, 3, 2),
+    System("Android widget", "Any widget from your installed apps", 2, 1, 4, 3),
+}
+
+@Serializable
+data class Tile(
+    val id: Int,
+    val type: WidgetType,
+    val x: Int,
+    val y: Int,
+    val w: Int,
+    val h: Int,
+    /** Component key for [WidgetType.App]. */
+    val app: String? = null,
+    /** Bound id for [WidgetType.System]. */
+    val appWidgetId: Int? = null,
+) {
+    fun overlaps(o: Tile): Boolean = x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+    fun fits(form: FormFactor): Boolean = x >= 0 && y >= 0 && x + w <= form.cols && y + h <= form.rows
+}
+
+@Serializable
+data class Page(val tiles: List<Tile> = emptyList())

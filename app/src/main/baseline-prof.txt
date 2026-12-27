@@ -1,0 +1,3 @@
+# Everything drawn or run in the first seconds is Helm's own code, and there is little of it, so compile all of it.
+HSPLcom/helm/launcher/**->**(**)**
+Lcom/helm/launcher/**;

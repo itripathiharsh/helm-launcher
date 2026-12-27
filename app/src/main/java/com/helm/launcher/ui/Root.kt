@@ -1,0 +1,526 @@
+package com.helm.launcher.ui
+
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetProviderInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.helm.launcher.AppGraph
+import com.helm.launcher.data.FormFactor
+import com.helm.launcher.data.GridEngine
+import com.helm.launcher.data.HelmConfig
+import com.helm.launcher.data.LayoutPreset
+import com.helm.launcher.data.Page
+import com.helm.launcher.data.Place
+import com.helm.launcher.data.ThemeMode
+import com.helm.launcher.data.WidgetType
+import com.helm.launcher.data.pagesFor
+import com.helm.launcher.system.AppInfo
+import com.helm.launcher.system.DriveState
+import com.helm.launcher.system.HeadUnit
+import com.helm.launcher.system.Navigate
+import com.helm.launcher.system.NextTurn
+import com.helm.launcher.system.NextTurnReader
+import com.helm.launcher.system.NowPlaying
+import com.helm.launcher.system.Sun
+import com.helm.launcher.system.Trip
+import com.helm.launcher.system.Weather
+import com.helm.launcher.theme.Backdrop
+import com.helm.launcher.theme.LocalHelm
+import com.helm.launcher.theme.Themes
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import java.util.TimeZone
+
+/** Things only an Activity can do. */
+interface Host {
+    fun access(): Access
+    fun requestHome()
+    fun requestLocation()
+    fun requestMedia()
+    fun requestBrightness()
+    fun pickWallpaper()
+    fun exportBackup()
+    fun importBackup()
+    fun openAndroidSettings()
+    fun systemWidgets(): List<AppWidgetProviderInfo>
+    fun addSystemWidget(info: AppWidgetProviderInfo, onReady: (Int) -> Unit)
+    fun widgetView(id: Int): AppWidgetHostView?
+    fun forgetWidget(id: Int)
+    fun dimWindow(level: Float)
+}
+
+private class LiveCockpit(
+    private val graph: AppGraph, private val host: Host, private val cfg: State<HelmConfig>, driveState: State<DriveState>, tripState: State<Trip>,
+    nowState: State<NowPlaying>, weatherState: State<Weather?>, turnState: State<NextTurn?>, minuteState: State<Long>, volumeState: State<Float>,
+    brightnessState: State<Float>, private val dockState: State<List<AppInfo>>, private val nightState: State<Boolean>, private val onPlaces: () -> Unit,
+) : Cockpit {
+    override val config get() = cfg.value
+    override val drive = { driveState.value }
+    override val trip = { tripState.value }
+    override val now = { nowState.value }
+    override val weather = { weatherState.value }
+    override val nextTurn = { turnState.value }
+    override val minute = { minuteState.value }
+    override val volume = { volumeState.value }
+    override val brightness = { brightnessState.value }
+    override val dockApps get() = dockState.value
+    override val night get() = nightState.value
+    override val animate get() = !cfg.value.reduceMotion
+
+    private val player get() = config.musicApp?.let { graph.apps.find(it)?.pkg } ?: graph.apps.firstInstalled(com.helm.launcher.system.AppsRepo.music)?.pkg
+    private val nav get() = config.navApp?.let { graph.apps.find(it)?.pkg }
+
+    override fun mediaPlayPause() = graph.media.playPause()
+    override fun mediaNext() = graph.media.next()
+    override fun mediaPrevious() = graph.media.previous()
+    override fun openPlayer() { if (!graph.media.openPlayer(player)) graph.apps.toast("Choose a music app in Settings, Apps") }
+    override fun grantMedia() = host.requestMedia()
+    override fun grantLocation() = host.requestLocation()
+    override fun enableWeather() = graph.store.update { it.copy(weatherEnabled = true) }
+    override fun navigate(place: Place) { Navigate.to(graph.apps, place, nav) }
+    override fun nearby(what: String) { Navigate.nearby(graph.apps, what, nav) }
+    override fun openNavigation() {
+        val pkg = graph.nextTurn.value?.pkg ?: nav ?: graph.apps.firstInstalled(NextTurnReader.navApps)?.pkg
+        if (pkg == null || !graph.apps.launchPackage(pkg)) graph.apps.toast("No navigation app found")
+    }
+    override fun editPlaces() = onPlaces()
+    override fun launch(app: AppInfo) { graph.apps.launch(app.key) }
+    override fun appByKey(key: String) = graph.apps.find(key)
+    override fun setVolume(f: Float) = graph.controls.setVolume(f)
+    override fun setBrightness(f: Float) {
+        graph.controls.setBrightness(f)
+        if (!graph.controls.canSetSystemBrightness()) host.dimWindow(graph.controls.brightness.value)
+    }
+    override fun setThemeMode(mode: ThemeMode) = graph.store.update { it.copy(themeMode = mode) }
+    override fun resetTrip() = graph.drive.resetTrip()
+    override fun parkHere() {
+        val d = graph.drive.state.value
+        // Only a live fix counts: the remembered position may be from another day.
+        if (d.speedMps == null || d.lat == null || d.lon == null) return graph.apps.toast("Waiting for GPS. Try again in a moment.")
+        graph.store.update { it.copy(parked = Place("Parked car", lat = d.lat, lon = d.lon, savedAt = System.currentTimeMillis())) }
+    }
+    override fun clearParked() = graph.store.update { it.copy(parked = null) }
+    override fun widgetView(id: Int) = host.widgetView(id)
+    override fun cachedIcon(key: String): ImageBitmap? = graph.apps.cachedIcon(key)
+    override suspend fun icon(key: String, px: Int): ImageBitmap? = graph.apps.icon(key, px)
+}
+
+private enum class Screen { Home, Apps, Settings, Setup }
+
+private sealed interface Popup {
+    data class AppMenu(val key: String) : Popup
+    data object AddWidget : Popup
+    data object SystemWidgets : Popup
+    data object Places : Popup
+    data class PickApp(val title: String, val only: List<AppInfo>?, val none: String?, val chosen: (HelmConfig) -> Set<String>, val multi: Boolean, val onPick: (String?) -> Unit) : Popup
+}
+
+@Composable
+fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
+    val configState = graph.store.config.collectAsStateWithLifecycle()
+    val config by configState
+    val drive = graph.drive.state.collectAsStateWithLifecycle()
+    val trip = graph.drive.trip.collectAsStateWithLifecycle()
+    val now = graph.media.now.collectAsStateWithLifecycle()
+    val weather = graph.weather.weather.collectAsStateWithLifecycle()
+    val turn = graph.nextTurn.collectAsStateWithLifecycle()
+    val volume = graph.controls.volume.collectAsStateWithLifecycle()
+    val brightness = graph.controls.brightness.collectAsStateWithLifecycle()
+    val headlights = graph.controls.headlights.collectAsStateWithLifecycle()
+    val apps by graph.apps.apps.collectAsStateWithLifecycle()
+    val canUndo by graph.store.canUndo.collectAsStateWithLifecycle()
+    val minute = rememberMinute()
+
+    val dock = remember { derivedStateOf { val all = graph.apps.apps.value.associateBy { it.key }; apps.size; config.dock.mapNotNull(all::get) } }
+    val night = remember {
+        derivedStateOf {
+            when (config.themeMode) {
+                ThemeMode.Day -> false
+                ThemeMode.Night -> true
+                ThemeMode.Auto -> headlights.value ?: !Sun.isDay(drive.value.lat, drive.value.lon, minute.value)
+            }
+        }
+    }
+    val sun = remember {
+        derivedStateOf {
+            // Without a position, the time zone is close enough to paint a believable sky.
+            val lon = drive.value.lon ?: (TimeZone.getDefault().rawOffset / 3_600_000.0 * 15.0)
+            Sun.elevation(drive.value.lat ?: 25.0, lon, minute.value).toFloat()
+        }
+    }
+
+    var screen by rememberSaveable { mutableStateOf(if (config.onboarded) Screen.Home else Screen.Setup) }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Look) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var popup by remember { mutableStateOf<Popup?>(null) }
+    var moving by remember { mutableStateOf(false) }
+    val locked = moving && config.simplifyWhileMoving
+
+    val cockpit = remember {
+        LiveCockpit(graph, host, configState, drive, trip, now, weather, turn, minute, volume, brightness, dock, night) { popup = Popup.Places }
+    }
+
+    LaunchedEffect(Unit) {
+        snapshotFlow { drive.value.speedMps }.collectLatest { s ->
+            when {
+                s == null -> { delay(20_000); moving = false }
+                s > 2f -> moving = true
+                s < 0.8f -> moving = false
+            }
+        }
+    }
+    LaunchedEffect(locked) { if (locked) { editing = false; if (popup !is Popup.AppMenu) popup = null } }
+    LaunchedEffect(Unit) { SpeedChime.watch(configState, drive) }
+    LaunchedEffect(config.weatherEnabled, minute.value, drive.value.lat == null) {
+        val d = drive.value
+        if (config.weatherEnabled && d.lat != null && d.lon != null) graph.weather.refresh(d.lat, d.lon)
+    }
+    LaunchedEffect(apps.isEmpty()) {
+        if (apps.isNotEmpty() && !config.onboarded && config.dock.isEmpty()) graph.store.update { it.copy(dock = graph.apps.suggestDock()) }
+    }
+
+    val screenDp = LocalConfiguration.current
+    val base = LocalDensity.current
+    // Big panels often report phone density, which would make every button tiny. Vendor font scaling is ignored on purpose.
+    val auto = (minOf(screenDp.screenWidthDp, screenDp.screenHeightDp) / 720f).coerceIn(1f, 1.7f)
+    val theme = remember(night.value, config.nightTheme, config.dayTheme, config.tweaks) {
+        Themes.byId(if (night.value) config.nightTheme else config.dayTheme).with(config.tweaks)
+    }
+
+    CompositionLocalProvider(LocalDensity provides Density(base.density * auto * config.uiScale, 1f), LocalHelm provides theme) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            Backdrop(theme, config.tweaks.wallpaper, config.tweaks.wallpaperDim, sun.value, !config.reduceMotion)
+            val form = FormFactor.of(maxWidth.value, maxHeight.value)
+            val pages = config.pagesFor(form)
+            val pager = rememberPagerState { pages.size }
+            val scope = rememberCoroutineScope()
+
+            LaunchedEffect(Unit) {
+                homePressed.collect {
+                    popup = null; editing = false
+                    if (screen != Screen.Setup) screen = Screen.Home
+                    pager.animateScrollToPage(0)
+                }
+            }
+
+            fun edit() {
+                if (locked) graph.apps.toast("You can arrange widgets when parked")
+                else if (!config.lockLayout) { screen = Screen.Home; editing = true }
+                else graph.apps.toast("The layout is locked in Settings, Home screen")
+            }
+
+            val home = object : HomeActions {
+                override fun openApps() { screen = Screen.Apps }
+                override fun openSettings() { screen = Screen.Settings }
+                override fun startEditing() = edit()
+                override fun stopEditing() { editing = false }
+                override fun addWidget() { popup = Popup.AddWidget }
+                override fun addPage() {
+                    graph.store.updatePages(form) { it + Page() }
+                    scope.launch { delay(50); pager.animateScrollToPage(graph.store.pages(form).lastIndex) }
+                }
+                override fun removePage(index: Int) = graph.store.updatePages(form) { list -> list.filterIndexed { i, _ -> i != index }.ifEmpty { listOf(Page()) } }
+                override fun undo() = graph.store.undo()
+                override fun changePage(index: Int, change: (Page) -> Page?) = graph.store.updatePages(form) { list ->
+                    val next = list.getOrNull(index)?.let(change) ?: return@updatePages list
+                    list.toMutableList().also { it[index] = next }
+                }
+                override fun dockMenu(key: String) { popup = Popup.AppMenu(key) }
+            }
+
+            fun addTile(type: WidgetType, app: String? = null, widgetId: Int? = null): Boolean {
+                val page = pager.currentPage.coerceIn(0, pages.lastIndex)
+                val next = GridEngine.add(graph.store.pages(form)[page], type, form, app, widgetId)
+                if (next == null) { graph.apps.toast("This page is full. Add a new page or shrink something."); return false }
+                home.changePage(page) { next }
+                return true
+            }
+
+            val settings = object : SettingsActions {
+                override fun change(f: (HelmConfig) -> HelmConfig) {
+                    val before = graph.store.config.value
+                    graph.store.update(f)
+                    val after = graph.store.config.value
+                    // Moving the driver across the car mirrors the layout too, so "my side" stays true.
+                    if (before.driverSide != after.driverSide && after.layouts.isNotEmpty()) {
+                        graph.store.update { c -> c.copy(layouts = c.layouts.mapValues { (f2, list) -> list.map { GridEngine.mirror(it, f2) } }) }
+                        graph.store.clearUndo()
+                    }
+                }
+                override fun applyPreset(p: LayoutPreset) {
+                    graph.store.updatePages(form) { p.pages(form, graph.store.config.value.driverSide) }
+                    if (screen == Screen.Settings) { screen = Screen.Home; graph.apps.toast("${p.title} is ready. To go back, press and hold the home screen, then Undo.") }
+                }
+                override fun editLayout() = edit()
+                override fun pickWallpaper() = host.pickWallpaper()
+                override fun requestHome() = host.requestHome()
+                override fun requestLocation() = host.requestLocation()
+                override fun requestMedia() = host.requestMedia()
+                override fun requestBrightness() = host.requestBrightness()
+                override fun editPlaces() { popup = Popup.Places }
+                override fun pickNavApp() {
+                    val known = apps.filter { it.pkg in NextTurnReader.navApps }
+                    popup = Popup.PickApp("Navigation app", known.ifEmpty { null }, "Let Android decide", { setOfNotNull(it.navApp) }, false) { k -> graph.store.update { it.copy(navApp = k) } }
+                }
+                override fun pickMusicApp() {
+                    popup = Popup.PickApp("Music app", null, "Automatic", { setOfNotNull(it.musicApp) }, false) { k -> graph.store.update { it.copy(musicApp = k) } }
+                }
+                override fun pickAutoStart() {
+                    popup = Popup.PickApp("Start with the car", null, null, { it.autoStart.toSet() }, true) { k ->
+                        if (k != null) graph.store.update { it.copy(autoStart = if (k in it.autoStart) it.autoStart - k else (it.autoStart + k).takeLast(3)) }
+                    }
+                }
+                override fun manageHidden() {
+                    popup = Popup.PickApp("Tick apps to hide them", null, null, { it.hiddenApps }, true) { k ->
+                        if (k != null) graph.store.update { it.copy(hiddenApps = if (k in it.hiddenApps) it.hiddenApps - k else it.hiddenApps + k) }
+                    }
+                }
+                override fun openSound() { graph.apps.firstInstalled(HeadUnit.sound)?.let { graph.apps.launch(it.key) } ?: graph.apps.toast("No sound app found on this unit") }
+                override fun openCarSettings() { graph.apps.firstInstalled(HeadUnit.carSettings)?.let { graph.apps.launch(it.key) } ?: host.openAndroidSettings() }
+                override fun openAndroidSettings() = host.openAndroidSettings()
+                override fun exportBackup() = host.exportBackup()
+                override fun importBackup() = host.importBackup()
+                override fun rerunSetup() { screen = Screen.Setup }
+            }
+
+            BackHandler(enabled = true) {
+                when {
+                    popup != null -> popup = null
+                    editing -> editing = false
+                    screen == Screen.Apps || screen == Screen.Settings -> screen = Screen.Home
+                    pager.currentPage != 0 -> scope.launch { pager.animateScrollToPage(0) }
+                }
+            }
+
+            val inset = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            val covered = screen != Screen.Home
+            Box(inset.graphicsLayer { alpha = if (covered) 0f else 1f }.then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)) {
+                HomeScreen(cockpit, pages, form, pager, editing, canUndo > 0, home)
+            }
+            if (covered) Overlay(screen, !config.reduceMotion) {
+                Box(inset) {
+                    when (screen) {
+                        Screen.Apps -> DrawerScreen(cockpit, apps, config.hiddenApps, locked, { popup = Popup.AppMenu(it.key) }) { screen = Screen.Home }
+                        Screen.Settings -> SettingsScreen(
+                            settingsPage, { settingsPage = it }, config, form, night.value, locked, rememberAccess(host, minute.value), { k -> k?.let { graph.apps.find(it)?.label } }, settings,
+                        ) { screen = Screen.Home }
+                        Screen.Setup -> SetupScreen(config, form, night.value, rememberAccess(host, minute.value), settings) {
+                            graph.store.update { it.copy(onboarded = true) }; graph.store.flush(); screen = Screen.Home
+                        }
+                        Screen.Home -> Unit
+                    }
+                }
+            }
+            popup?.let { Popups(it, graph, host, config, apps, editing, ::addTile, { popup = it }) }
+        }
+    }
+}
+
+/** Permission state can only change outside the app, so it is re-read whenever the user comes back. */
+@Composable
+private fun rememberAccess(host: Host, minute: Long): Access {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val state by owner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    return remember(state, minute) { host.access() }
+}
+
+@Composable
+internal fun Overlay(which: Any, animate: Boolean, content: @Composable () -> Unit) {
+    val p = remember(which) { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(which) { p.animateTo(1f, tween(170)) }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.graphicsLayer { alpha = p.value; translationY = (1f - p.value) * 28.dp.toPx() }) {
+        val c = LocalHelm.current.colors
+        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(c.bg.copy(alpha = 0.88f), Offset(0f, -40.dp.toPx()), Size(size.width, size.height + 80.dp.toPx())) })
+        content()
+    }
+}
+
+/** One beep on the way past the limit, then quiet until the car has clearly slowed again. */
+private object SpeedChime {
+    suspend fun watch(config: State<HelmConfig>, drive: State<DriveState>) {
+        var armed = true
+        snapshotFlow { drive.value.speedMps }.collectLatest { mps ->
+            val c = config.value
+            if (mps == null || c.speedAlert <= 0) return@collectLatest
+            val v = c.toDisplaySpeed(mps)
+            if (v < c.speedAlert - 3) armed = true
+            else if (v > c.speedAlert && armed) {
+                armed = false
+                if (c.speedAlertSound) runCatching {
+                    val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+                    try { tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 250); delay(300) } finally { tone.release() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Popups(
+    p: Popup, graph: AppGraph, host: Host, config: HelmConfig, apps: List<AppInfo>, editing: Boolean,
+    addTile: (WidgetType, String?, Int?) -> Boolean, show: (Popup?) -> Unit,
+) {
+    val close = { show(null) }
+    val t = LocalHelm.current
+    when (p) {
+        is Popup.AppMenu -> {
+            val app = apps.firstOrNull { it.key == p.key }
+            // Uninstalled while its menu was open.
+            if (app == null) return LaunchedEffect(Unit) { close() }
+            Sheet(app.label, close) {
+                val pinned = app.key in config.dock
+                if (pinned) MenuRow(Icon.Close, "Unpin from the bar") { graph.store.update { it.copy(dock = it.dock - app.key) }; close() }
+                else MenuRow(Icon.Star, "Pin to the bar") {
+                    if (config.dock.size >= 12) graph.apps.toast("The bar is full. Unpin something first.")
+                    else graph.store.update { it.copy(dock = it.dock + app.key) }
+                    close()
+                }
+                if (pinned && config.dock.first() != app.key) MenuRow(Icon.Load, "Move to the front") { graph.store.update { it.copy(dock = listOf(app.key) + (it.dock - app.key)) }; close() }
+                MenuRow(Icon.Widgets, "Add as a button on the home screen") { if (addTile(WidgetType.App, app.key, null)) graph.apps.toast("Added to the home screen"); close() }
+                val hidden = app.key in config.hiddenApps
+                MenuRow(if (hidden) Icon.Show else Icon.Hide, if (hidden) "Show in the app list" else "Hide from the app list") {
+                    graph.store.update { it.copy(hiddenApps = if (hidden) it.hiddenApps - app.key else it.hiddenApps + app.key) }; close()
+                }
+                MenuRow(Icon.Info, "App info") { graph.apps.details(app.pkg); close() }
+                MenuRow(Icon.Trash, "Uninstall", danger = true) { graph.apps.uninstall(app.pkg); close() }
+            }
+        }
+        Popup.AddWidget -> Sheet("Add a widget", close, wide = true) {
+            WidgetType.entries.chunked(2).forEach { line ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    line.forEach { w ->
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 84.dp).tap(w.title) {
+                                when (w) {
+                                    WidgetType.System -> show(Popup.SystemWidgets)
+                                    WidgetType.App -> show(Popup.PickApp("Which app?", null, null, { emptySet() }, false) { k -> if (k != null) addTile(WidgetType.App, k, null) })
+                                    else -> { addTile(w, null, null); close() }
+                                }
+                            }.padding(12.dp),
+                            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+                        ) {
+                            HelmIcon(w.icon(), t.colors.primary, 38.dp)
+                            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) { HText(w.title, t.body()); HText(w.blurb, t.label(), maxLines = 2) }
+                        }
+                    }
+                    if (line.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        Popup.SystemWidgets -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val list = remember { host.systemWidgets() }
+            Sheet("Android widgets", close, if (list.isEmpty()) "No installed app offers one" else "From the apps on this unit") {
+                list.forEach { info -> MenuRow(Icon.Widgets, info.loadLabel(context.packageManager)) { host.addSystemWidget(info) { id -> if (!addTile(WidgetType.System, null, id)) host.forgetWidget(id) }; close() } }
+            }
+        }
+        is Popup.PickApp -> Sheet(p.title, close, if (p.multi) "Tap to switch on or off" else null) {
+            val chosen = p.chosen(config)
+            if (p.none != null) PickRow(null, p.none, chosen.isEmpty(), graph) { p.onPick(null); close() }
+            (p.only ?: apps).forEach { a -> PickRow(a, a.label, a.key in chosen, graph) { p.onPick(a.key); if (!p.multi) close() } }
+        }
+        Popup.Places -> PlacesSheet(graph, config, close)
+    }
+}
+
+@Composable
+private fun PickRow(app: AppInfo?, label: String, on: Boolean, graph: AppGraph, onClick: () -> Unit) {
+    val t = LocalHelm.current
+    var icon by remember(app?.key) { mutableStateOf(app?.let { graph.apps.cachedIcon(it.key) }) }
+    if (app != null && icon == null) LaunchedEffect(app.key) { icon = graph.apps.icon(app.key, 96) }
+    Row(Modifier.fillMaxWidth().heightIn(min = Touch).tap(label, onClick = onClick).padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        icon?.let { androidx.compose.foundation.Image(it, null, Modifier.heightIn(max = 48.dp)) }
+        HText(label, t.body(), Modifier.weight(1f))
+        if (on) HelmIcon(Icon.Check, t.colors.primary, 34.dp, description = "Chosen")
+    }
+}
+
+@Composable
+private fun PlacesSheet(graph: AppGraph, config: HelmConfig, close: () -> Unit) {
+    val t = LocalHelm.current
+    var draft by remember {
+        val saved = config.places
+        mutableStateOf(List(maxOf(4, saved.size)) { i -> saved.getOrNull(i) ?: Place(listOf("Home", "Work").getOrElse(i) { "" }) })
+    }
+    fun save() {
+        // Home and Work keep their slots even when empty, because the Navigate widget looks them up by position.
+        graph.store.update { c -> c.copy(places = draft.filterIndexed { i, p -> i < 2 || (p.isSet && p.name.isNotBlank()) }) }
+        close()
+    }
+    Sheet("Your places", ::save, "Type an address the way you would in your navigation app, or save where you are now.", wide = true) {
+        draft.forEachIndexed { i, p ->
+            fun set(next: Place) { draft = draft.toMutableList().also { it[i] = next } }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                TextEntry(p.name, "Name", Modifier.weight(0.32f)) { set(p.copy(name = it.take(24))) }
+                TextEntry(if (p.lat != null) "Saved position" else p.query, "Address", Modifier.weight(0.68f)) { v -> set(p.copy(query = v.removePrefix("Saved position"), lat = null, lon = null)) }
+                IconButton(Icon.Pin, "Use where I am now for ${p.name.ifBlank { "this place" }}", tint = t.colors.primary) {
+                    val d = graph.drive.state.value
+                    if (d.speedMps != null && d.lat != null && d.lon != null) set(p.copy(query = "", lat = d.lat, lon = d.lon, name = p.name.ifBlank { "Place ${i + 1}" }))
+                    else graph.apps.toast("Waiting for GPS. Try again in a moment.")
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.End) { PillButton("Save", icon = Icon.Check, primary = true, onClick = ::save) }
+    }
+}
+
+private fun WidgetType.icon(): Icon = when (this) {
+    WidgetType.Speed -> Icon.Gauge
+    WidgetType.Clock -> Icon.Clock
+    WidgetType.Music -> Icon.Music
+    WidgetType.Navigate -> Icon.Navigate
+    WidgetType.Weather -> Icon.Partly
+    WidgetType.Trip -> Icon.Route
+    WidgetType.Compass -> Icon.Compass
+    WidgetType.Apps -> Icon.Star
+    WidgetType.App -> Icon.Plus
+    WidgetType.Quick -> Icon.Volume
+    WidgetType.Parking -> Icon.Parking
+    WidgetType.System -> Icon.Widgets
+}

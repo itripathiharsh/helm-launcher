@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Helm</string>
+    <string name="listener_name">Helm: music and next turn</string>
+</resources>

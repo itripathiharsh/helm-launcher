@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><solid android:color="#0B0E11" /><size android:width="72dp" android:height="72dp" /></shape></item>
+    <item android:drawable="@drawable/ic_mark" android:left="-12dp" android:top="-12dp" android:right="-12dp" android:bottom="-12dp" />
+</layer-list>

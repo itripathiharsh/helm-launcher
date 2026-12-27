@@ -1,0 +1,117 @@
+package com.helm.launcher.ui
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.helm.launcher.system.Sky
+import com.helm.launcher.theme.LocalHelm
+
+private const val DOT = "0.01"
+
+/** One hand-drawn set on a 24-unit grid. Line weight comes from the theme, so icons always match the type. */
+enum class Icon(val line: String = "", val solid: String = "") {
+    Apps("M4 4h6v6h-6z M14 4h6v6h-6z M4 14h6v6h-6z M14 14h6v6h-6z"),
+    Settings("M4 7h9.5 M18.5 7h1.5 M16 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5 M4 17h1.5 M10.5 17h9.5 M8 14.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5"),
+    Play(solid = "M8 5v14l11.5 -7z"),
+    Pause(solid = "M6.5 5h4v14h-4z M13.5 5h4v14h-4z"),
+    Next(solid = "M5.5 5.5v13l9.5 -6.5z M16.5 5.5h2.2v13h-2.2z"),
+    Previous(solid = "M18.5 5.5v13l-9.5 -6.5z M5.3 5.5h2.2v13h-2.2z"),
+    Volume("M4 9.5v5h3.5l4.5 4v-13l-4.5 4z M15.5 9a4.2 4.2 0 0 1 0 6 M18 6.5a7.8 7.8 0 0 1 0 11"),
+    Muted("M4 9.5v5h3.5l4.5 4v-13l-4.5 4z M16 9.5l5 5 M21 9.5l-5 5"),
+    Sun("M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0 -8 M12 2.5v2.2 M12 19.3v2.2 M2.5 12h2.2 M19.3 12h2.2 M5.3 5.3l1.6 1.6 M17.1 17.1l1.6 1.6 M5.3 18.7l1.6 -1.6 M17.1 6.9l1.6 -1.6"),
+    Moon("M20 14.2a8.2 8.2 0 1 1 -10.2 -10.2a6.6 6.6 0 0 0 10.2 10.2z"),
+    Auto("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0 -17", "M12 3.5a8.5 8.5 0 0 1 0 17z"),
+    Navigate("M12 3l7.5 17l-7.5 -4l-7.5 4z"),
+    Home("M3.5 11.5l8.5 -7.5l8.5 7.5 M6 9.8v9.7h12v-9.7 M10 19.5v-5h4v5"),
+    Work("M3.5 8h17v11.5h-17z M8.5 8v-3.5h7v3.5 M3.5 13h17"),
+    Fuel("M5 20v-15.5h8.5v15.5 M3.5 20h11.5 M7.5 8h3.5v3h-3.5z M13.5 12h1.8a1.7 1.7 0 0 1 1.7 1.7v2.8a1.7 1.7 0 0 0 3.4 0v-7.5l-3 -3"),
+    Parking("M4 4h16v16h-16z M9.5 17v-10h3.2a3.1 3.1 0 0 1 0 6.2h-3.2"),
+    Food("M7 3.5v17 M4.5 3.5v4.5a2.5 2.5 0 0 0 5 0v-4.5 M16.5 20.5v-17c-2.5 1 -3.5 4 -3.5 7v2.5h3.5"),
+    Search("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0 -13 M15.3 15.3l5.2 5.2"),
+    Close("M6 6l12 12 M18 6l-12 12"),
+    Check("M5 12.5l4.5 4.5l9.5 -10"),
+    Undo("M8.5 5l-4.5 4.5l4.5 4.5 M4 9.5h10a5.3 5.3 0 0 1 0 10.5h-3"),
+    Plus("M12 5v14 M5 12h14"),
+    Minus("M5 12h14"),
+    Trash("M4.5 6.5h15 M9 6.5v-2.5h6v2.5 M6.5 6.5l1 14h9l1 -14"),
+    Resize("M19 11v8h-8 M19 19l-7 -7"),
+    Edit("M4 20l1 -4.5l11 -11l3.5 3.5l-11 11z"),
+    Lock("M5.5 11h13v9.5h-13z M8.5 11v-3.5a3.5 3.5 0 0 1 7 0v3.5"),
+    Back("M20 12h-15 M11 5.5l-6.5 6.5l6.5 6.5"),
+    Forward("M9 5l7 7l-7 7"),
+    Cloud("M7 18.5a4.3 4.3 0 0 1 -0.4 -8.6a5.6 5.6 0 0 1 10.8 1.2a3.75 3.75 0 0 1 -0.4 7.4z"),
+    Rain("M7 14.5a4 4 0 0 1 -0.3 -8a5.4 5.4 0 0 1 10.4 1.1a3.5 3.5 0 0 1 -0.3 6.9z M8.5 17.5l-1 3 M12.5 17.5l-1 3 M16.5 17.5l-1 3"),
+    Snow("M7 14.5a4 4 0 0 1 -0.3 -8a5.4 5.4 0 0 1 10.4 1.1a3.5 3.5 0 0 1 -0.3 6.9z M8 18v$DOT M12 20.5v$DOT M16 18v$DOT"),
+    Storm("M7 14.5a4 4 0 0 1 -0.3 -8a5.4 5.4 0 0 1 10.4 1.1a3.5 3.5 0 0 1 -0.3 6.9 M12.8 12.5l-3 4.5h4l-2.4 4"),
+    Fog("M7 14.5a4 4 0 0 1 -0.3 -8a5.4 5.4 0 0 1 10.4 1.1a3.5 3.5 0 0 1 -0.3 6.9z M5 18h14 M7.5 21h9"),
+    Partly("M9 19.5a3.6 3.6 0 0 1 -0.3 -7.2a4.8 4.8 0 0 1 9.2 1a3.2 3.2 0 0 1 -0.3 6.2z M4.8 11.6a4.2 4.2 0 0 1 7 -4.4 M8.2 2.5v1.5 M2.5 8.7h1.5 M4 4.5l1.1 1.1 M12.6 4.5l-1.1 1.1"),
+    Phone("M6 3.5h3.5l1.8 4.5l-2.3 1.8a11 11 0 0 0 5.2 5.2l1.8 -2.3l4.5 1.8v3.5a2 2 0 0 1 -2.2 2a16 16 0 0 1 -14.3 -14.3a2 2 0 0 1 2 -2.2z"),
+    Music("M9 18v-12.5l10.5 -2v12.5 M6.5 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5 M17 13.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5"),
+    Compass("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0 -17 M15.8 8.2l-2.3 5.3l-5.3 2.3l2.3 -5.3z"),
+    Pin("M12 21.5c-4.5 -4.7 -7 -8.2 -7 -11.5a7 7 0 0 1 14 0c0 3.3 -2.5 6.8 -7 11.5z M12 7.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5"),
+    Star("M12 3.5l2.6 5.6l6.1 0.7l-4.5 4.2l1.2 6l-5.4 -3l-5.4 3l1.2 -6l-4.5 -4.2l6.1 -0.7z"),
+    Palette("M12 3.5a8.5 8.5 0 1 0 0 17c1.5 0 2 -1 1.6 -2.2c-0.5 -1.6 0.4 -2.8 2 -2.8h2.2a2.7 2.7 0 0 0 2.7 -2.7a8.6 8.6 0 0 0 -8.5 -9.3z M7.5 12v$DOT M9.5 8v$DOT M14 7.5v$DOT M17 10.8v$DOT"),
+    Layout("M4 4.5h16v15h-16z M10.5 4.5v15 M10.5 12h9.5"),
+    Gauge("M5.2 18a9 9 0 1 1 13.6 0 M12 13.5l3.8 -4.5"),
+    Hide("M3 12c2.5 -4 5.5 -6 9 -6s6.5 2 9 6c-2.5 4 -5.5 6 -9 6s-6.5 -2 -9 -6z M4.5 4.5l15 15"),
+    Show("M3 12c2.5 -4 5.5 -6 9 -6s6.5 2 9 6c-2.5 4 -5.5 6 -9 6s-6.5 -2 -9 -6z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5"),
+    Info("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0 -17 M12 11v5.5 M12 7.7v$DOT"),
+    Car("M4 16.5v-4.5l2.2 -5.5h11.6l2.2 5.5v4.5z M4 12h16 M6.5 16.5v2.5 M17.5 16.5v2.5 M7.3 14.3v$DOT M16.7 14.3v$DOT"),
+    Sound("M6 4v8 M6 16v4 M4 14h4 M12 4v3 M12 11v9 M10 9h4 M18 4v9 M18 17v3 M16 15h4"),
+    Radio("M4 9h16v11h-16z M7 9l10 -5.5 M8.5 12.5a2.3 2.3 0 1 0 0 4.6a2.3 2.3 0 1 0 0 -4.6 M14 13h3 M14 16.5h3"),
+    Clock("M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0 -17 M12 7.5v4.5l3.2 2"),
+    Route("M6 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5 M18 3.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0 -5 M8.5 18h7a3 3 0 0 0 0 -6h-7a3 3 0 0 1 0 -6h7"),
+    Widgets("M4 4h6v6h-6z M14 4h6v6h-6z M4 14h6v6h-6z M17 13.5v7 M13.5 17h7"),
+    Save("M12 4v11 M7 10.5l5 5l5 -5 M4.5 20h15"),
+    Load("M12 15.5v-11 M7 9l5 -5l5 5 M4.5 20h15"),
+}
+
+fun Sky.icon(day: Boolean): Icon = when (this) {
+    Sky.Clear -> if (day) Icon.Sun else Icon.Moon
+    Sky.Partly -> if (day) Icon.Partly else Icon.Cloud
+    Sky.Cloudy -> Icon.Cloud
+    Sky.Fog -> Icon.Fog
+    Sky.Rain -> Icon.Rain
+    Sky.Snow -> Icon.Snow
+    Sky.Storm -> Icon.Storm
+}
+
+private val parsed = arrayOfNulls<Pair<Path, Path>>(Icon.entries.size)
+
+private fun Icon.paths(): Pair<Path, Path> = parsed[ordinal] ?: run {
+    fun parse(s: String) = if (s.isEmpty()) Path() else PathParser().parsePathString(s).toPath()
+    (parse(line) to parse(solid)).also { parsed[ordinal] = it }
+}
+
+@Composable
+fun HelmIcon(icon: Icon, tint: Color, size: Dp = 32.dp, modifier: Modifier = Modifier, description: String? = null) {
+    val weight = LocalHelm.current.iconStroke
+    val named = if (description == null) modifier else modifier.semantics { contentDescription = description }
+    Spacer(
+        named.size(size).drawWithCache {
+            val (line, solid) = icon.paths()
+            val k = this.size.minDimension / 24f
+            val stroke = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            onDrawBehind {
+                scale(k, Offset.Zero) {
+                    if (icon.solid.isNotEmpty()) drawPath(solid, tint)
+                    if (icon.line.isNotEmpty()) drawPath(line, tint, style = stroke)
+                }
+            }
+        }
+    )
+}

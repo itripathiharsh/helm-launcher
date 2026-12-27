@@ -1,0 +1,233 @@
+package com.helm.launcher.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.helm.launcher.data.DockPlace
+import com.helm.launcher.data.FormFactor
+import com.helm.launcher.data.HelmConfig
+import com.helm.launcher.data.LayoutPreset
+import com.helm.launcher.data.Side
+import com.helm.launcher.data.SpeedUnit
+import com.helm.launcher.theme.LocalHelm
+import kotlin.math.roundToInt
+
+enum class SettingsPage(val title: String, val icon: Icon) {
+    Look("Themes", Icon.Palette),
+    Layout("Home screen", Icon.Layout),
+    Driving("Driving", Icon.Gauge),
+    Places("Navigation", Icon.Navigate),
+    Apps("Apps", Icon.Apps),
+    System("Setup", Icon.Car),
+    Backup("Backup", Icon.Save),
+}
+
+class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val mediaBlocked: Boolean)
+
+/** Everything settings can ask the outside world to do. */
+interface SettingsActions {
+    fun change(f: (HelmConfig) -> HelmConfig)
+    fun applyPreset(p: LayoutPreset)
+    fun editLayout()
+    fun pickWallpaper()
+    fun requestHome()
+    fun requestLocation()
+    fun requestMedia()
+    fun requestBrightness()
+    fun editPlaces()
+    fun pickNavApp()
+    fun pickMusicApp()
+    fun pickAutoStart()
+    fun manageHidden()
+    fun openSound()
+    fun openCarSettings()
+    fun openAndroidSettings()
+    fun exportBackup()
+    fun importBackup()
+    fun rerunSetup()
+}
+
+@Composable
+fun SettingsScreen(
+    page: SettingsPage, onPage: (SettingsPage) -> Unit, config: HelmConfig, form: FormFactor, night: Boolean, moving: Boolean, access: Access,
+    appName: (String?) -> String?, actions: SettingsActions, onClose: () -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val twoPane = maxWidth > 860.dp
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        PanelHeader("Settings", onClose)
+        if (moving) return@Column Parked()
+        if (twoPane) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
+                SettingsPage.entries.forEach { Tab(it, it == page, Modifier.fillMaxWidth()) { onPage(it) } }
+            }
+            Body(page, config, form, night, access, appName, actions, Modifier.weight(1f))
+        } else {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                SettingsPage.entries.forEach { Tab(it, it == page, Modifier) { onPage(it) } }
+            }
+            Body(page, config, form, night, access, appName, actions, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Parked() = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    val t = LocalHelm.current
+    HelmIcon(Icon.Lock, t.colors.primary, 72.dp)
+    HText("Settings open when you stop", t.title(32.sp))
+    HText("Once parked, you can switch this off under Driving.", t.body(color = t.colors.muted), align = TextAlign.Center, maxLines = 2)
+}
+
+@Composable
+private fun Tab(page: SettingsPage, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val t = LocalHelm.current
+    val c = t.colors
+    Row(
+        modifier.heightIn(min = Touch).tap(page.title, onClick = onClick).background(if (on) c.surfaceHigh else c.surfaceHigh.copy(alpha = 0f), t.smallShape)
+            .semantics { selected = on }.padding(horizontal = 16.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        HelmIcon(page.icon, if (on) c.primary else c.muted, 30.dp)
+        HText(page.title, t.body(color = if (on) c.text else c.muted))
+    }
+}
+
+@Composable
+private fun Body(
+    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, modifier: Modifier,
+) = key(page) {
+    Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), Arrangement.spacedBy(6.dp)) {
+        when (page) {
+            SettingsPage.Look -> AppearancePage(config, night, a::pickWallpaper, a::change)
+
+            SettingsPage.Layout -> {
+                SectionTitle("Start from a layout")
+                PresetGallery(form, config) { a.applyPreset(it) }
+                SettingRow("Arrange it yourself", "Move, resize, add and remove widgets. You can also press and hold the home screen.") { PillButton("Edit", icon = Icon.Edit, onClick = a::editLayout) }
+                ToggleRow("Lock the layout", "Press and hold does nothing, so a bump in the road can't start editing", config.lockLayout) { on -> a.change { it.copy(lockLayout = on) } }
+                SectionTitle("Driver's side")
+                ChoiceRow {
+                    Choice("Driver on the left", config.driverSide == Side.Left) { a.change { it.copy(driverSide = Side.Left) } }
+                    Choice("Driver on the right", config.driverSide == Side.Right) { a.change { it.copy(driverSide = Side.Right) } }
+                }
+                if (form != FormFactor.Portrait) {
+                    SectionTitle("App bar")
+                    ChoiceRow {
+                        Choice("Next to me", config.dockPlace == DockPlace.DriverSide) { a.change { it.copy(dockPlace = DockPlace.DriverSide) } }
+                        Choice("Far side", config.dockPlace == DockPlace.PassengerSide) { a.change { it.copy(dockPlace = DockPlace.PassengerSide) } }
+                        Choice("Bottom", config.dockPlace == DockPlace.Bottom) { a.change { it.copy(dockPlace = DockPlace.Bottom) } }
+                    }
+                }
+                SectionTitle("Screen")
+                // Steps, not a slider: everything on screen changes size, so a slider would move under the finger.
+                fun resize(by: Int) = a.change { it.copy(uiScale = ((it.uiScale * 100).roundToInt() + by).coerceIn(80, 160) / 100f) }
+                Stepper("Button size", "Bigger is easier to hit, smaller fits more", "${(config.uiScale * 100).roundToInt()}%", { resize(-5) }) { resize(5) }
+                ToggleRow("Hide Android's bars", "Uses the whole screen. Swipe from the edge to bring them back.", config.hideSystemBars) { on -> a.change { it.copy(hideSystemBars = on) } }
+                ToggleRow("Fewer animations", "Turn on if anything feels slow on your unit", config.reduceMotion) { on -> a.change { it.copy(reduceMotion = on) } }
+            }
+
+            SettingsPage.Driving -> {
+                SectionTitle("Speed")
+                ChoiceRow {
+                    SpeedUnit.entries.forEach { u -> Choice(u.label, config.speedUnit == u) { a.change { it.copy(speedUnit = u, speedAlert = 0) } } }
+                }
+                Stepper("Warn me above", "The speed turns red and shows your limit", if (config.speedAlert == 0) "Off" else "${config.speedAlert} ${config.speedUnit.label}", { a.change { it.copy(speedAlert = (it.speedAlert - 5).let { v -> if (v < 20) 0 else v }) } }) {
+                    a.change { it.copy(speedAlert = if (it.speedAlert == 0) 60 else (it.speedAlert + 5).coerceAtMost(200)) }
+                }
+                ToggleRow("Beep when I pass it", "Once each time, not over and over", config.speedAlertSound) { on -> a.change { it.copy(speedAlertSound = on) } }
+                Stepper("Match my dashboard", "Car speedometers read a little high. Add the difference here.", if (config.speedCorrection > 0) "+${config.speedCorrection}" else "${config.speedCorrection}", { a.change { it.copy(speedCorrection = (it.speedCorrection - 1).coerceAtLeast(-10)) } }) {
+                    a.change { it.copy(speedCorrection = (it.speedCorrection + 1).coerceAtMost(10)) }
+                }
+                SectionTitle("While moving")
+                ToggleRow("Lock fiddly things", "Settings, editing and the keyboard wait until you stop", config.simplifyWhileMoving) { on -> a.change { it.copy(simplifyWhileMoving = on) } }
+                ToggleRow("Keep counting the trip in other apps", "Shows a small notification while it records", config.backgroundTrip) { on -> a.change { it.copy(backgroundTrip = on) } }
+                SectionTitle("Clock and weather")
+                ToggleRow("24-hour clock", null, config.clock24h) { on -> a.change { it.copy(clock24h = on) } }
+                ToggleRow("Weather", "Sends your position, rounded to about 1 km, to open-meteo.com. No account needed.", config.weatherEnabled) { on -> a.change { it.copy(weatherEnabled = on) } }
+                ToggleRow("Fahrenheit", null, config.fahrenheit) { on -> a.change { it.copy(fahrenheit = on) } }
+            }
+
+            SettingsPage.Places -> {
+                SettingRow("Navigation app", appName(config.navApp) ?: "Whatever Android opens") { PillButton("Choose", onClick = a::pickNavApp) }
+                SettingRow("Saved places", config.places.filter { it.isSet }.joinToString { it.name }.ifEmpty { "Add home and work to start navigating in one tap" }) { PillButton("Edit", icon = Icon.Edit, onClick = a::editPlaces) }
+                HText("With music and notification access allowed, the Navigate widget shows your next turn from Google Maps, Waze, OsmAnd and others.", t().label(), Modifier.padding(12.dp), maxLines = 4)
+            }
+
+            SettingsPage.Apps -> {
+                SettingRow("Music app", (appName(config.musicApp) ?: "Automatic") + ". Opens when nothing is playing.") { PillButton("Choose", onClick = a::pickMusicApp) }
+                SettingRow("Start with the car", config.autoStart.mapNotNull(appName).joinToString().ifEmpty { "Nothing starts by itself" }) { PillButton("Choose", onClick = a::pickAutoStart) }
+                SettingRow("Hidden apps", if (config.hiddenApps.isEmpty()) "None" else "${config.hiddenApps.size} hidden") { PillButton("Manage", onClick = a::manageHidden) }
+                SettingRow("Pinned apps", "Press and hold any app in the app list to pin it to the bar")
+            }
+
+            SettingsPage.System -> {
+                Status("Home screen", if (access.home) "Helm opens with the car" else "The factory launcher still opens first", access.home, "Set as home", a::requestHome)
+                Status("Location", if (access.location) "Speed, trip and compass are working" else "Needed for speed, trip, compass and sunset", access.location, "Allow", a::requestLocation)
+                Status(
+                    "Music and next turn", when {
+                        access.media -> "Song details and turns are shown"
+                        access.mediaBlocked -> "This unit's Android version doesn't offer it. The play buttons still work."
+                        else -> "Lets Helm read what is playing and your next turn"
+                    }, access.media, "Allow", a::requestMedia,
+                )
+                if (!access.media && !access.mediaBlocked) HText(
+                    "If the switch is greyed out: open Android's app info for Helm, tap the three dots, then \"Allow restricted settings\".",
+                    t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
+                )
+                Status("Screen brightness", if (access.brightness) "The slider dims every app" else "The slider only dims Helm for now", access.brightness, "Allow", a::requestBrightness)
+                SectionTitle("Your unit")
+                ChoiceRow {
+                    PillButton("Sound", icon = Icon.Sound, onClick = a::openSound)
+                    PillButton("Car settings", icon = Icon.Car, onClick = a::openCarSettings)
+                    PillButton("Android settings", icon = Icon.Settings, onClick = a::openAndroidSettings)
+                }
+                SettingRow("Setup guide", "Go through the first steps again") { PillButton("Open", onClick = a::rerunSetup) }
+            }
+
+            SettingsPage.Backup -> {
+                HText("Your setup saves itself after every change, and Helm keeps the previous version in case the power cuts out.", t().body(20.sp, t().colors.muted), Modifier.padding(12.dp), maxLines = 4)
+                SettingRow("Save a copy", "One small file with your themes, layout and places. Keep it on a USB stick.") { PillButton("Save", icon = Icon.Save, onClick = a::exportBackup) }
+                SettingRow("Load a copy", "Replaces everything you have now") { PillButton("Load", icon = Icon.Load, onClick = a::importBackup) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun t() = LocalHelm.current
+
+@Composable
+private fun Status(title: String, detail: String, ok: Boolean, action: String, onClick: () -> Unit) = SettingRow(title, detail) {
+    val c = LocalHelm.current.colors
+    if (ok) HelmIcon(Icon.Check, c.primary, 40.dp, Modifier.padding(18.dp), "Ready") else PillButton(action, primary = true, onClick = onClick)
+}
+
+@Composable
+private fun Stepper(title: String, detail: String, value: String, down: () -> Unit, up: () -> Unit) = SettingRow(title, detail) {
+    val t = LocalHelm.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(Icon.Minus, "$title: less", fill = t.colors.surfaceHigh, onClick = down)
+        HText(value, t.body(24.sp), Modifier.width(150.dp), align = TextAlign.Center)
+        IconButton(Icon.Plus, "$title: more", fill = t.colors.surfaceHigh, onClick = up)
+    }
+}
