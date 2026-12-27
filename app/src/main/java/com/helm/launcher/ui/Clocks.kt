@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,8 +56,8 @@ fun ClockFace(minute: Long, h24: Boolean, modifier: Modifier = Modifier) {
     val hour = if (h24) hour24.toString().padStart(2, '0') else ((hour24 + 11) % 12 + 1).toString()
     val min = cal.get(Calendar.MINUTE).toString().padStart(2, '0')
     val suffix = if (h24) "" else if (hour24 < 12) "AM" else "PM"
-    val date = remember(minute / 86_400_000L, hour24) {
-        val l = Locale.getDefault()
+    val date = remember(minute / 86_400_000L, hour24, Words.hindi) {
+        val l = Words.locale
         SimpleDateFormat(DateFormat.getBestDateTimePattern(l, "EEEdMMM"), l).format(Date(minute))
     }
 
@@ -71,21 +72,12 @@ fun ClockFace(minute: Long, h24: Boolean, modifier: Modifier = Modifier) {
         val line = fitSize(text, t.number(100.sp), w * (0.94f * suffixShare), h * (if (roomForDate) 0.58f else 0.86f)).coerceAtMost(260f)
 
         @Composable fun Time(size: Float, m: Modifier = Modifier) = Row(m, verticalAlignment = Alignment.Bottom) {
-            val tuck = t.type.colonTuck
-            if (tuck == 0f) HText(text, t.number(size.sp)) else {
-                HText(hour, t.number(size.sp))
-                HText(":", t.number(size.sp), Modifier.layout { m, c2 ->
-                    val p = m.measure(c2)
-                    val cut = (size * tuck).sp.roundToPx()
-                    layout((p.width - cut).coerceAtLeast(0), p.height) { p.place(0, 0) }
-                })
-                HText(min, t.number(size.sp))
-            }
+            HText(text, t.number(size.sp))
             if (suffix.isNotEmpty()) HText(suffix, t.body((size * 0.24f).coerceAtLeast(18f).sp, c.muted), Modifier.padding(start = 8.dp, bottom = (size * 0.10f).dp))
         }
 
         when (t.clock) {
-            ClockStyle.Line, ClockStyle.Heavy -> Column(Modifier.fillMaxSize(), Arrangement.Center) {
+            ClockStyle.Line -> Column(Modifier.fillMaxSize(), Arrangement.Center) {
                 Time(line)
                 if (roomForDate) Label(date, Modifier.padding(top = 4.dp))
             }
@@ -101,20 +93,6 @@ fun ClockFace(minute: Long, h24: Boolean, modifier: Modifier = Modifier) {
                 HText(hour, t.number(s.sp, c.primary))
                 HText(min, t.number(s.sp))
                 Label(if (suffix.isEmpty()) date else "$suffix · $date", Modifier.padding(top = 6.dp))
-            }
-            ClockStyle.Framed -> Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-                Time(line)
-                Spacer(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(12.dp).drawBehind {
-                    val y = size.height / 2
-                    val a = size.height / 2
-                    drawLine(c.outline, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
-                    for ((x, d) in listOf(0f to 1f, size.width to -1f)) {
-                        drawLine(c.outline, Offset(x, y - a), Offset(x, y + a), 1.5.dp.toPx())
-                        drawLine(c.outline, Offset(x, y), Offset(x + d * a * 1.4f, y - a * 0.6f), 1.5.dp.toPx())
-                        drawLine(c.outline, Offset(x, y), Offset(x + d * a * 1.4f, y + a * 0.6f), 1.5.dp.toPx())
-                    }
-                })
-                if (roomForDate) Label(date)
             }
             ClockStyle.Analogue, ClockStyle.Hands -> {
                 val ticks = t.clock == ClockStyle.Analogue

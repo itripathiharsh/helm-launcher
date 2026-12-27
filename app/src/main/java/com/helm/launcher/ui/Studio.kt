@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
@@ -45,26 +48,25 @@ import com.helm.launcher.theme.Themes
 import com.helm.launcher.theme.renderBackdrop
 import com.helm.launcher.theme.tileBody
 
-/** A working miniature: same backdrop, tile, gauge and clock code as the real home screen. */
+/** The real cockpit in miniature: the theme's own map, panel, instrument and controls, so what you pick is what you get. */
 @Composable
 fun ThemePreview(theme: HelmTheme, modifier: Modifier = Modifier) {
     val real = LocalDensity.current
-    CompositionLocalProvider(LocalHelm provides theme, LocalDensity provides Density(real.density * 0.42f, 1f)) {
-        val d = LocalDensity.current
-        Row(
-            modifier.drawWithCache {
-                val image = renderBackdrop(theme, d, IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)), 1f, null, 0f)
-                onDrawBehind { drawImage(image) }
-            }.padding(20.dp),
-            Arrangement.spacedBy(theme.gap.dp),
-        ) {
-            Box(Modifier.weight(1f).fillMaxSize().tileBody(theme).padding(14.dp)) { SpeedGauge({ 72f }, 180, "km/h", 0, false) }
-            Column(Modifier.weight(1f).fillMaxSize(), Arrangement.spacedBy(theme.gap.dp)) {
-                Box(Modifier.weight(1f).fillMaxWidth().tileBody(theme).padding(16.dp)) { ClockFace(1_766_658_540_000L, true) }
-                Row(Modifier.weight(0.7f).fillMaxWidth().tileBody(theme).padding(12.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                    HelmIcon(Icon.Previous, theme.colors.text, 44.dp)
-                    Box(Modifier.size(76.dp).background(theme.colors.primary, theme.smallShape), Alignment.Center) { HelmIcon(Icon.Pause, theme.colors.onPrimary, 40.dp) }
-                    HelmIcon(Icon.Next, theme.colors.text, 44.dp)
+    CompositionLocalProvider(LocalHelm provides theme, LocalDensity provides Density(real.density * 0.40f, 1f)) {
+        val c = theme.colors
+        Box(modifier.drawBehind { mapSketch(theme.map, androidx.compose.ui.geometry.Offset(0.74f, 0.70f)) }.padding(14.dp)) {
+            Row(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.width(250.dp).fillMaxHeight().tileBody(theme).padding(16.dp)) {
+                    HText("14:29", theme.number(46.sp))
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) { SpeedGauge({ 72f }, 180, "km/h", 0, false) }
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                        HelmIcon(Icon.Previous, c.text, 38.dp)
+                        Box(Modifier.size(62.dp).background(c.primary, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { HelmIcon(Icon.Pause, c.onPrimary, 30.dp) }
+                        HelmIcon(Icon.Next, c.text, 38.dp)
+                    }
+                }
+                Row(Modifier.weight(1f).height(84.dp).tileBody(theme).padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    HelmIcon(Icon.Search, c.primary, 32.dp); HText("Where to?", theme.title(28.sp))
                 }
             }
         }
@@ -77,11 +79,11 @@ fun ThemeCard(theme: HelmTheme, isSelected: Boolean, modifier: Modifier = Modifi
     val c = t.colors
     val edge = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
     Column(modifier.tap("Use ${theme.name}", edge, onClick = onClick).semantics { selected = isSelected }.padding(6.dp), Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(150.dp).clip(edge).border(if (isSelected) 4.dp else 1.dp, if (isSelected) c.primary else c.outline, edge)) {
+        Box(Modifier.fillMaxWidth().height(178.dp).clip(edge).border(if (isSelected) 4.dp else 1.dp, if (isSelected) c.primary else c.outline, edge)) {
             ThemePreview(theme, Modifier.fillMaxSize())
             if (isSelected) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(38.dp).background(c.primary, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { HelmIcon(Icon.Check, c.onPrimary, 26.dp) }
         }
-        HText(theme.name, t.body(22.sp))
+        Plain(theme.name, t.body(22.sp))
         HText(theme.mood, t.label(18.sp))
     }
 }
@@ -122,9 +124,9 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
     HText("Auto follows sunrise and sunset where you are, and your headlights if the unit reports them.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
 
     SectionTitle(if (night) "Night theme (in use now)" else "Night theme")
-    ThemeGallery(config.nightTheme, remember { Themes.all.filter { !it.colors.isLight } }) { p -> change { it.copy(nightTheme = p.id) } }
+    ThemeGallery(Themes.current(config.nightTheme), remember { Themes.all.filter { !it.colors.isLight } }) { p -> change { it.copy(nightTheme = p.id) } }
     SectionTitle(if (night) "Day theme" else "Day theme (in use now)")
-    ThemeGallery(config.dayTheme, remember { Themes.all.sortedByDescending { it.colors.isLight } }) { p -> change { it.copy(dayTheme = p.id) } }
+    ThemeGallery(Themes.current(config.dayTheme), remember { Themes.all.sortedByDescending { it.colors.isLight } }) { p -> change { it.copy(dayTheme = p.id) } }
 
     SectionTitle("Make it yours")
     HText("These sit on top of whichever theme is active.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
@@ -134,7 +136,7 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
         Themes.accents.forEachIndexed { i, a ->
             val on = config.tweaks.accent == a
             Box(
-                Modifier.size(Touch).tap("Accent ${i + 1}") { tweak { it.copy(accent = a) } }.semantics { selected = on; contentDescription = "Accent colour ${i + 1}" }
+                Modifier.size(Touch).tap("Accent ${i + 1}") { tweak { it.copy(accent = a) } }.semantics { selected = on; contentDescription = Words.tr("Accent colour ${i + 1}") }
                     .background(Color(a), t.smallShape).border(if (on) 4.dp else 0.dp, if (on) c.text else Color.Transparent, t.smallShape),
                 Alignment.Center,
             ) { if (on) HelmIcon(Icon.Check, com.helm.launcher.theme.readableOn(Color(a)), 34.dp) }
@@ -157,7 +159,7 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
         BackdropStyle.entries.forEach { b -> Choice(b.title, config.tweaks.backdrop == b.name && config.tweaks.wallpaper == null) { tweak { it.copy(backdrop = b.name, wallpaper = null) } } }
     }
     if (config.tweaks.wallpaper != null) SettingLevel("Darken photo", config.tweaks.wallpaperDim / 0.9f) { v -> tweak { it.copy(wallpaperDim = v * 0.9f) } }
-    SettingLevel("Tile solidity", (config.tweaks.tileOpacity - 0.3f) / 0.7f) { v -> tweak { it.copy(tileOpacity = 0.3f + v * 0.7f) } }
+    SettingLevel("Panel solidity", (config.tweaks.tileOpacity - 0.3f) / 0.7f) { v -> tweak { it.copy(tileOpacity = 0.3f + v * 0.7f) } }
     SettingLevel("Corner roundness", config.tweaks.cornerScale / 2f) { v -> tweak { it.copy(cornerScale = v * 2f) } }
     SettingLevel("Text size", (config.tweaks.textScale - 0.85f) / 0.45f) { v -> tweak { it.copy(textScale = 0.85f + v * 0.45f) } }
     SettingRow("Undo my changes", "Goes back to the themes as designed") { PillButton("Reset") { change { it.copy(tweaks = ThemeTweaks()) } } }

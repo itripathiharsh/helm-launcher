@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
 import android.appwidget.AppWidgetHostView
 import android.os.SystemClock
 import android.view.ViewGroup
@@ -44,6 +45,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.helm.launcher.data.Space
+import com.helm.launcher.map.Found
+import com.helm.launcher.map.TileStore
+import com.helm.launcher.map.Trek
+import com.helm.launcher.system.Call
+import com.helm.launcher.system.Message
 import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.Place
 import com.helm.launcher.data.SpeedUnit
@@ -54,6 +61,7 @@ import com.helm.launcher.system.AppInfo
 import com.helm.launcher.system.DriveState
 import com.helm.launcher.system.NextTurn
 import com.helm.launcher.system.NowPlaying
+import com.helm.launcher.system.Song
 import com.helm.launcher.system.Sky
 import com.helm.launcher.system.Trip
 import com.helm.launcher.system.Weather
@@ -78,6 +86,49 @@ interface Cockpit {
     val dockApps: List<AppInfo>
     val night: Boolean
     val animate: Boolean
+
+    val trek: () -> Trek
+    val call: () -> Call?
+    val messages: () -> List<Message>
+    /** Null in previews, where the map is drawn as a sketch. */
+    val tiles: TileStore?
+    val desk: MapDesk
+    val musicApps: List<AppInfo>
+    /** A newer Helm is out. */
+    val updateReady: Boolean get() = false
+    /** Most played first. */
+    val songs: () -> List<Song>
+
+    fun show(space: Space)
+    fun plan(place: Place)
+    fun startTrek()
+    /** Asks for the same trip once more. */
+    fun retryTrek() = Unit
+    fun pickRoute(route: com.helm.launcher.map.Route) = Unit
+    fun addStop(place: Place) = Unit
+    fun clearStops() = Unit
+    fun avoidTolls(on: Boolean) = Unit
+    fun stopTrek()
+    fun handOff(place: Place)
+    fun setVoice(on: Boolean)
+    suspend fun search(text: String): List<Found>?
+    suspend fun around(tag: String): List<Found>?
+    fun listen(onText: (String) -> Unit)
+    fun useSource(pkg: String)
+    fun playItem(id: Long)
+    fun playSong(song: Song)
+    fun forgetSong(song: Song)
+    suspend fun cover(song: Song): ImageBitmap?
+    fun extra(id: String)
+    fun seek(fraction: Float)
+    fun answer()
+    fun hangUp()
+    fun dial(number: String)
+    fun editPeople()
+    fun reply(m: Message, text: String)
+    fun readAloud(m: Message)
+    fun forget(m: Message)
+    fun appOf(pkg: String): AppInfo?
 
     fun mediaPlayPause()
     fun mediaNext()
@@ -105,12 +156,14 @@ interface Cockpit {
 
 fun HelmConfig.toDisplaySpeed(mps: Float): Float = (mps * speedUnit.perMps).let { if (it < 1f) 0f else (it + speedCorrection).coerceAtLeast(0f) }
 
-private fun HelmConfig.distance(m: Double): Pair<String, String> {
+internal fun HelmConfig.distance(m: Double): Pair<String, String> {
     val v = if (speedUnit == SpeedUnit.Mph) m / 1609.344 else m / 1000.0
     return String.format(Locale.getDefault(), if (v < 100) "%.1f" else "%.0f", v) to if (speedUnit == SpeedUnit.Mph) "mi" else "km"
 }
 
-private fun HelmConfig.temp(c: Float) = "${Math.round(if (fahrenheit) c * 9f / 5f + 32f else c)}°"
+private fun tr(text: String) = Words.tr(text)
+
+internal fun HelmConfig.temp(c: Float) = "${Math.round(if (fahrenheit) c * 9f / 5f + 32f else c)}°"
 
 @Composable
 fun Widget(tile: Tile, cockpit: Cockpit, modifier: Modifier = Modifier) {
@@ -139,7 +192,7 @@ fun Widget(tile: Tile, cockpit: Cockpit, modifier: Modifier = Modifier) {
 
 /** One consistent way to say "this needs something from you", with the button that fixes it. */
 @Composable
-private fun Ask(icon: Icon, text: String, action: String, onClick: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+internal fun Ask(icon: Icon, text: String, action: String, onClick: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
     val t = LocalHelm.current
     val roomForIcon = maxWidth > 340.dp
     if (maxWidth > maxHeight * 1.9f || maxHeight < 170.dp) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -157,6 +210,8 @@ private fun SpeedWidget(k: Cockpit) {
     // Derived, so a new GPS fix redraws the gauge without recomposing this widget.
     val allowed by remember(k) { derivedStateOf { k.drive().hasPermission } }
     if (!allowed) return Ask(Icon.Gauge, "Speed comes from GPS", "Allow", k::grantLocation)
+    val early by remember(k) { derivedStateOf { k.drive().beforeDrive } }
+    if (early) return SpeedLater(Modifier.fillMaxSize())
     val speed = remember(k) { { k.drive().speedMps?.let(k.config::toDisplaySpeed) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val spare = maxHeight - maxWidth > 70.dp && maxWidth > 220.dp
@@ -194,11 +249,11 @@ private fun MusicWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize())
     @Composable fun Words(m: Modifier, size: Int, lines: Int) = Column(m.tap("Open player", onClick = k::openPlayer).padding(4.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
         val title = when {
             now.title.isNotBlank() -> now.title
-            !now.connected -> "Music"
-            else -> "Nothing playing"
+            !now.connected -> tr("Music")
+            else -> tr("Nothing playing")
         }
-        HText(title, t.title(size.sp), maxLines = lines)
-        if (now.artist.isNotBlank()) HText(now.artist, t.body(22.sp, c.muted)) else if (!now.hasTrack) HText("Tap to open your player", t.label(20.sp), maxLines = lines)
+        Plain(title, t.title(size.sp), maxLines = lines)
+        if (now.artist.isNotBlank()) Plain(now.artist, t.body(22.sp, c.muted)) else if (!now.hasTrack) HText("Tap to open your player", t.label(20.sp), maxLines = lines)
     }
 
     @Composable fun Buttons(m: Modifier = Modifier, big: Dp = play) = Row(m, Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -256,6 +311,8 @@ private fun MusicWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize())
 private fun NavigateWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val t = LocalHelm.current
     val c = t.colors
+    val going = k.trek() as? Trek.Going
+    if (going != null) return@BoxWithConstraints Box(Modifier.fillMaxSize().tap("Open the map") { k.show(Space.Map) }, Alignment.CenterStart) { TurnLine(k, going, minOf(this@BoxWithConstraints.maxHeight, 120.dp)) }
     val turn = k.nextTurn()
     if (turn != null) {
         val sign = minOf(maxHeight, maxWidth * 0.34f, 190.dp)
@@ -265,23 +322,24 @@ private fun NavigateWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize
                 if (turn.icon != null) Image(turn.icon, null, Modifier.fillMaxSize(), colorFilter = if (turn.tintable) ColorFilter.tint(c.onPrimary) else null) else HelmIcon(Icon.Navigate, c.onPrimary, sign * 0.6f)
             }
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                HText(turn.headline, t.title(if (roomy) 52.sp else 36.sp), maxLines = if (roomy) 2 else 1)
-                if (turn.detail.isNotBlank()) HText(turn.detail, t.body(if (roomy) 28.sp else 24.sp), maxLines = 2)
-                if (turn.summary.isNotBlank()) HText(turn.summary, t.label(22.sp))
+                Plain(turn.headline, t.title(if (roomy) 52.sp else 36.sp), maxLines = if (roomy) 2 else 1)
+                if (turn.detail.isNotBlank()) Plain(turn.detail, t.body(if (roomy) 28.sp else 24.sp), maxLines = 2)
+                if (turn.summary.isNotBlank()) Plain(turn.summary, t.label(22.sp))
             }
         }
         return@BoxWithConstraints
     }
 
+    val names = Words::name
     class Go(val icon: Icon, val label: String, val act: () -> Unit)
     val home = k.config.places.getOrNull(0)
     val work = k.config.places.getOrNull(1)
     val targets = buildList {
-        add(Go(Icon.Home, home?.name ?: "Home") { if (home?.isSet == true) k.navigate(home) else k.editPlaces() })
-        add(Go(Icon.Work, work?.name ?: "Work") { if (work?.isSet == true) k.navigate(work) else k.editPlaces() })
-        add(Go(Icon.Fuel, "Fuel") { k.nearby("fuel station") })
-        add(Go(Icon.Food, "Food") { k.nearby("restaurant") })
-        add(Go(Icon.Parking, "Parking") { k.nearby("parking") })
+        add(Go(Icon.Home, (home?.name ?: "Home").let(names)) { if (home?.isSet == true) k.navigate(home) else k.editPlaces() })
+        add(Go(Icon.Work, (work?.name ?: "Work").let(names)) { if (work?.isSet == true) k.navigate(work) else k.editPlaces() })
+        add(Go(Icon.Fuel, tr("Fuel")) { k.nearby("amenity:fuel") })
+        add(Go(Icon.Food, tr("Food")) { k.nearby("amenity:restaurant") })
+        add(Go(Icon.Parking, tr("Parking")) { k.nearby("amenity:parking") })
         k.config.places.drop(2).filter { it.isSet }.forEach { p -> add(Go(Icon.Pin, p.name) { k.navigate(p) }) }
     }
     val showSearch = maxHeight > 176.dp
@@ -308,7 +366,7 @@ private fun RowScope.BigTarget(icon: Icon, label: String, onClick: () -> Unit) {
         val room = maxHeight > 84.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             HelmIcon(icon, t.colors.primary, if (room) 34.dp else 28.dp)
-            HText(label, t.label(if (room) 20.sp else 18.sp, t.colors.text), Modifier.padding(horizontal = 6.dp))
+            Plain(label, t.label(if (room) 20.sp else 18.sp, t.colors.text), Modifier.padding(horizontal = 6.dp))
         }
     }
 }
@@ -320,7 +378,7 @@ private fun WeatherWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize(
     val w = k.weather()
     if (!k.config.weatherEnabled) return@BoxWithConstraints Ask(Icon.Partly, "Weather where you are", "Turn on", k::enableWeather)
     if (w == null) return@BoxWithConstraints Box(Modifier.fillMaxSize(), Alignment.Center) {
-        HText(if (k.drive().lat == null) "Weather appears after the first GPS fix" else "Waiting for internet", t.body(20.sp, c.muted), maxLines = 3)
+        HText(if (k.drive().lat == null) "Weather appears once Helm knows where you are" else "Waiting for internet", t.body(20.sp, c.muted), maxLines = 3)
     }
     val narrow = maxWidth < 150.dp
     val big = minOf(maxHeight * 0.42f, 72.dp)
@@ -417,7 +475,7 @@ fun AppIcon(app: AppInfo, size: Dp, k: Cockpit, modifier: Modifier = Modifier) {
     val bitmap = image
     Box(modifier.size(size), Alignment.Center) {
         if (bitmap != null) Image(bitmap, null, Modifier.fillMaxSize())
-        else Box(Modifier.fillMaxSize().background(t.colors.surfaceHigh, t.smallShape), Alignment.Center) { HText(app.label.take(1).uppercase(), t.title((size.value * 0.45f).sp, t.colors.primary)) }
+        else Box(Modifier.fillMaxSize().background(t.colors.surfaceHigh, t.smallShape), Alignment.Center) { Plain(app.label.take(1).uppercase(), t.title((size.value * 0.45f).sp, t.colors.primary)) }
     }
 }
 
@@ -449,7 +507,7 @@ private fun BigApp(k: Cockpit, app: AppInfo) {
         val roomForName = maxHeight > 96.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppIcon(app, icon, k)
-            if (roomForName) HText(app.label, t.label(20.sp, t.colors.text), Modifier.padding(horizontal = 8.dp))
+            if (roomForName) Plain(app.label, t.label(20.sp, t.colors.text), Modifier.padding(horizontal = 8.dp))
         }
     }
 }

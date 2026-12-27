@@ -80,10 +80,10 @@ abstract class Smoke {
     }
 
     private fun setUpHelm() {
+        sees("First, switch these on"); press("Next")
         sees("Where do you sit?"); press("On the right"); press("mph"); press("Next")
         sees("Pick a look"); press("Next")
-        sees("Pick a layout"); press("Navigator"); press("Next")
-        sees("Last step: switch things on"); press("Start driving")
+        sees("What should Helm open on?"); press("Navigator"); press("Start driving")
     }
 
     @Test fun firstStartToEverydayUse() {
@@ -93,7 +93,8 @@ abstract class Smoke {
         assertEquals(Side.Right, c.driverSide)
         assertEquals(LayoutPreset.Navigator.pages(FormFactor.Landscape, Side.Right), c.pagesFor(FormFactor.Landscape))
 
-        press("All apps"); sees("Apps"); press("Back")
+        press("Apps"); press("Music"); press("Phone"); press("Board"); press("Map"); sees("Where to?")
+        press("Where to?"); press("Back to the map")
         press("Settings")
         SettingsPage.entries.forEach { press(it.title) }
 
@@ -102,7 +103,7 @@ abstract class Smoke {
         SettingsPage.entries.forEach { press(it.title) }
         press("Home screen"); repeat(12) { press("Button size: less") }
 
-        press("Setup"); press("Open"); press("Next"); press("Next"); sees("Tap Next to keep the one you have."); press("Next"); press("Start driving")
+        press("Setup"); press("Open"); press("Next"); press("Next"); press("Next"); sees("Your own page of widgets. Leave it as it is to keep the one you have."); press("Start driving")
         assertEquals("running the guide again keeps the layout", c.layouts, store.config.value.layouts)
     }
 

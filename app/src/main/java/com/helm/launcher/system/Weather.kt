@@ -15,7 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-enum class Sky(val label: String) { Clear("Clear"), Partly("Partly cloudy"), Cloudy("Cloudy"), Fog("Fog"), Rain("Rain"), Snow("Snow"), Storm("Storm") }
+enum class Sky(val label: String) { Clear("Clear sky"), Partly("Partly cloudy"), Cloudy("Cloudy"), Fog("Fog"), Rain("Rain"), Snow("Snow"), Storm("Storm") }
 
 @Immutable
 data class HourAhead(val hour: Int, val tempC: Float, val sky: Sky, val rainChance: Int)

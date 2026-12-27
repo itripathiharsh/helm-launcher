@@ -1,5 +1,6 @@
 package com.helm.launcher.system
 
+import com.helm.launcher.data.Words
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -104,7 +105,7 @@ class AppsRepo(private val context: Context, private val scope: CoroutineScope) 
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
     } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
 
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    fun toast(text: String) = Toast.makeText(context, Words.tr(text), Toast.LENGTH_LONG).show()
 
     /** Good first dock: what most drivers use, chosen from what this unit actually has. */
     fun suggestDock(): List<String> = listOf(NextTurnReader.navApps, HeadUnit.radio, music, HeadUnit.phone, video)

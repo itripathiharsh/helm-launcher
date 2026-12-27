@@ -8,7 +8,10 @@ import com.helm.launcher.data.LayoutPreset
 import com.helm.launcher.data.Side
 import com.helm.launcher.data.ThemeTweaks
 import com.helm.launcher.data.pagesFor
+import com.helm.launcher.system.PlayClock
+import com.helm.launcher.system.Plays
 import com.helm.launcher.system.Sky
+import com.helm.launcher.system.Song
 import com.helm.launcher.system.SpeedFilter
 import com.helm.launcher.system.Sun
 import com.helm.launcher.system.TripMeter
@@ -25,6 +28,37 @@ import org.junit.Test
 
 /** The promises in docs/REQUIREMENTS.md, checked for every theme. */
 class RulesTest {
+    @Test fun aSongCountsOnlyWhenItWasReallyHeard() {
+        val c = PlayClock()
+        assertFalse(c.update("a", true, 0, 200_000, 1_000))
+        assertFalse("skipped after ten seconds", c.update("b", true, 0, 200_000, 11_000))
+        assertFalse("paused after twenty", c.update("b", false, 20_000, 200_000, 31_000))
+        assertNull(c.wait())
+        assertFalse("time on pause is not listening", c.update("b", true, 20_000, 200_000, 500_000))
+        assertEquals(10_000L, c.wait())
+        assertTrue("half a minute in all", c.update("b", true, 30_000, 200_000, 510_000))
+        assertFalse("once per listen", c.update("b", true, 60_000, 200_000, 540_000))
+        assertFalse("starts again on repeat", c.update("b", true, 0, 200_000, 680_000))
+        assertTrue("and counts again", c.update("b", true, 30_000, 200_000, 710_000))
+        assertFalse("nothing on", c.update(null, true, 0, 0, 900_000))
+        assertNull(c.wait())
+    }
+
+    @Test fun theMostPlayedSongComesFirst() {
+        assertEquals("Sindoor Se", Song("p", "Sindoor Se - From \"Eetha\"").shortTitle)
+        assertEquals("Kesariya", Song("p", "Kesariya (From \"Brahmastra\")").shortTitle)
+        assertEquals("Far From Home", Song("p", "Far From Home").shortTitle)
+        var all = emptyList<Song>()
+        listOf("One", "Two", "Two", "Three").forEachIndexed { i, s -> all = Plays.add(all, Song("p", s, "x", "id$i"), i.toLong()) }
+        assertEquals("ties go to the latest", listOf("Two", "Three", "One"), all.map { it.title })
+        assertEquals(2, all.first().plays)
+        all = Plays.add(all, Song("p", "ONE", "X"), 9)
+        assertEquals("the same song in other letters", 3, all.size)
+        assertEquals("the link is kept", "id0", all.first().uri)
+        repeat(400) { all = Plays.add(all, Song("p", "n$it"), 100L + it) }
+        assertTrue(all.size <= 200 && all.any { it.title == "Two" } && all.any { it.title == "n399" })
+    }
+
     @Test fun everyThemeIsReadable() {
         for (t in Themes.all) {
             val c = t.colors
@@ -62,7 +96,10 @@ class RulesTest {
         val json = Json { encodeDefaults = true }
         val c = HelmConfig(onboarded = true, driverSide = Side.Right, layouts = mapOf(FormFactor.Portrait to LayoutPreset.Calm.pages(FormFactor.Portrait, Side.Right)))
         assertEquals(c, ConfigStore.decode(json.encodeToString(HelmConfig.serializer(), c)))
-        assertEquals("rally", ConfigStore.decode("""{"nightTheme":"rally","somethingNew":[1,2]}""")!!.nightTheme)
+        val old = ConfigStore.decode("""{"nightTheme":"rally","dayTheme":"paper","somethingNew":[1,2]}""")!!
+        assertEquals("a Helm 1 theme becomes its closest new one", "apex", old.nightTheme)
+        assertTrue(Themes.byId(old.dayTheme).colors.isLight)
+        assertEquals(2, old.version)
         assertEquals(HelmConfig().themeMode, ConfigStore.decode("""{"themeMode":"Sideways"}""")!!.themeMode)
         assertEquals(1.6f, ConfigStore.decode("""{"uiScale":99}""")!!.uiScale)
         assertNull(ConfigStore.decode("not json"))

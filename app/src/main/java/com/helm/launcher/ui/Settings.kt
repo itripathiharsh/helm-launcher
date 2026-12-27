@@ -1,5 +1,9 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
+import com.helm.launcher.system.Update
+import com.helm.launcher.map.Offline
+import com.helm.launcher.data.Language
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.helm.launcher.data.Space
 import com.helm.launcher.data.DockPlace
 import com.helm.launcher.data.FormFactor
 import com.helm.launcher.data.HelmConfig
@@ -42,10 +47,11 @@ enum class SettingsPage(val title: String, val icon: Icon) {
     Backup("Backup", Icon.Save),
 }
 
-class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val mediaBlocked: Boolean)
+class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val onTop: Boolean, val mediaBlocked: Boolean)
 
 /** Everything settings can ask the outside world to do. */
 interface SettingsActions {
+    fun requestOnTop()
     fun change(f: (HelmConfig) -> HelmConfig)
     fun applyPreset(p: LayoutPreset)
     fun editLayout()
@@ -65,12 +71,16 @@ interface SettingsActions {
     fun exportBackup()
     fun importBackup()
     fun rerunSetup()
+    fun saveArea(km: Int) = Unit
+    fun stopArea() = Unit
+    fun deleteArea() = Unit
+    fun getUpdate() = Unit
 }
 
 @Composable
 fun SettingsScreen(
     page: SettingsPage, onPage: (SettingsPage) -> Unit, config: HelmConfig, form: FormFactor, night: Boolean, moving: Boolean, access: Access,
-    appName: (String?) -> String?, actions: SettingsActions, onClose: () -> Unit,
+    appName: (String?) -> String?, actions: SettingsActions, offline: Offline = Offline(), update: Update? = null, version: String = "", onClose: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val twoPane = maxWidth > 860.dp
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -80,12 +90,12 @@ fun SettingsScreen(
             Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
                 SettingsPage.entries.forEach { Tab(it, it == page, Modifier.fillMaxWidth()) { onPage(it) } }
             }
-            Body(page, config, form, night, access, appName, actions, Modifier.weight(1f))
+            Body(page, config, form, night, access, appName, actions, offline, update, version, Modifier.weight(1f))
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 SettingsPage.entries.forEach { Tab(it, it == page, Modifier) { onPage(it) } }
             }
-            Body(page, config, form, night, access, appName, actions, Modifier.weight(1f))
+            Body(page, config, form, night, access, appName, actions, offline, update, version, Modifier.weight(1f))
         }
     }
 }
@@ -114,30 +124,34 @@ private fun Tab(page: SettingsPage, on: Boolean, modifier: Modifier, onClick: ()
 
 @Composable
 private fun Body(
-    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, modifier: Modifier,
+    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, offline: Offline, update: Update?, version: String, modifier: Modifier,
 ) = key(page) {
     Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), Arrangement.spacedBy(6.dp)) {
         when (page) {
             SettingsPage.Look -> AppearancePage(config, night, a::pickWallpaper, a::change)
 
             SettingsPage.Layout -> {
-                SectionTitle("Start from a layout")
+                SectionTitle("Helm opens on")
+                OpenOn(config) { s -> a.change { it.copy(openOn = s) } }
+                SectionTitle("Your board")
                 PresetGallery(form, config) { a.applyPreset(it) }
-                SettingRow("Arrange it yourself", "Move, resize, add and remove widgets. You can also press and hold the home screen.") { PillButton("Edit", icon = Icon.Edit, onClick = a::editLayout) }
-                ToggleRow("Lock the layout", "Press and hold does nothing, so a bump in the road can't start editing", config.lockLayout) { on -> a.change { it.copy(lockLayout = on) } }
+                SettingRow("Arrange it yourself", "Move, resize, add and remove widgets. You can also press and hold the board.") { PillButton("Edit", icon = Icon.Edit, onClick = a::editLayout) }
+                ToggleRow("Lock the board", "Press and hold does nothing, so a bump in the road can't start editing", config.lockLayout) { on -> a.change { it.copy(lockLayout = on) } }
                 SectionTitle("Driver's side")
                 ChoiceRow {
                     Choice("Driver on the left", config.driverSide == Side.Left) { a.change { it.copy(driverSide = Side.Left) } }
                     Choice("Driver on the right", config.driverSide == Side.Right) { a.change { it.copy(driverSide = Side.Right) } }
                 }
                 if (form != FormFactor.Portrait) {
-                    SectionTitle("App bar")
+                    SectionTitle("Menu bar")
                     ChoiceRow {
                         Choice("Next to me", config.dockPlace == DockPlace.DriverSide) { a.change { it.copy(dockPlace = DockPlace.DriverSide) } }
                         Choice("Far side", config.dockPlace == DockPlace.PassengerSide) { a.change { it.copy(dockPlace = DockPlace.PassengerSide) } }
                         Choice("Bottom", config.dockPlace == DockPlace.Bottom) { a.change { it.copy(dockPlace = DockPlace.Bottom) } }
                     }
                 }
+                SectionTitle("Language")
+                ChoiceRow { Language.entries.forEach { l -> Choice(l.label, config.language == l) { a.change { it.copy(language = l) } } } }
                 SectionTitle("Screen")
                 // Steps, not a slider: everything on screen changes size, so a slider would move under the finger.
                 fun resize(by: Int) = a.change { it.copy(uiScale = ((it.uiScale * 100).roundToInt() + by).coerceIn(80, 160) / 100f) }
@@ -168,26 +182,33 @@ private fun Body(
             }
 
             SettingsPage.Places -> {
-                SettingRow("Navigation app", appName(config.navApp) ?: "Whatever Android opens") { PillButton("Choose", onClick = a::pickNavApp) }
-                SettingRow("Saved places", config.places.filter { it.isSet }.joinToString { it.name }.ifEmpty { "Add home and work to start navigating in one tap" }) { PillButton("Edit", icon = Icon.Edit, onClick = a::editPlaces) }
-                HText("With music and notification access allowed, the Navigate widget shows your next turn from Google Maps, Waze, OsmAnd and others.", t().label(), Modifier.padding(12.dp), maxLines = 4)
+                SettingRow("Navigation app", appName(config.navApp) ?: Words.tr("Helm's own map, with spoken turns"), plain = true) { PillButton("Choose", onClick = a::pickNavApp) }
+                SettingRow("Saved places", config.places.filter { it.isSet }.joinToString { Words.name(it.name) }.ifEmpty { Words.tr("Add home and work to start navigating in one tap") }, plain = true) { PillButton("Edit", icon = Icon.Edit, onClick = a::editPlaces) }
+                ToggleRow("Spoken turns", "Uses the voice already on your unit and lowers the music for a moment", config.voice) { on -> a.change { it.copy(voice = on) } }
+                ToggleRow("Avoid tolls", "Asks valhalla1.openstreetmap.de for the route instead. It can be much longer.", config.avoidTolls) { on -> a.change { it.copy(avoidTolls = on) } }
+                ToggleRow("Download the map", "Gets the streets around you from openfreemap.org and keeps them on the unit. Off, only saved areas show.", config.mapOnline) { on -> a.change { it.copy(mapOnline = on) } }
+                SavedArea(offline, a)
+                SettingRow("Recent places", if (config.recent.isEmpty()) Words.tr("None yet") else config.recent.joinToString { it.name }, plain = true) { if (config.recent.isNotEmpty()) PillButton("Clear") { a.change { it.copy(recent = emptyList()) } } }
+                HText("When you search, the text and your rough position go to photon.komoot.io. When you ask for a route, its start and end go to project-osrm.org. Nothing else is sent, and there is no account.", t().label(), Modifier.padding(12.dp), maxLines = 5)
+                HText("With music and notification access allowed, Helm also shows the next turn from Google Maps, Waze, OsmAnd and others.", t().label(), Modifier.padding(12.dp), maxLines = 4)
             }
 
             SettingsPage.Apps -> {
                 SettingRow("Music app", (appName(config.musicApp) ?: "Automatic") + ". Opens when nothing is playing.") { PillButton("Choose", onClick = a::pickMusicApp) }
-                SettingRow("Start with the car", config.autoStart.mapNotNull(appName).joinToString().ifEmpty { "Nothing starts by itself" }) { PillButton("Choose", onClick = a::pickAutoStart) }
+                SettingRow("Start with the car", config.autoStart.mapNotNull(appName).joinToString().ifEmpty { Words.tr("Nothing starts by itself") }, plain = true) { PillButton("Choose", onClick = a::pickAutoStart) }
                 SettingRow("Hidden apps", if (config.hiddenApps.isEmpty()) "None" else "${config.hiddenApps.size} hidden") { PillButton("Manage", onClick = a::manageHidden) }
-                SettingRow("Pinned apps", "Press and hold any app in the app list to pin it to the bar")
+                SettingRow("Pinned apps", "Press and hold any app in the app list to pin it to the top")
             }
 
             SettingsPage.System -> {
+                if (update != null) SettingRow("Helm ${update.version} is out", "Opens the download. Your setup and songs stay when you install it over this one.") { PillButton("Get it", icon = Icon.Load, primary = true, onClick = a::getUpdate) }
                 Status("Home screen", if (access.home) "Helm opens with the car" else "The factory launcher still opens first", access.home, "Set as home", a::requestHome)
                 Status("Location", if (access.location) "Speed, trip and compass are working" else "Needed for speed, trip, compass and sunset", access.location, "Allow", a::requestLocation)
                 Status(
-                    "Music and next turn", when {
-                        access.media -> "Song details and turns are shown"
+                    "Music, calls and messages", when {
+                        access.media -> "Songs, calls, messages and turns are shown"
                         access.mediaBlocked -> "This unit's Android version doesn't offer it. The play buttons still work."
-                        else -> "Lets Helm read what is playing and your next turn"
+                        else -> "Lets Helm show what is playing, who is calling and new messages. All of it stays on the unit."
                     }, access.media, "Allow", a::requestMedia,
                 )
                 if (!access.media && !access.mediaBlocked) HText(
@@ -195,6 +216,7 @@ private fun Body(
                     t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
                 )
                 Status("Screen brightness", if (access.brightness) "The slider dims every app" else "The slider only dims Helm for now", access.brightness, "Allow", a::requestBrightness)
+                Status("Appear on top", if (access.onTop) "Helm stays on screen while a most played song starts" else "Your music app shows for a moment when you start a most played song", access.onTop, "Allow", a::requestOnTop)
                 SectionTitle("Your unit")
                 ChoiceRow {
                     PillButton("Sound", icon = Icon.Sound, onClick = a::openSound)
@@ -202,15 +224,35 @@ private fun Body(
                     PillButton("Android settings", icon = Icon.Settings, onClick = a::openAndroidSettings)
                 }
                 SettingRow("Setup guide", "Go through the first steps again") { PillButton("Open", onClick = a::rerunSetup) }
+                ToggleRow("Tell me about new versions", "Asks github.com once a day. Nothing is installed by itself.", config.updateNews) { on -> a.change { it.copy(updateNews = on) } }
+                if (version.isNotEmpty()) Label("Helm $version", Modifier.padding(12.dp))
             }
 
             SettingsPage.Backup -> {
                 HText("Your setup saves itself after every change, and Helm keeps the previous version in case the power cuts out.", t().body(20.sp, t().colors.muted), Modifier.padding(12.dp), maxLines = 4)
-                SettingRow("Save a copy", "One small file with your themes, layout and places. Keep it on a USB stick.") { PillButton("Save", icon = Icon.Save, onClick = a::exportBackup) }
+                SettingRow("Save a copy", "One small file with your themes, layout, places and most played songs. Keep it on a USB stick.") { PillButton("Save", icon = Icon.Save, onClick = a::exportBackup) }
                 SettingRow("Load a copy", "Replaces everything you have now") { PillButton("Load", icon = Icon.Load, onClick = a::importBackup) }
             }
         }
     }
+}
+
+@Composable
+fun OpenOn(config: HelmConfig, onPick: (Space) -> Unit) = ChoiceRow {
+    listOf(Space.Map to Icon.Navigate, Space.Music to Icon.Music, Space.Phone to Icon.Phone, Space.Board to Icon.Widgets).forEach { (s, i) -> Choice(s.title, config.openOn == s, icon = i) { onPick(s) } }
+}
+
+/** The streets around the car, kept for good. Saving goes on while other screens are open. */
+@Composable
+private fun SavedArea(o: Offline, a: SettingsActions) {
+    val mb = "${(o.bytes / 1_048_576.0).roundToInt().coerceAtLeast(1)} MB"
+    SettingRow("Streets without internet", when {
+        o.running -> "Saving ${o.done * 100 / o.total}%. You can leave this page."
+        o.missed > 0 -> "Some streets are missing. Check your internet, then save the area again."
+        o.bytes > 0 -> "$mb saved on this unit. New routes and searches still need internet."
+        else -> "Saves the map around where you are now. New routes and searches still need internet."
+    }) { if (o.running) PillButton("Cancel", onClick = a::stopArea) else if (o.bytes > 0) PillButton("Delete", danger = true, onClick = a::deleteArea) }
+    if (!o.running) ChoiceRow { listOf(10, 25, 50).forEach { km -> PillButton("$km km around me", onClick = { a.saveArea(km) }) } }
 }
 
 @Composable

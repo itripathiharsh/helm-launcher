@@ -16,27 +16,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -113,83 +112,57 @@ fun DrawScope.paintBackdrop(theme: HelmTheme, sun: Float) {
     drawRect(c.bg)
     when (theme.backdrop) {
         BackdropStyle.Flat -> Unit
-        BackdropStyle.Hairlines -> {
-            drawRect(Brush.verticalGradient(listOf(c.surface.copy(alpha = 0.55f), Color.Transparent), endY = h * 0.7f))
-            val step = 32f * u
-            var x = step / 2
-            var i = 0
-            while (x < w) {
-                val strong = i % 8 == 0
-                drawLine(c.outline.copy(alpha = if (strong) 0.30f else 0.12f), Offset(x, 0f), Offset(x, h), max(1f, u))
-                x += step; i++
-            }
+        BackdropStyle.Studio -> {
+            // One soft lamp above the windscreen: enough to give the panels something to sit in.
+            val lamp = if (c.isLight) Color.White else lerp(c.surfaceHigh, c.text, 0.10f)
+            drawRect(Brush.radialGradient(listOf(lamp.copy(alpha = if (c.isLight) 0.95f else 0.62f), lamp.copy(alpha = 0f)), Offset(w * 0.62f, -h * 0.25f), max(w, h) * 0.85f))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (c.isLight) 0.05f else 0.35f)), startY = h * 0.45f))
         }
         BackdropStyle.Vignette -> {
-            drawRect(Brush.radialGradient(listOf(lerp(c.surfaceHigh, c.primary, 0.22f), c.surface, c.bg), Offset(w * 0.3f, h * 0.5f), max(w, h) * 0.75f))
+            drawRect(Brush.radialGradient(listOf(lerp(c.surfaceHigh, c.primary, 0.13f), c.surface, c.bg), Offset(w * 0.42f, h * 0.30f), max(w, h) * 0.72f))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (c.isLight) 0.06f else 0.35f)), startY = h * 0.5f))
         }
-        BackdropStyle.Paper -> {
-            val shade = if (c.isLight) 0.05f else 0.35f
-            for (i in 0..3) {
-                val top = h * (0.18f + i * 0.21f)
-                val sheet = Path().apply {
-                    moveTo(0f, top + h * 0.10f)
-                    cubicTo(w * 0.28f, top - h * 0.10f, w * 0.55f, top + h * 0.20f, w, top - h * 0.02f * (i + 1))
-                    lineTo(w, h); lineTo(0f, h); close()
-                }
-                translate(0f, -5f * u) { drawPath(sheet, Color.Black.copy(alpha = shade * 0.5f)) }
-                translate(0f, -2f * u) { drawPath(sheet, Color.Black.copy(alpha = shade)) }
-                drawPath(sheet, lerp(c.bg, c.surfaceHigh, 0.22f * (i + 1)))
-            }
-        }
-        BackdropStyle.Waves -> {
-            for (i in 0..3) {
-                val base = h * (0.56f + i * 0.12f)
-                val amp = h * (0.06f - i * 0.008f)
-                val wave = Path().apply {
-                    moveTo(0f, h)
-                    var x = 0f
-                    while (x <= w + 8f) {
-                        lineTo(x, base + amp * sin((x / w) * 2f * PI.toFloat() * (1.1f + i * 0.35f) + i * 1.7f))
-                        x += 8f
-                    }
-                    lineTo(w, h); close()
-                }
-                drawPath(wave, lerp(c.bg, c.primary, 0.05f + i * 0.045f))
-            }
-        }
-        BackdropStyle.Stripe -> {
-            fun band(from: Float, to: Float, color: Color) = drawPath(Path().apply {
-                moveTo(w * from + h * 0.42f, 0f); lineTo(w * to + h * 0.42f, 0f); lineTo(w * to - h * 0.42f, h); lineTo(w * from - h * 0.42f, h); close()
-            }, color)
-            band(0.40f, 0.56f, lerp(c.bg, c.primary, 0.16f))
-            band(0.575f, 0.60f, lerp(c.bg, c.primary, 0.42f))
-            band(0.615f, 0.625f, lerp(c.bg, c.primary, 0.42f))
+        BackdropStyle.Carbon -> {
+            weave(c.surfaceHigh, 9f * u, 0.55f)
+            drawRect(Brush.radialGradient(listOf(c.bg.copy(alpha = 0f), c.bg.copy(alpha = 0.92f)), Offset(w * 0.55f, h * 0.15f), max(w, h) * 0.75f))
         }
         BackdropStyle.Mesh -> {
             fun glow(color: Color, x: Float, y: Float, r: Float, a: Float) =
-                drawRect(Brush.radialGradient(listOf(color.copy(alpha = a), color.copy(alpha = a * 0.35f), Color.Transparent), Offset(w * x, h * y), max(w, h) * r))
-            glow(c.secondary, 0.12f, 0.05f, 0.62f, 0.42f)
-            glow(c.primary, 0.85f, 0.20f, 0.55f, 0.34f)
-            glow(lerp(c.primary, c.secondary, 0.5f), 0.55f, 1.05f, 0.60f, 0.30f)
+                drawRect(Brush.radialGradient(listOf(color.copy(alpha = a), color.copy(alpha = a * 0.35f), color.copy(alpha = 0f)), Offset(w * x, h * y), max(w, h) * r))
+            glow(c.secondary, 0.20f, -0.05f, 0.60f, 0.40f)
+            glow(c.primary, 0.80f, 0.05f, 0.50f, 0.26f)
+            glow(lerp(c.primary, c.secondary, 0.6f), 0.60f, 1.10f, 0.55f, 0.24f)
         }
-        BackdropStyle.Grid -> {
-            val step = 20f * u
-            fun lines(length: Float, across: Boolean) {
-                var p = 0f
-                var i = 0
-                while (p <= length) {
-                    val col = c.outline.copy(alpha = if (i % 5 == 0) 0.34f else 0.13f)
-                    if (across) drawLine(col, Offset(p, 0f), Offset(p, h), max(1f, u)) else drawLine(col, Offset(0f, p), Offset(w, p), max(1f, u))
-                    p += step; i++
+        BackdropStyle.Dunes -> {
+            drawRect(Brush.verticalGradient(listOf(lerp(c.bg, Color.White, if (c.isLight) 0.55f else 0.04f), c.bg), endY = h * 0.6f))
+            for (i in 0..3) {
+                val top = h * (0.38f + i * 0.17f)
+                val ridge = Path().apply {
+                    moveTo(0f, top + h * 0.09f)
+                    cubicTo(w * (0.22f + i * 0.05f), top - h * 0.14f, w * (0.50f + i * 0.04f), top + h * 0.20f, w, top - h * 0.03f * (i + 1))
+                    lineTo(w, h); lineTo(0f, h); close()
                 }
+                val near = lerp(c.bg, c.primary, 0.05f + i * 0.035f)
+                drawPath(ridge, Brush.verticalGradient(listOf(lerp(near, Color.White, if (c.isLight) 0.40f else 0.05f), near), startY = top - h * 0.05f, endY = top + h * 0.28f))
             }
-            lines(w, true); lines(h, false)
-        }
-        BackdropStyle.Split -> {
-            drawRect(Brush.verticalGradient(listOf(lerp(c.bg, c.primary, 0.10f), lerp(c.bg, c.primary, 0.20f)), endY = h * 0.58f), size = Size(w, h * 0.58f))
-            drawLine(c.secondary.copy(alpha = 0.55f), Offset(0f, h * 0.58f), Offset(w, h * 0.58f), max(1f, 1.5f * u))
         }
         BackdropStyle.Horizon -> paintHorizon(sun, u)
+    }
+}
+
+/** Two-by-two twill, the pattern everyone recognises as carbon fibre. */
+fun DrawScope.weave(tone: Color, cell: Float, strength: Float) {
+    val light = tone.copy(alpha = strength)
+    val dark = Color.Black.copy(alpha = strength * 0.7f)
+    var row = 0
+    var y = 0f
+    while (y < size.height) {
+        var x = -cell * 4 + (row % 4) * cell
+        while (x < size.width) {
+            drawRect(Brush.horizontalGradient(listOf(dark, light, dark), startX = x, endX = x + cell * 2), Offset(x, y), Size(cell * 2 - 1f, cell - 1f))
+            x += cell * 4
+        }
+        y += cell; row++
     }
 }
 
@@ -250,40 +223,70 @@ private fun DrawScope.paintHorizon(sun: Float, u: Float) {
     }
 }
 
-/** Tile body. Kept to one or two fills per tile: overdraw is what makes cheap head units stutter. */
-fun Modifier.tileBody(theme: HelmTheme, highlighted: Boolean = false): Modifier = drawWithCache {
-    val c = theme.colors
-    val outline = theme.shape.createOutline(size, layoutDirection, this)
-    val a = theme.tileOpacity
-    val px = density
-    val raised = if (theme.tile != TileStyle.Raised) null else {
-        val hi = if (c.isLight) Color.White else lerp(c.surface, c.surfaceHigh, 0.85f)
-        Brush.verticalGradient(listOf(hi.copy(alpha = a), c.surface.copy(alpha = a)))
-    }
-    onDrawBehind {
-        when (theme.tile) {
-            TileStyle.Bare -> Unit
-            TileStyle.Filled -> drawOutlineCompat(outline, c.surface.copy(alpha = a))
-            TileStyle.Outline -> {
-                drawOutlineCompat(outline, c.surface.copy(alpha = 0.92f * a))
-                drawOutlineCompat(outline, c.outline, Stroke(2f * px))
-            }
-            TileStyle.Glass -> {
-                drawOutlineCompat(outline, c.surface.copy(alpha = 0.86f * a))
-                drawOutlineCompat(outline, c.text.copy(alpha = 0.14f), Stroke(px))
-            }
-            TileStyle.Raised -> {
-                drawOutlineCompat(outline, raised!!)
-                drawOutlineCompat(outline, c.outline.copy(alpha = if (c.isLight) 0.30f else 0.40f), Stroke(px))
-            }
-        }
-        if (theme.corner == CornerStyle.Slant && theme.tile != TileStyle.Bare) drawRect(c.primary, size = Size(4f * px, size.height))
-        if (highlighted) drawOutlineCompat(outline, c.primary, Stroke(3f * px))
-    }
+/**
+ * Panel body: a soft shadow, a gradient that catches light from above, and a hairline edge that is bright on top
+ * and fades out below. The shadow is the platform's own, so it costs nothing extra on a weak GPU.
+ */
+@Composable
+fun Modifier.tileBody(theme: HelmTheme, highlighted: Boolean = false, lift: Float = 1f): Modifier {
+    val deep = when (theme.tile) { TileStyle.Bare -> 0f; TileStyle.Soft -> 10f; else -> 14f } * lift
+    val lifted = if (deep <= 0f || theme.tileOpacity < 0.95f) this
+    else shadow(deep.dp, theme.shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = if (theme.colors.isLight) 0.35f else 0.9f))
+    return lifted.then(Modifier.tileFace(theme, highlighted))
 }
 
-private fun DrawScope.drawOutlineCompat(o: Outline, color: Color, stroke: Stroke? = null) =
-    drawOutline(o, color, style = stroke ?: Fill)
-
-private fun DrawScope.drawOutlineCompat(o: Outline, brush: Brush) =
-    drawOutline(o, brush)
+private fun Modifier.tileFace(theme: HelmTheme, highlighted: Boolean): Modifier = drawWithCache {
+    val c = theme.colors
+    val o = theme.shape.createOutline(size, layoutDirection, this)
+    val a = theme.tileOpacity
+    val px = density
+    val h = size.height
+    fun down(top: Color, bottom: Color, end: Float = h) = Brush.verticalGradient(listOf(top, bottom), endY = end.coerceAtLeast(1f))
+    val white = Color.White
+    val body: Brush
+    val sheen: Brush?
+    val edge: Brush
+    when (theme.tile) {
+        TileStyle.Glass -> {
+            body = down(lerp(c.surface, c.surfaceHigh, 0.75f).copy(alpha = 0.985f * a), lerp(c.surface, c.bg, 0.35f).copy(alpha = 0.99f * a))
+            sheen = Brush.radialGradient(listOf(white.copy(alpha = 0.075f), white.copy(alpha = 0f)), Offset(size.width * 0.25f, 0f), max(size.width, h) * 0.75f)
+            edge = down(white.copy(alpha = 0.26f), white.copy(alpha = 0.05f))
+        }
+        TileStyle.Soft -> {
+            body = down(c.surface.copy(alpha = a), lerp(c.surface, c.surfaceHigh, 0.75f).copy(alpha = a))
+            sheen = null
+            edge = down(white, c.outline.copy(alpha = 0.45f))
+        }
+        TileStyle.Leather -> {
+            body = down(lerp(c.surface, c.surfaceHigh, 0.55f).copy(alpha = a), lerp(c.surface, c.bg, 0.45f).copy(alpha = a))
+            sheen = Brush.radialGradient(listOf(c.primary.copy(alpha = 0.07f), c.primary.copy(alpha = 0f)), Offset(size.width / 2, 0f), max(size.width, h) * 0.7f)
+            edge = down(c.primary.copy(alpha = 0.62f), c.primary.copy(alpha = 0.14f))
+        }
+        TileStyle.Carbon -> {
+            body = down(lerp(c.surface, c.surfaceHigh, 0.45f).copy(alpha = a), lerp(c.surface, c.bg, 0.6f).copy(alpha = a))
+            sheen = down(white.copy(alpha = 0.05f), white.copy(alpha = 0f), h * 0.45f)
+            edge = down(white.copy(alpha = 0.24f), white.copy(alpha = 0.05f))
+        }
+        TileStyle.Metal -> {
+            body = Brush.linearGradient(
+                0f to lerp(c.surfaceHigh, white, 0.05f).copy(alpha = a), 0.35f to c.surface.copy(alpha = a), 0.62f to lerp(c.surface, c.surfaceHigh, 0.45f).copy(alpha = a), 1f to lerp(c.surface, c.bg, 0.35f).copy(alpha = a),
+                start = Offset.Zero, end = Offset(size.width, h),
+            )
+            sheen = null
+            edge = down(white.copy(alpha = 0.34f), Color.Black.copy(alpha = 0.55f))
+        }
+        TileStyle.Bare -> {
+            body = down(c.bg.copy(alpha = 0.985f * a), c.bg.copy(alpha = 0.985f * a))
+            sheen = null
+            edge = down(c.outline.copy(alpha = 0.55f), c.outline.copy(alpha = 0.20f))
+        }
+    }
+    val rim = Stroke(1.25f * px)
+    onDrawBehind {
+        drawOutline(o, body)
+        if (sheen != null) drawOutline(o, sheen)
+        drawOutline(o, edge, style = rim)
+        if (theme.tile == TileStyle.Carbon) drawRect(c.primary, Offset(0f, h * 0.10f), Size(3.5f * px, minOf(h * 0.22f, 64f * px)))
+        if (highlighted) drawOutline(o, c.primary, style = Stroke(3f * px))
+    }
+}

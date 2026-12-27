@@ -1,13 +1,19 @@
 package com.helm.launcher
 
+import android.Manifest
 import android.app.Notification
 import android.content.Context
 import android.graphics.Bitmap
+import android.location.Location
+import android.location.LocationManager
+import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
 import com.helm.launcher.data.ConfigStore
 import com.helm.launcher.data.HelmConfig
+import com.helm.launcher.system.DriveRepo
 import com.helm.launcher.system.NextTurnReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,9 +22,11 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -70,6 +78,32 @@ class DeviceRulesTest {
         assertEquals(0, s.config.value.speedAlert)
         s.import(backup)
         assertEquals(70, s.config.value.speedAlert)
+    }
+
+    private fun place(from: String, lat: Double, meters: Float, mps: Float? = null) = Location(from).apply {
+        latitude = lat; longitude = 77.2; accuracy = meters; time = 1; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos(); if (mps != null) speed = mps
+    }
+
+    /** Indoors there are no satellites, but the map, search and routes still have to work. */
+    @Test fun aRoughPositionIsUsedUntilGpsArrives() {
+        shadowOf(context as android.app.Application).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val gps = shadowOf(context.getSystemService(Context.LOCATION_SERVICE) as LocationManager)
+        gps.setProviderEnabled("gps", true); gps.setProviderEnabled("network", true)
+        SystemClock.setCurrentTimeMillis(1_000_000)
+        val drive = DriveRepo(context, scope)
+        drive.acquire("test")
+        fun send(l: Location) { gps.simulateLocation(l); shadowOf(Looper.getMainLooper()).idle() }
+        send(place("network", 28.60, 100f))
+        assertEquals(28.60, drive.state.value.lat!!, 1e-6)
+        assertNull("a rough position has no speed", drive.state.value.speedMps)
+        assertTrue("no empty speedometer before the drive", drive.state.value.beforeDrive)
+        send(place("gps", 28.61, 5f, 12f))
+        assertEquals(12f, drive.state.value.speedMps!!, 0.01f)
+        assertFalse(drive.state.value.beforeDrive)
+        assertFalse("a tunnel keeps the speedometer", drive.state.value.copy(speedMps = null).beforeDrive)
+        send(place("network", 28.70, 100f))
+        assertEquals("GPS wins once it is there", 28.61, drive.state.value.lat!!, 1e-6)
+        drive.release("test")
     }
 
     @Suppress("DEPRECATION")

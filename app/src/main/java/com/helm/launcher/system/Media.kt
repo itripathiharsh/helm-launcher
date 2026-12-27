@@ -1,6 +1,7 @@
 package com.helm.launcher.system
 
 import android.app.Notification
+import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,22 +11,30 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
+import com.helm.launcher.Curtain
+import com.helm.launcher.Handover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,7 +54,21 @@ data class NowPlaying(
     /** [SystemClock.elapsedRealtime] when [positionMs] was measured. */
     val positionAt: Long = 0L,
     val rate: Float = 1f,
+    /** The strongest colour in the album art, so the player can be lit by it. */
+    val tint: Color? = null,
+    /** A tiny, already blurred copy of the art; stretched over the screen it becomes soft light. */
+    val glow: ImageBitmap? = null,
+    val queue: List<Track> = emptyList(),
+    /** Extra buttons the player offers, such as like or shuffle. */
+    val extras: List<Extra> = emptyList(),
+    /** Every app that has something to play, the one in charge first. */
+    val sources: List<String> = emptyList(),
 ) {
+    @Immutable data class Track(val id: Long, val title: String, val artist: String, val current: Boolean)
+    @Immutable data class Extra(val id: String, val label: String, val icon: ImageBitmap?)
+
+    fun position(now: Long): Long = (if (playing) positionMs + ((now - positionAt) * rate).toLong() else positionMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
+
     val hasTrack: Boolean get() = title.isNotBlank() || artist.isNotBlank()
     fun progress(now: Long): Float {
         if (durationMs <= 0L) return 0f
@@ -55,7 +78,7 @@ data class NowPlaying(
 }
 
 /** Follows whichever app is really playing, instead of a fixed list of supported players. */
-class MediaRepo(private val context: Context, private val scope: CoroutineScope) {
+class MediaRepo(private val context: Context, private val scope: CoroutineScope, private val plays: Plays, private val chosen: () -> String?) {
     private val sessions = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val component = ComponentName(context, HelmListener::class.java)
@@ -73,6 +96,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope)
     private val callback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = choose()
         override fun onMetadataChanged(metadata: MediaMetadata?) = choose()
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) = choose()
         override fun onSessionDestroyed() = refresh()
     }
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { attach(it.orEmpty()) }
@@ -112,9 +136,40 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope)
         publish(next)
     }
 
+    /** Hands control to another player the driver picked, pausing the one that was on. */
+    fun use(pkg: String): Boolean {
+        val next = controllers.firstOrNull { it.packageName == pkg } ?: return false
+        if (next.sessionToken != active?.sessionToken && active?.playbackState.isPlaying()) active?.transportControls?.pause()
+        active = next
+        next.transportControls.play()
+        publish(next)
+        return true
+    }
+
+    fun playItem(id: Long) { active?.transportControls?.skipToQueueItem(id) }
+
+    fun extra(id: String) {
+        val c = active ?: return
+        val a = c.playbackState?.customActions?.firstOrNull { it.action == id } ?: return
+        c.transportControls.sendCustomAction(a, a.extras)
+    }
+
+    private val extraIcons = HashMap<String, ImageBitmap?>()
+
+    private fun extrasOf(c: MediaController) = c.playbackState?.customActions.orEmpty().take(4).map { a ->
+        val icon = extraIcons.getOrPut("${c.packageName}/${a.icon}") {
+            runCatching {
+                val res = context.packageManager.getResourcesForApplication(c.packageName)
+                androidx.core.content.res.ResourcesCompat.getDrawable(res, a.icon, null)?.toBitmap(96, 96)?.asImageBitmap()
+            }.getOrNull()
+        }
+        NowPlaying.Extra(a.action, a.name?.toString().orEmpty(), icon)
+    }
+
     private fun publish(c: MediaController?) {
         if (c == null) {
             artJob?.cancel(); artKey = null
+            listen(null)
             _now.value = NowPlaying(connected = true)
             return
         }
@@ -125,26 +180,122 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope)
         val bitmap = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val key = listOf(c.packageName, title, artist, bitmap?.generationId)
         val sameArt = key == artKey
+        // Players often send the same cover twice. The one on screen stays until the new copy is ready, or it would blink.
+        val keep = sameArt || _now.value.let { it.pkg == c.packageName && it.title == title && it.artist == artist }
         _now.value = NowPlaying(
             connected = true,
             pkg = c.packageName,
             title = title,
             artist = artist,
-            art = if (sameArt) _now.value.art else null,
+            art = if (keep) _now.value.art else null,
+            tint = if (keep) _now.value.tint else null,
+            glow = if (keep) _now.value.glow else null,
+            queue = upNext(c),
+            extras = extrasOf(c),
+            sources = (listOf(c.packageName) + controllers.map { it.packageName }).distinct(),
             playing = s.isPlaying(),
             durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L,
             positionMs = s?.position?.coerceAtLeast(0L) ?: 0L,
             positionAt = s?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             rate = s?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
         )
+        listen(c)
         if (sameArt) return
         artKey = key
         artJob?.cancel()
         if (bitmap == null) return
         artJob = scope.launch {
-            val art = withContext(Dispatchers.Default) { runCatching { bitmap.fitWithin(480).asImageBitmap() }.getOrNull() }
-            if (artKey == key) _now.value = _now.value.copy(art = art)
+            val done = withContext(Dispatchers.Default) { runCatching { val a = bitmap.fitWithin(640); Triple(a.asImageBitmap(), ArtLight.tint(a), ArtLight.glow(a).asImageBitmap()) }.getOrNull() } ?: return@launch
+            if (artKey == key) _now.value = _now.value.copy(art = done.first, tint = done.second, glow = done.third)
         }
+    }
+
+    private val clock = PlayClock()
+    private val recount = Runnable { listen(active) }
+
+    /** Keeps count of what is really listened to, whichever screen or app is in front. */
+    private fun listen(c: MediaController?) {
+        main.removeCallbacks(recount)
+        val song = c?.let(::songOn)
+        val n = _now.value
+        val at = SystemClock.elapsedRealtime()
+        if (clock.update(song?.key, n.playing, n.position(at), n.durationMs, at) && song != null) plays.count(song, n.art)
+        clock.wait()?.let { main.postDelayed(recount, it + 200) }
+    }
+
+    /** The song on now, or null for adverts, podcasts, videos and anything else that isn't music. */
+    private fun songOn(c: MediaController): Song? {
+        if (c.packageName !in AppsRepo.music && chosen()?.startsWith(c.packageName) != true) return null
+        val m = c.metadata ?: return null
+        val n = _now.value
+        val id = m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
+        val spotify = c.packageName == SPOTIFY
+        if (n.title.isBlank() || m.getLong("android.media.metadata.ADVERTISEMENT") != 0L) return null
+        if (spotify && !id.startsWith("spotify:track:")) return null
+        if (n.durationMs != 0L && n.durationMs !in 45_000L..1_200_000L) return null
+        return Song(c.packageName, n.title, n.artist, id.takeIf { spotify })
+    }
+
+    private var starting: Job? = null
+    private val _coming = MutableStateFlow<Song?>(null)
+    /** The song that was asked for and isn't on yet. */
+    val coming: StateFlow<Song?> = _coming.asStateFlow()
+
+    /**
+     * Starts one particular song. Players ignore that request from other apps unless it comes through their own screen, so
+     * where there is no quieter way the player is opened, and Helm returns to the front as soon as the song is on.
+     */
+    fun start(song: Song, curtain: Curtain?, onFail: () -> Unit) {
+        val before = starting
+        if (isOn(song) && use(song.pkg)) { before?.cancel(); active?.transportControls?.seekTo(0); return }
+        starting = scope.launch {
+            before?.cancelAndJoin()
+            _coming.value = song
+            try { if (!bring(song, curtain)) onFail() }
+            finally { withContext(NonCancellable) { curtain?.open() }; _coming.value = null }
+        }
+    }
+
+    private suspend fun bring(song: Song, curtain: Curtain?): Boolean {
+        if (active?.packageName != song.pkg && active?.playbackState.isPlaying()) active?.transportControls?.pause()
+        val words = "${song.title} ${song.artist}".trim()
+        val session = controllers.firstOrNull { it.packageName == song.pkg }
+        if (song.uri == null && session != null && (session.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L) {
+            session.transportControls.playFromSearch(words, null)
+            if (comesOn(song, 3_000)) return true
+        }
+        val ask = if (song.uri != null) Intent(Intent.ACTION_VIEW, Uri.parse(song.uri))
+        else Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
+            .putExtra(MediaStore.EXTRA_MEDIA_TITLE, song.title).putExtra(MediaStore.EXTRA_MEDIA_ARTIST, song.artist).putExtra(SearchManager.QUERY, words)
+        val covered = curtain?.close() == true
+        if (!Handover.to(context, ask.setPackage(song.pkg))) return false
+        // Uncovered, Helm may only return by itself within ten seconds. Behind the curtain a player that is slow to wake gets longer.
+        val on = comesOn(song, if (covered) 12_000 else 8_500)
+        runCatching { context.startActivity(Intent(context, com.helm.launcher.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+        return on
+    }
+
+    private fun isOn(song: Song) = _now.value.let { it.pkg == song.pkg && it.title.equals(song.title, true) && it.artist.equals(song.artist, true) }
+
+    private suspend fun comesOn(song: Song, limit: Long): Boolean {
+        val before = _now.value.title
+        val from = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - from < limit) {
+            delay(100)
+            val n = _now.value
+            if (n.pkg != song.pkg || !n.playing) continue
+            // A search may bring up another recording of the same song; anything new that plays is an answer.
+            if (isOn(song) || (n.title != before && SystemClock.elapsedRealtime() - from > 2_500)) return true
+        }
+        return false
+    }
+
+    /** From the song that is on now; earlier ones are history. */
+    private fun upNext(c: MediaController): List<NowPlaying.Track> {
+        val q = runCatching { c.queue }.getOrNull().orEmpty()
+        val on = c.playbackState?.activeQueueItemId ?: -1L
+        val from = q.indexOfFirst { it.queueId == on }.coerceAtLeast(0)
+        return q.drop(from).take(20).map { NowPlaying.Track(it.queueId, it.description.title?.toString().orEmpty(), it.description.subtitle?.toString().orEmpty(), it.queueId == on) }.filter { it.title.isNotBlank() }
     }
 
     fun playPause() = command(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { if (active?.playbackState.isPlaying()) pause() else play() }
@@ -176,6 +327,8 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope)
     }
 }
 
+private const val SPOTIFY = "com.spotify.music"
+
 private fun PlaybackState?.isPlaying() = this != null && (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING)
 
 private fun MediaMetadata.text(vararg keys: String) = keys.firstNotNullOfOrNull { getText(it)?.toString()?.trim()?.takeIf(String::isNotEmpty) }
@@ -186,6 +339,53 @@ fun Bitmap.fitWithin(max: Int): Bitmap {
     // Always hand back our own copy: the player may recycle its bitmap at any time.
     return if (k >= 1f) source.copy(Bitmap.Config.ARGB_8888, false)
     else source.scale((source.width * k).toInt().coerceAtLeast(1), (source.height * k).toInt().coerceAtLeast(1))
+}
+
+/** Reads light and colour out of album art without any library. */
+object ArtLight {
+    fun tint(b: Bitmap): Color? {
+        val s = b.scale(24, 24)
+        val px = IntArray(24 * 24)
+        s.getPixels(px, 0, 24, 0, 0, 24, 24)
+        val hsv = FloatArray(3)
+        val weight = FloatArray(24)
+        val sum = Array(24) { FloatArray(3) }
+        for (p in px) {
+            android.graphics.Color.colorToHSV(p, hsv)
+            val k = hsv[1] * hsv[1] * hsv[2]
+            if (k < 0.06f) continue
+            val i = (hsv[0] / 15f).toInt().coerceIn(0, 23)
+            weight[i] += k
+            sum[i][0] += hsv[0] * k; sum[i][1] += hsv[1] * k; sum[i][2] += hsv[2] * k
+        }
+        val i = weight.indices.maxBy { weight[it] }
+        if (weight[i] < 4f) return null
+        return Color(android.graphics.Color.HSVToColor(floatArrayOf(sum[i][0] / weight[i], (sum[i][1] / weight[i]).coerceIn(0.35f, 0.80f), 0.85f)))
+    }
+
+    fun glow(b: Bitmap): Bitmap {
+        val n = 40
+        val small = b.scale(n, n)
+        var px = IntArray(n * n)
+        small.getPixels(px, 0, n, 0, 0, n, n)
+        repeat(3) { px = blur(blur(px, n, true), n, false) }
+        return Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun blur(p: IntArray, n: Int, across: Boolean): IntArray {
+        val out = IntArray(p.size)
+        val r = 4
+        for (y in 0 until n) for (x in 0 until n) {
+            var a = 0; var b = 0; var c = 0
+            for (d in -r..r) {
+                val v = if (across) p[y * n + (x + d).coerceIn(0, n - 1)] else p[(y + d).coerceIn(0, n - 1) * n + x]
+                a += (v shr 16) and 255; b += (v shr 8) and 255; c += v and 255
+            }
+            val k = r * 2 + 1
+            out[y * n + x] = (255 shl 24) or ((a / k) shl 16) or ((b / k) shl 8) or (c / k)
+        }
+        return out
+    }
 }
 
 @Immutable
@@ -229,15 +429,16 @@ class HelmListener : NotificationListenerService() {
         runCatching { activeNotifications?.forEach(::onNotificationPosted) }
     }
 
-    override fun onListenerDisconnected() { graph.nextTurn.value = null }
+    override fun onListenerDisconnected() { graph.nextTurn.value = null; graph.comms.clear() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val turn = NextTurnReader.read(this, sbn) ?: return
-        graph.nextTurn.value = turn
+        NextTurnReader.read(this, sbn)?.let { graph.nextTurn.value = it }
+        graph.comms.posted(sbn)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (graph.nextTurn.value?.pkg == sbn.packageName) graph.nextTurn.value = null
+        graph.comms.removed(sbn)
     }
 
     private val graph get() = (application as com.helm.launcher.HelmApp).graph

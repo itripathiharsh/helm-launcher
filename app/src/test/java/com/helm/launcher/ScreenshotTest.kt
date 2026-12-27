@@ -24,6 +24,24 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.unit.dp
+import com.helm.launcher.map.Guide
+import com.helm.launcher.map.Search
+import com.helm.launcher.map.TileStore
+import com.helm.launcher.map.Trek
+import com.helm.launcher.system.Call
+import com.helm.launcher.system.Message
+import com.helm.launcher.ui.CallCard
+import com.helm.launcher.ui.CockpitScreen
+import com.helm.launcher.ui.MapDesk
+import com.helm.launcher.ui.ThemeGallery
+import com.helm.launcher.ui.rememberMapState
+import com.helm.launcher.data.Person
+import com.helm.launcher.data.Space
+import com.helm.launcher.data.SpeedUnit
 import com.helm.launcher.data.FormFactor
 import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.LayoutPreset
@@ -36,6 +54,7 @@ import com.helm.launcher.system.DriveState
 import com.helm.launcher.system.HourAhead
 import com.helm.launcher.system.NextTurn
 import com.helm.launcher.system.NowPlaying
+import com.helm.launcher.system.Song
 import com.helm.launcher.system.Sky
 import com.helm.launcher.system.Trip
 import com.helm.launcher.system.Weather
@@ -45,9 +64,7 @@ import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.Themes
 import com.helm.launcher.ui.Access
 import com.helm.launcher.ui.Cockpit
-import com.helm.launcher.ui.DrawerScreen
 import com.helm.launcher.ui.HomeActions
-import com.helm.launcher.ui.HomeScreen
 import com.helm.launcher.ui.Overlay
 import com.helm.launcher.ui.SettingsActions
 import com.helm.launcher.ui.SettingsPage
@@ -63,10 +80,43 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.Calendar
 
 /** A believable car, frozen in time. */
-open class FakeCockpit(override val config: HelmConfig = sample, private val playing: Boolean = true, private val turn: NextTurn? = null, private val speed: Float? = 20.1f, private val granted: Boolean = true) : Cockpit {
-    override val drive = { DriveState(granted, if (granted) speed else null, 48f, 216.0, 28.61, 77.21) }
+open class FakeCockpit(override val config: HelmConfig = sample, private val playing: Boolean = true, private val turn: NextTurn? = null, private val speed: Float? = 20.1f, private val granted: Boolean = true,
+    private val journey: Trek = Trek.Idle, private val ringing: Call? = null) : Cockpit {
+    private val spot = (journey as? Trek.Going)?.let { it.route.pointAt(it.progress.done) }
+    override val drive = { DriveState(granted, if (granted) speed else null, spot?.heading ?: 48f, 216.0, if (granted) spot?.lat ?: Delhi.car.lat else null, if (granted) spot?.lon ?: Delhi.car.lon else null) }
+    override val trek = { journey }
+    override val call = { ringing }
+    override val messages = { if (granted) listOf(Message("a", "chat", "WhatsApp", "Ravi Mehta", "Are you still coming for dinner? We can start at eight.", 1L, android.app.Notification.Action.Builder(null, "Reply", null).build(), null), Message("b", "sms", "Messages", "Asha", "Landed. Waiting at gate 4.", 1L, null, null)) else emptyList() }
+    override val tiles: TileStore? = store
+    override val desk = MapDesk()
+    override val musicApps = apps.slice(listOf(1, 2, 11))
+    override fun show(space: Space) = Unit
+    override fun plan(place: Place) = Unit
+    override fun startTrek() = Unit
+    override fun stopTrek() = Unit
+    override fun handOff(place: Place) = Unit
+    override fun setVoice(on: Boolean) = Unit
+    override suspend fun search(text: String) = Search.parse(Delhi.text("search.json"), Delhi.car)
+    override suspend fun around(tag: String) = Search.parse(Delhi.text("fuel.json"), Delhi.car)
+    override fun listen(onText: (String) -> Unit) = Unit
+    override fun useSource(pkg: String) = Unit
+    override fun playItem(id: Long) = Unit
+    override val songs = { favourites }
+    override fun playSong(song: Song) = Unit
+    override fun forgetSong(song: Song) = Unit
+    override suspend fun cover(song: Song): ImageBitmap? = if (song.title.length % 3 == 0) null else if (song.title.length % 2 == 0) art else glow
+    override fun extra(id: String) = Unit
+    override fun seek(fraction: Float) = Unit
+    override fun answer() = Unit
+    override fun hangUp() = Unit
+    override fun dial(number: String) = Unit
+    override fun editPeople() = Unit
+    override fun reply(m: Message, text: String) = Unit
+    override fun readAloud(m: Message) = Unit
+    override fun forget(m: Message) = Unit
+    override fun appOf(pkg: String) = apps.firstOrNull { it.pkg == pkg }
     override val trip = { Trip(42_600.0, 3_120_000L, 27.5f, 1L) }
-    override val now = { if (!granted) NowPlaying() else if (playing) NowPlaying(true, "music", "Midnight Highway", "The Night Drivers", art, true, 240_000, 96_000, android.os.SystemClock.elapsedRealtime()) else NowPlaying(true) }
+    override val now = { if (!granted) NowPlaying() else if (playing) NowPlaying(true, "pkg.Music", "Midnight Highway", "The Night Drivers", art, true, 240_000, 96_000, android.os.SystemClock.elapsedRealtime(), tint = null, glow = glow, queue = tracks, sources = listOf("pkg.Music", "pkg.Radio")) else NowPlaying(true) }
     override val weather = {
         Weather(27f, 29f, Sky.Partly, true, 31f, 19f, listOf(Sky.Partly, Sky.Clear, Sky.Cloudy, Sky.Rain, Sky.Rain, Sky.Storm).mapIndexed { i, s -> HourAhead(15 + i, 28f - i, s, i * 10) }, 0L)
     }
@@ -101,7 +151,14 @@ open class FakeCockpit(override val config: HelmConfig = sample, private val pla
     override suspend fun icon(key: String, px: Int): ImageBitmap = icon(key)
 
     companion object {
-        val sample = HelmConfig(onboarded = true, weatherEnabled = true, places = listOf(Place("Home", "x"), Place("Work", "y")))
+        /** One store for the whole run: the same painted tiles serve every shot of a theme. */
+        val store by lazy { TileStore(androidx.test.core.app.ApplicationProvider.getApplicationContext(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default), Delhi.tiles) }
+        val favourites get() = tracks.mapIndexed { i, s -> Song("pkg.Music", s.title, s.artist, null, 24 - i * 2, 1L) }
+        private val tracks = listOf("Midnight Highway" to "The Night Drivers", "Glass City" to "Nora Vale", "Slow Monsoon" to "Kabir & The Tides", "Paper Moons" to "Ellis Grey", "Northbound" to "The Night Drivers", "Low Tide" to "Mira Sen").mapIndexed { i, (a, b) -> NowPlaying.Track(i.toLong(), a, b, i == 0) }
+        val people = listOf("Asha Rao", "Ravi Mehta", "Home", "Office", "Mum", "Garage").map { Person(it, "100") }
+        fun going(at: Double): Trek { val g = Guide(Delhi.route); val p = Delhi.route.pointAt(at); g.update(p.lat, p.lon, 12f, SpeedUnit.Kmh); return Trek.Going(Delhi.route, g.progress) }
+        val glow: ImageBitmap by lazy { com.helm.launcher.system.ArtLight.glow(art.asAndroidBitmap()).asImageBitmap() }
+        val sample = HelmConfig(onboarded = true, weatherEnabled = true, places = listOf(Place("Home", "x"), Place("Work", "y")), people = people)
         val apps = listOf("Maps", "Radio", "Music", "Phone", "Video", "Browser", "Camera", "Files", "Gallery", "Equaliser", "Weather", "Podcasts", "Calendar", "Tyre pressure", "Dashcam", "Settings", "Bluetooth", "Notes")
             .map { AppInfo(it, "pkg.$it", it) }
         private val colors = listOf(0xFF3E7BFA, 0xFFE8554E, 0xFF2FA866, 0xFF8E5BE8, 0xFFE79A2B, 0xFF1FA7B8)
@@ -129,7 +186,6 @@ open class FakeCockpit(override val config: HelmConfig = sample, private val pla
 }
 
 object NoHome : HomeActions {
-    override fun openApps() = Unit
     override fun openSettings() = Unit
     override fun startEditing() = Unit
     override fun stopEditing() = Unit
@@ -138,7 +194,7 @@ object NoHome : HomeActions {
     override fun removePage(index: Int) = Unit
     override fun undo() = Unit
     override fun changePage(index: Int, change: (Page) -> Page?) = Unit
-    override fun dockMenu(key: String) = Unit
+    override fun appMenu(app: AppInfo) = Unit
 }
 
 object NoSettings : SettingsActions {
@@ -150,6 +206,7 @@ object NoSettings : SettingsActions {
     override fun requestLocation() = Unit
     override fun requestMedia() = Unit
     override fun requestBrightness() = Unit
+    override fun requestOnTop() = Unit
     override fun editPlaces() = Unit
     override fun pickNavApp() = Unit
     override fun pickMusicApp() = Unit
@@ -175,7 +232,7 @@ abstract class Shots {
     private var body by mutableStateOf<(@Composable () -> Unit)?>(null)
     private var started = false
 
-    protected fun shot(name: String, theme: HelmTheme, content: @Composable () -> Unit) {
+    protected fun shot(name: String, theme: HelmTheme, mapped: Boolean = false, content: @Composable () -> Unit) {
         body = {
             val s = LocalConfiguration.current
             val auto = (minOf(s.screenWidthDp, s.screenHeightDp) / 720f).coerceIn(1f, 1.7f)
@@ -185,74 +242,108 @@ abstract class Shots {
         }
         if (!started) { started = true; rule.setContent { body?.invoke() } }
         // The backdrop is painted on a worker thread, so give it a moment to land.
-        rule.waitForIdle(); Thread.sleep(120); rule.waitForIdle()
+        // The same goes for map tiles.
+        rule.waitForIdle(); settle(120)
+        if (mapped) {
+            // Nothing is drawn here except while a picture is taken, and drawing is what asks for tiles: take one, wait, take the real one.
+            rule.onRoot().captureRoboImage("build/tmp/tests/first.png")
+            var quiet = 0; val end = System.currentTimeMillis() + 20_000
+            while (quiet < 4 && System.currentTimeMillis() < end) { settle(40); quiet = if (FakeCockpit.store.idle) quiet + 1 else 0 }
+            check(quiet == 4) { "$name: the map never came to rest" }
+        }
         rule.onRoot().captureRoboImage("build/shots/$name.png")
+    }
+
+    private fun settle(ms: Long) { Thread.sleep(ms); org.robolectric.shadows.ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS); rule.waitForIdle() }
+
+    protected fun cabin(name: String, theme: HelmTheme, space: Space, form: FormFactor, k: FakeCockpit = FakeCockpit(), moving: Boolean = false, before: (FakeCockpit) -> Unit = {}) {
+        before(k)
+        shot(name, theme, space == Space.Map || form == FormFactor.UltraWide) {
+            androidx.compose.runtime.key(name) {
+                val pages = LayoutPreset.Cockpit.pages(form, k.config.driverSide)
+                CockpitScreen(k, rememberMapState(k), space, pages, form, rememberPagerState { pages.size }, false, false, moving, FakeCockpit.apps, NoHome)
+                k.call()?.let { Box(Modifier.fillMaxSize().padding(16.dp), androidx.compose.ui.Alignment.BottomCenter) { CallCard(k, it) } }
+            }
+        }
     }
 
     protected fun home(name: String, theme: HelmTheme, preset: LayoutPreset, form: FormFactor, k: FakeCockpit = FakeCockpit(), page: Int = 0, editing: Boolean = false) = shot(name, theme) {
         val pages = preset.pages(form, k.config.driverSide)
-        HomeScreen(k, pages, form, rememberPagerState(page) { pages.size }, editing, true, NoHome)
+        androidx.compose.runtime.key(name) { CockpitScreen(k, rememberMapState(k), Space.Board, pages, form, rememberPagerState(page) { pages.size }, editing, true, false, FakeCockpit.apps, NoHome) }
     }
 }
 
+private val ringing = Call("c", "dialer", "Asha Rao", "Incoming call", 0L, android.app.PendingIntent.getActivity(androidx.test.core.app.ApplicationProvider.getApplicationContext(), 1, android.content.Intent("a"), android.app.PendingIntent.FLAG_IMMUTABLE), android.app.PendingIntent.getActivity(androidx.test.core.app.ApplicationProvider.getApplicationContext(), 2, android.content.Intent("b"), android.app.PendingIntent.FLAG_IMMUTABLE), null)
+
+/** Every theme in the two places a driver spends the day. */
 class ThemeShotsA : Shots() {
-    @Test fun themes() = Themes.all.take(8).forEach { home("theme-${it.id}", it, LayoutPreset.Cockpit, FormFactor.Landscape) }
+    @Test fun themes() = Themes.all.take(4).forEach { cabin("theme-${it.id}", it, Space.Map, FormFactor.Landscape, FakeCockpit(journey = FakeCockpit.going(900.0))); cabin("music-${it.id}", it, Space.Music, FormFactor.Landscape) }
 }
 
 class ThemeShotsB : Shots() {
-    @Test fun themes() = Themes.all.drop(8).forEach { home("theme-${it.id}", it, LayoutPreset.Cockpit, FormFactor.Landscape) }
+    @Test fun themes() = Themes.all.drop(4).forEach { cabin("theme-${it.id}", it, Space.Map, FormFactor.Landscape, FakeCockpit(journey = FakeCockpit.going(900.0))); cabin("music-${it.id}", it, Space.Music, FormFactor.Landscape) }
 }
 
-class LayoutShots : Shots() {
-    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
-    fun small() {
-        LayoutPreset.entries.forEach { home("small-${it.name}", Themes.byId("plumbline"), it, FormFactor.Landscape) }
-        home("small-page2", Themes.byId("rally"), LayoutPreset.Navigator, FormFactor.Landscape, page = 1)
+class BoardShots : Shots() {
+    @Test fun themes() = Themes.all.forEach { home("board-${it.id}", it, LayoutPreset.Cockpit, FormFactor.Landscape) }
+
+    @Test fun states() {
+        home("state-editing", Themes.byId("obsidian"), LayoutPreset.Control, FormFactor.Landscape, editing = true)
+        home("state-first-run", Themes.byId("titanium"), LayoutPreset.Control, FormFactor.Landscape, FakeCockpit(HelmConfig(), granted = false))
+        home("state-parked", Themes.byId("porcelain"), LayoutPreset.Control, FormFactor.Landscape, FakeCockpit(speed = null))
+        home("state-next-turn", Themes.byId("porcelain"), LayoutPreset.Navigator, FormFactor.Landscape, FakeCockpit(turn = NextTurn("maps", "350 m", "Turn right onto Ring Road", "18 min · 9.4 km · 14:47", null)))
     }
+}
 
-    @Test @Config(qualifiers = "w1280dp-h480dp-land-mdpi")
-    fun ultraWide() = LayoutPreset.entries.forEach { home("wide-${it.name}", Themes.byId("horizon"), it, FormFactor.UltraWide) }
-
-    @Test @Config(qualifiers = "w768dp-h1024dp-port-mdpi")
-    fun portrait() = LayoutPreset.entries.forEach { home("tall-${it.name}", Themes.byId("gridstone"), it, FormFactor.Portrait) }
-
-    /** The cheapest units still sold: 800x480 and a phone-like density that would shrink everything. */
-    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi")
-    fun tiny() {
-        LayoutPreset.entries.forEach { home("tiny-${it.name}", Themes.byId("concrete_night"), it, FormFactor.Landscape) }
-        home("tiny-editing", Themes.byId("velvet"), LayoutPreset.Cockpit, FormFactor.Landscape, editing = true)
+/** All five spaces on every shape of screen Helm supports. */
+class SizeShots : Shots() {
+    private fun all(name: String, theme: String, form: FormFactor) = Themes.byId(theme).let { t ->
+        Space.entries.forEach { cabin("$name-${it.name}", t, it, form) }
+        cabin("$name-Guiding", t, Space.Map, form, FakeCockpit(journey = FakeCockpit.going(900.0)))
     }
-
-    @Test @Config(qualifiers = "w768dp-h1024dp-port-mdpi")
-    fun portraitEditing() = home("tall-editing", Themes.byId("horizon"), LayoutPreset.Control, FormFactor.Portrait, editing = true)
-
-    @Test @Config(qualifiers = "w2000dp-h1200dp-land-mdpi")
-    fun big() = home("big-Control", Themes.byId("veil"), LayoutPreset.Control, FormFactor.Landscape)
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun small() = all("small", "obsidian", FormFactor.Landscape)
+    @Test @Config(qualifiers = "w1280dp-h480dp-land-mdpi") fun ultraWide() = all("wide", "aurora", FormFactor.UltraWide)
+    @Test @Config(qualifiers = "w1920dp-h720dp-land-mdpi") fun ultraWideBig() = all("widebig", "heritage", FormFactor.UltraWide)
+    @Test @Config(qualifiers = "w768dp-h1024dp-port-mdpi") fun portrait() = all("tall", "titanium", FormFactor.Portrait)
+    /** The cheapest units still sold. */
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi") fun tiny() = all("tiny", "apex", FormFactor.Landscape)
+    @Test @Config(qualifiers = "w1000dp-h600dp-land-xhdpi") fun big() = cabin("big-Map", Themes.byId("dune"), Space.Map, FormFactor.Landscape)
 }
 
 class PanelShots : Shots() {
-    private val access = Access(home = false, location = true, media = false, brightness = false, mediaBlocked = false)
+    private val access = Access(home = false, location = true, media = false, brightness = false, onTop = false, mediaBlocked = false)
 
     private fun panel(name: String, theme: HelmTheme, content: @Composable () -> Unit) = shot(name, theme) { Overlay(name, false, content) }
 
     @Test fun panels() {
-        val t = Themes.byId("plumbline")
+        val t = Themes.byId("obsidian")
         val c = FakeCockpit.sample
-        panel("panel-apps", t) { DrawerScreen(FakeCockpit(), FakeCockpit.apps, emptySet(), false, {}, {}) }
-        for (p in SettingsPage.entries) panel("panel-settings-${p.name}", t) { SettingsScreen(p, {}, c, FormFactor.Landscape, true, false, access, { it }, NoSettings, {}) }
-        panel("panel-locked", t) { SettingsScreen(SettingsPage.Look, {}, c, FormFactor.Landscape, true, true, access, { it }, NoSettings, {}) }
+        for (p in SettingsPage.entries) panel("panel-settings-${p.name}", t) { SettingsScreen(p, {}, c, FormFactor.Landscape, true, false, access, { it }, NoSettings) {} }
+        panel("panel-locked", t) { SettingsScreen(SettingsPage.Look, {}, c, FormFactor.Landscape, true, true, access, { it }, NoSettings) {} }
+        shot("panel-gallery", t) { Box(Modifier.fillMaxSize().padding(24.dp)) { ThemeGallery("obsidian", Themes.all) {} } }
     }
 
     @Test fun setup() {
-        for (i in 0..3) panel("setup-$i", Themes.byId("horizon")) { androidx.compose.runtime.key(i) { SetupScreen(FakeCockpit.sample, FormFactor.Landscape, true, access, NoSettings, i) {} } }
+        for (i in 0..3) panel("setup-$i", Themes.byId("aurora")) { androidx.compose.runtime.key(i) { SetupScreen(FakeCockpit.sample, FormFactor.Landscape, true, access, NoSettings, i) {} } }
+        panel("setup-portrait", Themes.byId("apex")) { Box(Modifier.width(600.dp)) { SetupScreen(HelmConfig(), FormFactor.Portrait, true, access, NoSettings) {} } }
+        val on = Access(home = true, location = true, media = true, brightness = true, onTop = true, mediaBlocked = false)
+        panel("setup-all-on", Themes.byId("dune")) { SetupScreen(FakeCockpit.sample, FormFactor.Landscape, true, on, NoSettings) {} }
     }
 
-    @Test fun states() {
-        val rally = Themes.byId("rally")
-        home("state-editing", Themes.byId("plumbline"), LayoutPreset.Control, FormFactor.Landscape, editing = true)
-        home("state-first-run", Themes.byId("tidepool"), LayoutPreset.Control, FormFactor.Landscape, FakeCockpit(HelmConfig(), granted = false))
-        home("state-speeding", rally, LayoutPreset.Cockpit, FormFactor.Landscape, FakeCockpit(FakeCockpit.sample.copy(speedAlert = 60, driverSide = Side.Right)))
-        home("state-no-gps", Themes.byId("blueprint"), LayoutPreset.Cockpit, FormFactor.Landscape, FakeCockpit(speed = null, playing = false))
-        home("state-next-turn", Themes.byId("concrete"), LayoutPreset.Navigator, FormFactor.Landscape, FakeCockpit(turn = NextTurn("maps", "350 m", "Turn right onto Ring Road", "18 min · 9.4 km · 14:47", null)))
+    @Test fun moments() {
+        val o = Themes.byId("obsidian")
+        cabin("moment-route", o, Space.Map, FormFactor.Landscape, FakeCockpit(journey = Trek.Ready(Delhi.route)))
+        cabin("moment-search", o, Space.Map, FormFactor.Landscape, before = { it.desk.open("amenity:fuel") })
+        cabin("moment-call", Themes.byId("heritage"), Space.Map, FormFactor.Landscape, FakeCockpit(ringing = ringing))
+        cabin("moment-phone-moving", o, Space.Phone, FormFactor.Landscape, moving = true)
+        cabin("moment-phone-day", Themes.byId("porcelain"), Space.Phone, FormFactor.Landscape)
+        cabin("moment-speeding", Themes.byId("apex"), Space.Map, FormFactor.Landscape, FakeCockpit(FakeCockpit.sample.copy(speedAlert = 60, driverSide = Side.Right)))
+        cabin("moment-first-run", Themes.byId("titanium"), Space.Map, FormFactor.Landscape, FakeCockpit(HelmConfig(), granted = false))
+        val parked = FakeCockpit(speed = null)
+        cabin("moment-parked", Themes.byId("apex"), Space.Map, FormFactor.Landscape, parked)
+        cabin("moment-parked-gold", Themes.byId("heritage"), Space.Music, FormFactor.Landscape, parked)
+        cabin("moment-parked-tall", o, Space.Map, FormFactor.Portrait, parked)
+        shot("moment-starting", Themes.byId("apex")) { com.helm.launcher.ui.StartingSong(FakeCockpit(), FakeCockpit.favourites.first()) }
+        cabin("moment-no-music", Themes.byId("dune"), Space.Music, FormFactor.Landscape, FakeCockpit(playing = false))
     }
 }

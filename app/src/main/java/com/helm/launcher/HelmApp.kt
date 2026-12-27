@@ -17,31 +17,58 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.helm.launcher.data.ConfigStore
+import com.helm.launcher.data.Words
+import com.helm.launcher.map.Navigator
+import com.helm.launcher.map.OfflineMap
+import com.helm.launcher.map.OnlineTiles
+import com.helm.launcher.map.TileStore
+import com.helm.launcher.map.Trek
+import com.helm.launcher.map.Voice
+import com.helm.launcher.system.Comms
 import com.helm.launcher.system.AppsRepo
 import com.helm.launcher.system.Controls
 import com.helm.launcher.system.DriveRepo
 import com.helm.launcher.system.MediaRepo
 import com.helm.launcher.system.NextTurn
+import com.helm.launcher.system.Plays
+import com.helm.launcher.system.Updates
 import com.helm.launcher.system.WeatherRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Everything long-lived, built once. Small enough that a dependency-injection library would only slow the start. */
 class AppGraph(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val store = ConfigStore(context, scope)
     val drive = DriveRepo(context, scope)
-    val media = MediaRepo(context, scope)
+    val plays = Plays(context, scope)
+    val media = MediaRepo(context, scope, plays) { store.config.value.musicApp }
     val apps = AppsRepo(context, scope)
     val weather = WeatherRepo(context)
     val controls = Controls(context)
     val nextTurn = MutableStateFlow<NextTurn?>(null)
+    val comms = Comms(context)
+    val voice = Voice(context)
+    private val online = OnlineTiles(context) { store.config.value.mapOnline }
+    val tiles = TileStore(context, scope, online)
+    val offline = OfflineMap(scope, online)
+    val updates = Updates(context, scope) { store.config.value.updateNews }
+    val nav = Navigator(scope, drive.state, store.config, voice)
     val widgetManager: AppWidgetManager? = runCatching { AppWidgetManager.getInstance(context) }.getOrNull()
     val widgetHost = AppWidgetHost(context, 1)
     /** Set once per process so "start with the car" apps open once per boot, not on every Home press. */
     var autoStarted = false
+
+    init {
+        // Before the first screen is drawn, so it never flashes up in the other language.
+        Words.use(store.config.value.language)
+        scope.launch { store.config.map { it.language }.distinctUntilChanged().collect(Words::use) }
+    }
 }
 
 class HelmApp : Application() {
@@ -57,7 +84,7 @@ class HelmApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) graph.apps.trim()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) { graph.apps.trim(); graph.tiles.trim() }
     }
 }
 
@@ -70,10 +97,10 @@ class TripService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(NotificationChannel(CHANNEL, "Trip recording", NotificationManager.IMPORTANCE_LOW))
+                .createNotificationChannel(NotificationChannel(CHANNEL, Words.tr("Trip recording"), NotificationManager.IMPORTANCE_LOW))
         }
         val note: Notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_helm).setContentTitle("Recording your trip").setOngoing(true).setSilent(true).build()
+            .setSmallIcon(R.drawable.ic_stat_helm).setContentTitle(if (graph.nav.trek.value is Trek.Going) Words.tr("Guiding you") else Words.tr("Recording your trip")).setOngoing(true).setSilent(true).build()
         val started = runCatching {
             ServiceCompat.startForeground(this, 1, note, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
         }.isSuccess

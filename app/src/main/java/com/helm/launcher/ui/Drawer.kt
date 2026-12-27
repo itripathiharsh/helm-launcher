@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -59,7 +61,7 @@ fun PanelHeader(title: String, onBack: () -> Unit, trailing: @Composable () -> U
 }
 
 @Composable
-fun DrawerScreen(k: Cockpit, apps: List<AppInfo>, hidden: Set<String>, moving: Boolean, onMenu: (AppInfo) -> Unit, onClose: () -> Unit) {
+fun AppsSpace(k: Cockpit, apps: List<AppInfo>, hidden: Set<String>, moving: Boolean, onMenu: (AppInfo) -> Unit, modifier: Modifier = Modifier) {
     val t = LocalHelm.current
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -68,28 +70,39 @@ fun DrawerScreen(k: Cockpit, apps: List<AppInfo>, hidden: Set<String>, moving: B
         val q = query.trim()
         apps.filter { a -> if (q.isEmpty()) a.key !in hidden else a.label.contains(q, ignoreCase = true) }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp).imePadding()) {
-        PanelHeader(if (searching) "" else "Apps", onClose) {
-            if (searching) TextEntry(query, "Search apps", Modifier.width(420.dp), focus = true) { query = it }
+    val pinned = k.dockApps
+    Column(modifier.fillMaxSize().tileBody(t).padding(horizontal = 16.dp).imePadding()) {
+        Row(Modifier.fillMaxWidth().height(88.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (searching) TextEntry(query, "Search apps", Modifier.weight(1f), focus = true) { query = it } else HText("Apps", t.title(32.sp), Modifier.weight(1f).padding(start = 10.dp))
             IconButton(if (searching) Icon.Close else Icon.Search, if (searching) "Stop searching" else if (moving) "Search is available when parked" else "Search", enabled = !moving) {
                 searching = !searching; query = ""
             }
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { HText(if (query.isBlank()) "Loading apps" else "No app called \"$query\"", t.body(color = t.colors.muted)) }
-        LazyVerticalGrid(
-            GridCells.Adaptive(156.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        else LazyVerticalGrid(
+            GridCells.Adaptive(142.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(shown, key = { it.key }, contentType = { 0 }) { app ->
-                Column(
-                    Modifier.fillMaxWidth().height(152.dp).tap(app.label, onLong = { onMenu(app) }) { k.launch(app) }.padding(8.dp),
-                    Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-                ) {
-                    AppIcon(app, 76.dp, k)
-                    HText(app.label, t.label(20.sp, t.colors.text))
-                }
+            if (query.isBlank() && pinned.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Label("Pinned", Modifier.padding(start = 10.dp)) }
+                items(pinned, key = { "pin " + it.key }, contentType = { 0 }) { AppCell(k, it, true, onMenu) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Label("All apps", Modifier.padding(start = 10.dp, top = 10.dp)) }
             }
+            items(shown, key = { it.key }, contentType = { 0 }) { AppCell(k, it, false, onMenu) }
         }
+    }
+}
+
+@Composable
+private fun AppCell(k: Cockpit, app: AppInfo, raised: Boolean, onMenu: (AppInfo) -> Unit) {
+    val t = LocalHelm.current
+    Column(
+        Modifier.fillMaxWidth().height(146.dp).tap(app.label, onLong = { onMenu(app) }) { k.launch(app) }
+            .background(if (raised) t.colors.surfaceHigh.copy(alpha = 0.6f) else t.colors.surfaceHigh.copy(alpha = 0f), t.smallShape).padding(8.dp),
+        Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        AppIcon(app, 76.dp, k)
+        Plain(app.label, t.body(19.sp))
     }
 }
 
@@ -100,7 +113,7 @@ fun TextEntry(value: String, hint: String, modifier: Modifier = Modifier, focus:
     val requester = remember { FocusRequester() }
     if (focus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
     BasicTextField(
-        value, onChange, modifier.heightIn(min = 68.dp).focusRequester(requester).semantics { contentDescription = hint },
+        value, onChange, modifier.heightIn(min = 68.dp).focusRequester(requester).semantics { contentDescription = Words.tr(hint) },
         textStyle = t.body(24.sp), singleLine = true, cursorBrush = SolidColor(c.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         decorationBox = { field ->
             Box(Modifier.background(c.surfaceHigh, t.smallShape).padding(horizontal = 20.dp, vertical = 16.dp), Alignment.CenterStart) {
@@ -113,21 +126,21 @@ fun TextEntry(value: String, hint: String, modifier: Modifier = Modifier, focus:
 
 /** Centre dialog. Drawn in the same window, so it opens instantly and never fights the system bars. */
 @Composable
-fun Sheet(title: String, onClose: () -> Unit, detail: String? = null, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(title: String, onClose: () -> Unit, detail: String? = null, wide: Boolean = false, plain: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val t = LocalHelm.current
     BackHandler(onBack = onClose)
     BoxWithConstraints(
         Modifier.fillMaxSize().background(t.colors.bg.copy(alpha = 0.78f)).pointerInput(Unit) { detectTapGestures { onClose() } }.padding(24.dp).imePadding(),
         Alignment.Center,
     ) {
-        val solid = t.copy(tileOpacity = 1f, tile = if (t.tile == com.helm.launcher.theme.TileStyle.Bare) com.helm.launcher.theme.TileStyle.Filled else t.tile)
+        val solid = t.copy(tileOpacity = 1f, tile = if (t.tile == com.helm.launcher.theme.TileStyle.Bare) com.helm.launcher.theme.TileStyle.Glass else t.tile)
         Column(
             Modifier.widthIn(max = if (wide) 980.dp else 620.dp).fillMaxWidth().heightIn(max = maxHeight).tileBody(solid)
                 .pointerInput(Unit) { detectTapGestures { } }.padding(24.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    HText(title, t.title(28.sp), maxLines = 2)
+                    if (plain) Plain(title, t.title(28.sp), maxLines = 2) else HText(title, t.title(28.sp), maxLines = 2)
                     if (detail != null) HText(detail, t.label(20.sp), maxLines = 4)
                 }
                 IconButton(Icon.Close, "Close", onClick = onClose)

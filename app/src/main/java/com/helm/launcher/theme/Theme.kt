@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -21,24 +22,35 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.helm.launcher.R
 import com.helm.launcher.data.ThemeTweaks
+import com.helm.launcher.map.Ink
 
 enum class GaugeStyle(val title: String) {
-    Arc("Thin arc"), Needle("Needle dial"), Segments("Segments"), HalfDisc("Half disc"), Level("Liquid level"), Strip("Rev strip"),
-    Ring("Glow ring"), Tape("Sliding tape"), Bar("Bold bar"), Blocks("Blocks"), TwinArcs("Twin arcs"), Digits("Number only"),
+    Arc("Fine arc"), Needle("Chronograph"), Ring("Glow ring"), Strip("Rev strip"), HalfDisc("Half dial"), Segments("Segments"), Digits("Number only"),
 }
 
 enum class ClockStyle(val title: String) {
-    Line("One line"), Analogue("Analogue"), Stacked("Stacked"), Heavy("Heavy"), Framed("Framed"), Hands("Hands only"), Airy("Airy"),
+    Line("One line"), Analogue("Analogue"), Stacked("Stacked"), Hands("Hands only"), Airy("Centred"),
 }
 
 enum class BackdropStyle(val title: String) {
-    Hairlines("Hairlines"), Vignette("Warm glow"), Flat("Plain"), Paper("Paper layers"), Waves("Waves"), Stripe("Rally stripe"),
-    Mesh("Soft aurora"), Grid("Drawing grid"), Split("Two-tone"), Horizon("Living horizon"),
+    Studio("Studio light"), Vignette("Warm glow"), Carbon("Carbon weave"), Mesh("Aurora"), Dunes("Dunes"), Horizon("Living horizon"), Flat("Plain"),
 }
 
-enum class TileStyle { Filled, Outline, Glass, Bare, Raised }
+/** What the panels are made of. */
+enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare }
 
-enum class CornerStyle { Round, Cut, Arch, Sheet, Slant }
+enum class CornerStyle { Round, Cut, Slant }
+
+/** The map is drawn in the theme's own colours, so it belongs to the dashboard instead of sitting on it. */
+@Immutable
+data class MapPalette(
+    val id: String, val land: Color, val water: Color, val park: Color, val building: Color, val casing: Color,
+    val small: Color, val mid: Color, val major: Color, val motorway: Color, val rail: Color,
+    val label: Color, val place: Color, val halo: Color, val haze: Color,
+    val route: Color, val routeEdge: Color, val routeDone: Color, val puck: Color,
+) {
+    fun road(ink: Ink): Color = when (ink) { Ink.Motorway -> motorway; Ink.Major -> major; Ink.Mid -> mid; else -> small }
+}
 
 @Immutable
 data class HelmColors(
@@ -54,20 +66,18 @@ data class HelmType(
     val display: FontFamily, val body: FontFamily,
     val displayWeight: FontWeight = FontWeight.Medium, val bodyWeight: FontWeight = FontWeight.Medium,
     val tracking: Float = 0f, val capsLabels: Boolean = false,
-    /** Space to remove after the clock's colon, in em. One fixed-width face pushes its colon to the left of a digit-wide cell. */
-    val colonTuck: Float = 0f,
 )
 
 @Immutable
 data class HelmTheme(
     val id: String, val name: String, val mood: String, val colors: HelmColors, val type: HelmType,
     val backdrop: BackdropStyle, val tile: TileStyle, val corner: CornerStyle, val radius: Float,
-    val gauge: GaugeStyle, val clock: ClockStyle, val iconStroke: Float = 2f, val gap: Float = 12f,
+    val gauge: GaugeStyle, val clock: ClockStyle, val map: MapPalette, val iconStroke: Float = 2f, val gap: Float = 12f,
     val textScale: Float = 1f, val tileOpacity: Float = 1f,
 ) {
     val shape: Shape = HelmShape(corner, radius)
     /** Same shape language at control size. */
-    val smallShape: Shape = HelmShape(if (corner == CornerStyle.Arch || corner == CornerStyle.Sheet) CornerStyle.Round else corner, radius * 0.6f)
+    val smallShape: Shape = HelmShape(corner, radius * 0.62f)
 
     fun number(size: TextUnit, color: Color = colors.text) = TextStyle(
         color = color, fontSize = size, lineHeight = 1.0.em, fontFamily = type.display, fontWeight = type.displayWeight,
@@ -84,6 +94,7 @@ data class HelmTheme(
 
     fun with(t: ThemeTweaks): HelmTheme = copy(
         colors = t.accent?.let { a -> colors.copy(primary = legibleAccent(Color(a or 0xFF000000L), colors)) } ?: colors,
+        map = t.accent?.let { a -> map.copy(route = legibleAccent(Color(a or 0xFF000000L), colors)) } ?: map,
         backdrop = BackdropStyle.entries.firstOrNull { it.name == t.backdrop } ?: backdrop,
         gauge = GaugeStyle.entries.firstOrNull { it.name == t.gauge } ?: gauge,
         clock = ClockStyle.entries.firstOrNull { it.name == t.clock } ?: clock,
@@ -101,10 +112,8 @@ data class HelmShape(val corner: CornerStyle, val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val max = size.minDimension / 2f
         val r = (radius * density.density).coerceIn(0f, max)
-        val small = (minOf(8f, radius) * density.density).coerceIn(0f, max)
         return when (corner) {
             CornerStyle.Round -> rounded(size, r, r, r, r)
-            CornerStyle.Arch, CornerStyle.Sheet -> rounded(size, r, r, small, small)
             CornerStyle.Cut -> Outline.Generic(Path().apply {
                 moveTo(r, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height - r); lineTo(size.width - r, size.height)
                 lineTo(0f, size.height); lineTo(0f, r); close()
@@ -166,103 +175,89 @@ object Themes {
     private fun c(bg: Long, surface: Long, high: Long, primary: Long, second: Long, text: Long, muted: Long, outline: Long, danger: Long) =
         HelmColors(Color(bg), Color(surface), Color(high), Color(primary), Color(second), Color(text), Color(muted), Color(outline), Color(danger))
 
+    private fun map(
+        id: String, land: Long, water: Long, park: Long, building: Long, casing: Long, small: Long, mid: Long, major: Long, motorway: Long,
+        label: Long, place: Long, route: Long, edge: Long, done: Long, puck: Long = 0xFFFFFFFF,
+    ) = MapPalette(
+        id, Color(land), Color(water), Color(park), Color(building), Color(casing), Color(small), Color(mid), Color(major), Color(motorway), lerp(Color(land), Color(label), 0.28f),
+        Color(label), Color(place), Color(land), Color(land), Color(route), Color(edge), Color(done), Color(puck),
+    )
+
     val all: List<HelmTheme> = listOf(
         HelmTheme(
-            "plumbline", "Plumbline", "Calm and exact",
-            c(0xFF0B0E11, 0xFF14191E, 0xFF1F262D, 0xFF7FD1C7, 0xFFE3B778, 0xFFEEF2F4, 0xFFA3AFB8, 0xFF5F6D78, 0xFFFF7A6B),
-            HelmType(Fonts.manrope, Fonts.manrope, FontWeight(300), tracking = -0.02f),
-            BackdropStyle.Hairlines, TileStyle.Filled, CornerStyle.Round, 20f, GaugeStyle.Arc, ClockStyle.Line, 1.75f, 12f,
+            "obsidian", "Obsidian", "Black glass, white light",
+            c(0xFF08090B, 0xFF13151A, 0xFF22252C, 0xFFF1F3F6, 0xFF6DB0FF, 0xFFF4F6F8, 0xFF9DA5B0, 0xFF3C424C, 0xFFFF6F61),
+            HelmType(Fonts.manrope, Fonts.manrope, FontWeight(300), tracking = -0.035f),
+            BackdropStyle.Studio, TileStyle.Glass, CornerStyle.Round, 30f, GaugeStyle.Arc, ClockStyle.Line,
+            map("obsidian", 0xFF0E1014, 0xFF14202E, 0xFF12181A, 0xFF171A20, 0xFF0A0C0F, 0xFF23272F, 0xFF2D323C, 0xFF3B424E, 0xFF515A69, 0xFFA2ABB8, 0xFFE4E8EE, 0xFF4A9DFF, 0xFFD6E9FF, 0xFF3A4350),
+            1.75f,
         ),
         HelmTheme(
-            "horizon", "Horizon", "The sky outside, on your dash",
-            c(0xFF0A1220, 0xFF111B2C, 0xFF1D2A40, 0xFFFFC38A, 0xFF9CC4FF, 0xFFF3F5FA, 0xFFB1BCD0, 0xFF66758F, 0xFFFF8276),
-            HelmType(Fonts.sora, Fonts.manrope, FontWeight(300), tracking = -0.03f),
-            BackdropStyle.Horizon, TileStyle.Glass, CornerStyle.Round, 26f, GaugeStyle.Ring, ClockStyle.Airy, 1.75f, 14f,
-        ),
-        HelmTheme(
-            "rally", "Night Rally", "Sharp and sporty",
-            c(0xFF101010, 0xFF1B1B1B, 0xFF292929, 0xFFFFC53D, 0xFFF2F2F2, 0xFFFAFAF7, 0xFFB0B0AA, 0xFF707070, 0xFFFF6B5E),
-            HelmType(Fonts.saira, Fonts.saira, FontWeight(600), FontWeight(500), tracking = -0.01f, capsLabels = true),
-            BackdropStyle.Stripe, TileStyle.Filled, CornerStyle.Slant, 18f, GaugeStyle.Strip, ClockStyle.Line, 2.25f, 8f,
-        ),
-        HelmTheme(
-            "ember", "Ember Coil", "Warm analogue dials",
-            c(0xFF0D0806, 0xFF18100C, 0xFF251913, 0xFFFF9E4A, 0xFFE0B08A, 0xFFF7E6D8, 0xFFB89F8E, 0xFF7A6353, 0xFFFF6F61),
+            "heritage", "Heritage", "British green, brass and cream",
+            c(0xFF08120E, 0xFF0F1D17, 0xFF1B2F27, 0xFFE7C588, 0xFFA8C3A0, 0xFFF7EEDB, 0xFFAFB59F, 0xFF41574B, 0xFFFF8272),
             HelmType(Fonts.barlowSemi, Fonts.barlow, FontWeight.Medium),
-            BackdropStyle.Vignette, TileStyle.Raised, CornerStyle.Round, 32f, GaugeStyle.Needle, ClockStyle.Analogue, 2f, 12f,
+            BackdropStyle.Vignette, TileStyle.Leather, CornerStyle.Round, 26f, GaugeStyle.Needle, ClockStyle.Analogue,
+            map("heritage", 0xFF0D1A15, 0xFF12302F, 0xFF13271D, 0xFF14241D, 0xFF08110D, 0xFF22362D, 0xFF2D4438, 0xFF4E5C45, 0xFF7E7550, 0xFFB4BBA2, 0xFFF1E6CC, 0xFFF0C26B, 0xFFFFF3D9, 0xFF4B5545, 0xFFFFF6E3),
         ),
         HelmTheme(
-            "gridstone", "Gridstone", "Bold blocks, big numbers",
-            c(0xFF16181B, 0xFF212429, 0xFF2D3138, 0xFFC6F04F, 0xFF8FB8FF, 0xFFF4F5F6, 0xFFABB1BA, 0xFF69717D, 0xFFFF7B72),
-            HelmType(Fonts.grotesk, Fonts.grotesk, FontWeight(700), FontWeight(500), tracking = -0.04f),
-            BackdropStyle.Flat, TileStyle.Filled, CornerStyle.Round, 4f, GaugeStyle.Segments, ClockStyle.Stacked, 2.5f, 8f,
+            "apex", "Apex", "Carbon, red line, race type",
+            c(0xFF0A0A0B, 0xFF151517, 0xFF26262A, 0xFFFF5A47, 0xFFF4F4F5, 0xFFFAFAFA, 0xFFA9A9B0, 0xFF47474E, 0xFFFFC24A),
+            HelmType(Fonts.saira, Fonts.saira, FontWeight(600), FontWeight(500), tracking = -0.015f, capsLabels = true),
+            BackdropStyle.Carbon, TileStyle.Carbon, CornerStyle.Slant, 24f, GaugeStyle.Strip, ClockStyle.Line,
+            map("apex", 0xFF111113, 0xFF191D24, 0xFF161817, 0xFF1A1A1D, 0xFF09090A, 0xFF28282C, 0xFF35353A, 0xFF48484F, 0xFF66666F, 0xFFA8A8B0, 0xFFF2F2F3, 0xFFFF4B36, 0xFFFFD9D3, 0xFF4A3A39),
+            2.25f, 10f,
         ),
         HelmTheme(
-            "veil", "Polar Veil", "Airy northern light",
-            c(0xFF0C0D1A, 0xFF161830, 0xFF222545, 0xFF8FE3B5, 0xFFB9A6FF, 0xFFEFF0FA, 0xFFA6A9C9, 0xFF636790, 0xFFFF7D8E),
-            HelmType(Fonts.manrope, Fonts.manrope, FontWeight(300), tracking = -0.03f),
-            BackdropStyle.Mesh, TileStyle.Glass, CornerStyle.Round, 32f, GaugeStyle.Ring, ClockStyle.Airy, 1.75f, 16f,
+            "aurora", "Aurora", "Northern light over deep blue",
+            c(0xFF0A0B1C, 0xFF14162F, 0xFF23264A, 0xFF8DF0C4, 0xFFB7A2FF, 0xFFF1F1FC, 0xFFA9ACD0, 0xFF454A78, 0xFFFF8196),
+            HelmType(Fonts.sora, Fonts.manrope, FontWeight(300), tracking = -0.045f),
+            BackdropStyle.Mesh, TileStyle.Glass, CornerStyle.Round, 38f, GaugeStyle.Ring, ClockStyle.Airy,
+            map("aurora", 0xFF101230, 0xFF0F2A4A, 0xFF14243A, 0xFF181A3C, 0xFF0A0B20, 0xFF262A54, 0xFF333868, 0xFF484D88, 0xFF6A66B0, 0xFFA9AEDB, 0xFFECEBFF, 0xFF6DF2B8, 0xFFE2FFF2, 0xFF3D4672),
+            1.75f, 14f,
         ),
         HelmTheme(
-            "tidepool", "Tidepool", "Fluid and soft",
-            c(0xFF071318, 0xFF0D1F27, 0xFF163039, 0xFF5CD6E8, 0xFF9BE3B0, 0xFFE6F5F7, 0xFF93B1B8, 0xFF4F7580, 0xFFFF8073),
-            HelmType(Fonts.sora, Fonts.sora, FontWeight(500), FontWeight(400), tracking = -0.02f),
-            BackdropStyle.Waves, TileStyle.Filled, CornerStyle.Round, 44f, GaugeStyle.Level, ClockStyle.Line, 2f, 12f,
+            "titanium", "Titanium", "Machined metal, clear numbers",
+            c(0xFF12151A, 0xFF1D2127, 0xFF2D333B, 0xFF6BE0D2, 0xFFFFC07A, 0xFFF1F4F6, 0xFFA7B1BC, 0xFF4B555F, 0xFFFF8074),
+            HelmType(Fonts.grotesk, Fonts.grotesk, FontWeight(500), FontWeight(500), tracking = -0.045f),
+            BackdropStyle.Studio, TileStyle.Metal, CornerStyle.Cut, 22f, GaugeStyle.Segments, ClockStyle.Line,
+            map("titanium", 0xFF1A1E24, 0xFF20323F, 0xFF1E2828, 0xFF22272E, 0xFF13161B, 0xFF313840, 0xFF3D4650, 0xFF525D69, 0xFF72808E, 0xFFAEB8C2, 0xFFEEF2F5, 0xFF3FE0CC, 0xFFDDFFFA, 0xFF46525C),
+            2f, 10f,
         ),
         HelmTheme(
-            "blueprint", "Blueprint", "Drawn like a plan",
-            c(0xFF0A1A33, 0xFF102447, 0xFF19325E, 0xFF9CC9FF, 0xFFFFD08A, 0xFFEAF2FF, 0xFFA3B8D9, 0xFF5C7AA8, 0xFFFF8A80),
-            HelmType(Fonts.b612, Fonts.b612, FontWeight.Normal, FontWeight.Normal, capsLabels = true),
-            BackdropStyle.Grid, TileStyle.Outline, CornerStyle.Round, 0f, GaugeStyle.Tape, ClockStyle.Framed, 1.75f, 16f,
-        ),
-        HelmTheme(
-            "velvet", "Velvet Lounge", "Late-night listening",
-            c(0xFF160B12, 0xFF23131D, 0xFF33202B, 0xFFF0A6C0, 0xFFD8B46A, 0xFFF8EBF0, 0xFFBFA3AF, 0xFF80606E, 0xFFFF7F6E),
-            HelmType(Fonts.manrope, Fonts.manrope, FontWeight(300), tracking = -0.01f),
-            BackdropStyle.Split, TileStyle.Raised, CornerStyle.Arch, 48f, GaugeStyle.TwinArcs, ClockStyle.Hands, 1.75f, 12f,
-        ),
-        HelmTheme(
-            "phosphor", "Phosphor", "Old terminal, no gimmicks",
-            c(0xFF050805, 0xFF0C120C, 0xFF162016, 0xFF7BE07B, 0xFFE0C060, 0xFFD9F2D9, 0xFF8FB08F, 0xFF4C6E4C, 0xFFFF7566),
-            HelmType(Fonts.b612Mono, Fonts.b612Mono, FontWeight.Normal, FontWeight.Normal, tracking = -0.04f, capsLabels = true, colonTuck = 0.35f),
-            BackdropStyle.Flat, TileStyle.Outline, CornerStyle.Cut, 14f, GaugeStyle.Blocks, ClockStyle.Line, 2f, 10f,
-        ),
-        HelmTheme(
-            "adapt", "Dark Adapt", "Almost nothing, for long nights",
-            c(0xFF000000, 0xFF0E0B0A, 0xFF1C1614, 0xFFF09A4A, 0xFFC98A5A, 0xFFF0D9CC, 0xFFB39282, 0xFF75594E, 0xFFFF5A4A),
+            "nocturne", "Nocturne", "Almost nothing, for long nights",
+            c(0xFF000000, 0xFF0C0907, 0xFF1B1410, 0xFFF0954A, 0xFFC0733F, 0xFFF0D6C4, 0xFFAD8B78, 0xFF3E2E25, 0xFFFF6A58),
             HelmType(Fonts.oxanium, Fonts.oxanium, FontWeight(300), FontWeight(500)),
-            BackdropStyle.Flat, TileStyle.Bare, CornerStyle.Round, 16f, GaugeStyle.Digits, ClockStyle.Line, 1.5f, 12f,
+            BackdropStyle.Flat, TileStyle.Bare, CornerStyle.Round, 22f, GaugeStyle.Digits, ClockStyle.Line,
+            map("nocturne", 0xFF000000, 0xFF0A0D10, 0xFF070604, 0xFF0B0806, 0xFF000000, 0xFF1C140F, 0xFF271B14, 0xFF38271C, 0xFF4F3625, 0xFF94745F, 0xFFD9B8A2, 0xFFE8812F, 0xFF5C2F0E, 0xFF33231A, 0xFFF6DDCB),
+            1.5f,
         ),
         HelmTheme(
-            "paper", "Paper Relief", "Soft daylight",
-            c(0xFFF3EFE6, 0xFFFFFDF7, 0xFFE6E0D2, 0xFF0F5C4D, 0xFF8A3F16, 0xFF1E1B16, 0xFF575145, 0xFF857C6B, 0xFFA81E1E),
-            HelmType(Fonts.sora, Fonts.manrope, FontWeight(400), tracking = -0.03f),
-            BackdropStyle.Paper, TileStyle.Raised, CornerStyle.Sheet, 28f, GaugeStyle.HalfDisc, ClockStyle.Line, 2f, 14f,
+            "porcelain", "Porcelain", "Bright, soft and precise",
+            c(0xFFE6E9EE, 0xFFFFFFFF, 0xFFEDF0F5, 0xFF1450D2, 0xFF0B7F78, 0xFF0F141B, 0xFF4F5966, 0xFFB9C1CC, 0xFFB81222),
+            HelmType(Fonts.manrope, Fonts.manrope, FontWeight(500), tracking = -0.04f),
+            BackdropStyle.Studio, TileStyle.Soft, CornerStyle.Round, 30f, GaugeStyle.Arc, ClockStyle.Line,
+            map("porcelain", 0xFFEEF0F3, 0xFFB4D4EE, 0xFFD3E8D4, 0xFFE2E5EA, 0xFFCDD3DB, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFF1CF, 0xFFFFD98F, 0xFF4E5865, 0xFF161C25, 0xFF1F63F0, 0xFF0C3C9E, 0xFFA3AFC0),
         ),
         HelmTheme(
-            "paper_night", "Paper Night", "Paper Relief after sunset",
-            c(0xFF14120E, 0xFF1E1B16, 0xFF2B2720, 0xFF7CCDB8, 0xFFE8A47C, 0xFFF1ECE0, 0xFFB3AA98, 0xFF756C5C, 0xFFFF7D70),
-            HelmType(Fonts.sora, Fonts.manrope, FontWeight(400), tracking = -0.03f),
-            BackdropStyle.Paper, TileStyle.Raised, CornerStyle.Sheet, 28f, GaugeStyle.HalfDisc, ClockStyle.Line, 2f, 14f,
-        ),
-        HelmTheme(
-            "concrete", "Concrete Day", "Built for direct sun",
-            c(0xFFE4E7EA, 0xFFF7F8F9, 0xFFD3D8DD, 0xFF1D4ED0, 0xFF9A3412, 0xFF14181C, 0xFF474F58, 0xFF6E7883, 0xFFB3141D),
-            HelmType(Fonts.barlow, Fonts.barlow, FontWeight.SemiBold),
-            BackdropStyle.Flat, TileStyle.Outline, CornerStyle.Round, 8f, GaugeStyle.Bar, ClockStyle.Heavy, 2.5f, 12f,
-        ),
-        HelmTheme(
-            "concrete_night", "Concrete Night", "Concrete Day after sunset",
-            c(0xFF101316, 0xFF1A1E23, 0xFF272D34, 0xFF8DB0FF, 0xFFF0A57F, 0xFFEEF1F4, 0xFFA7B0BA, 0xFF66707B, 0xFFFF7B74),
-            HelmType(Fonts.barlow, Fonts.barlow, FontWeight.SemiBold),
-            BackdropStyle.Flat, TileStyle.Outline, CornerStyle.Round, 8f, GaugeStyle.Bar, ClockStyle.Heavy, 2.5f, 12f,
+            "dune", "Dune", "Sunlit sand and copper",
+            c(0xFFEADFCD, 0xFFFFFBF3, 0xFFF3EADB, 0xFFA63E14, 0xFF7A5A12, 0xFF261A10, 0xFF5E4E3E, 0xFFC9B99F, 0xFFAF1420),
+            HelmType(Fonts.sora, Fonts.manrope, FontWeight(400), tracking = -0.045f),
+            BackdropStyle.Dunes, TileStyle.Soft, CornerStyle.Round, 34f, GaugeStyle.HalfDisc, ClockStyle.Line,
+            map("dune", 0xFFF3EADB, 0xFFB5D3D3, 0xFFD9DFB9, 0xFFE8DCC8, 0xFFD5C5AB, 0xFFFFFDF8, 0xFFFFFDF8, 0xFFFFE6BF, 0xFFF7C489, 0xFF66533F, 0xFF2A1D12, 0xFFC4481A, 0xFF7C2807, 0xFFBDA98E),
         ),
     )
 
+    /** Names from Helm 1, so an updated unit opens in the closest new look instead of a random one. */
+    private val renamed = mapOf(
+        "plumbline" to "obsidian", "horizon" to "aurora", "rally" to "apex", "ember" to "heritage", "gridstone" to "titanium", "veil" to "aurora", "tidepool" to "titanium",
+        "blueprint" to "aurora", "velvet" to "heritage", "phosphor" to "heritage", "adapt" to "nocturne", "paper" to "dune", "paper_night" to "heritage", "concrete" to "porcelain", "concrete_night" to "obsidian",
+    )
+
     val default: HelmTheme get() = all[0]
-    fun byId(id: String): HelmTheme = all.firstOrNull { it.id == id } ?: default
+    fun byId(id: String): HelmTheme = all.firstOrNull { it.id == id } ?: all.firstOrNull { it.id == renamed[id] } ?: default
+    fun current(id: String): String = byId(id).id
 
     val accents: List<Long> = listOf(
-        0xFF7FD1C7, 0xFF5CD6E8, 0xFF8DB0FF, 0xFFB9A6FF, 0xFFF0A6C0, 0xFFFF7A6B, 0xFFFF9E4A, 0xFFFFC53D, 0xFFC6F04F, 0xFF7BE07B, 0xFFF2F2F2,
+        0xFF6DB0FF, 0xFF6BE0D2, 0xFF8DF0C4, 0xFFB6E35A, 0xFFE7C588, 0xFFFFB04A, 0xFFFF8A3D, 0xFFFF5A47, 0xFFF58FB4, 0xFFB7A2FF, 0xFFF1F3F6,
     )
 }

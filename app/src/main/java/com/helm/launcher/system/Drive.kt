@@ -28,7 +28,12 @@ data class DriveState(
     val altitudeM: Double? = null,
     val lat: Double? = null,
     val lon: Double? = null,
-)
+    /** GPS has been connected on this drive. A gap after that is a tunnel, not a car that is still indoors. */
+    val gpsSeen: Boolean = false,
+) {
+    /** Nothing to put on a speedometer yet, so the space is better used for something else. */
+    val beforeDrive: Boolean get() = hasPermission && speedMps == null && !gpsSeen
+}
 
 /**
  * GPS through the plain framework API: many head units ship without Google Play services.
@@ -57,8 +62,11 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
     private var lastSave = 0L
     private val filter = SpeedFilter()
 
-    private val listener = object : LocationListener {
-        override fun onLocationChanged(l: Location) = onFix(l)
+    private val listener = Listener(::onFix)
+    private val roughListener = Listener(::onRough)
+
+    private class Listener(val on: (Location) -> Unit) : LocationListener {
+        override fun onLocationChanged(l: Location) = on(l)
         // Required on Android 10 and older, where these have no default implementation.
         @Deprecated("Deprecated in Java") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
         override fun onProviderEnabled(provider: String) = Unit
@@ -80,10 +88,20 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
                 manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener, Looper.getMainLooper())
             }
         }
+        // Satellites can take minutes, and never arrive in a garage. Wi-Fi and mobile masts still know the neighbourhood.
+        runCatching {
+            if (LocationManager.NETWORK_PROVIDER in manager.allProviders) {
+                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10_000L, 0f, roughListener, Looper.getMainLooper())
+            }
+        }
+        if (_state.value.lat == null) runCatching {
+            manager.allProviders.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.elapsedRealtimeNanos }?.let(::onRough)
+        }
         watchdog?.cancel()
         watchdog = scope.launch {
             while (isActive) {
                 delay(1000)
+                if (_state.value.gpsSeen && SystemClock.elapsedRealtime() - lastFixAt > 600_000) _state.value = _state.value.copy(gpsSeen = false)
                 if (lastFixAt != 0L && SystemClock.elapsedRealtime() - lastFixAt > 5000 && _state.value.speedMps != null) {
                     filter.reset()
                     meter.pause()
@@ -97,6 +115,7 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
         holders -= holder
         if (holders.isNotEmpty()) return
         runCatching { manager.removeUpdates(listener) }
+        runCatching { manager.removeUpdates(roughListener) }
         watchdog?.cancel()
         watchdog = null
         meter.pause()
@@ -112,8 +131,16 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
         save()
     }
 
+    /** Good enough for the map, search, a route and the weather. Speed stays empty, so nothing mistakes it for a live fix. */
+    private fun onRough(l: Location) {
+        if (l.hasAccuracy() && l.accuracy > 5000f) return
+        // In a tunnel the last satellite fix is still the better guess for a while.
+        if (lastFixAt != 0L && SystemClock.elapsedRealtime() - lastFixAt < 120_000) return
+        _state.value = _state.value.copy(hasPermission = true, lat = l.latitude, lon = l.longitude)
+    }
+
     private fun onFix(l: Location) {
-        if (l.hasAccuracy() && l.accuracy > 60f) return
+        if (l.hasAccuracy() && l.accuracy > 60f) return onRough(l)
         val now = SystemClock.elapsedRealtime()
         lastFixAt = now
         val speed = filter.next(if (l.hasSpeed()) l.speed else null, l.latitude, l.longitude, now)
@@ -126,6 +153,7 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
             altitudeM = if (l.hasAltitude()) l.altitude else _state.value.altitudeM,
             lat = l.latitude,
             lon = l.longitude,
+            gpsSeen = true,
         )
         _trip.value = meter.trip
         if (now - lastSave > 15_000) save()

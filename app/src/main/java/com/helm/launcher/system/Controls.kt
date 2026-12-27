@@ -1,5 +1,6 @@
 package com.helm.launcher.system
 
+import com.helm.launcher.data.Words
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
@@ -103,7 +104,7 @@ object HomeRole {
         val tries = listOf(
             Intent(Settings.ACTION_HOME_SETTINGS),
             Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-            Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), "Choose your home screen"),
+            Intent.createChooser(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), Words.tr("Choose your home screen")),
         )
         for (i in tries) if (runCatching { activity.startActivity(i) }.isSuccess) return
     }

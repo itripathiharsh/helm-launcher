@@ -1,6 +1,10 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
+import com.helm.launcher.data.Language
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +56,8 @@ fun SetupScreen(config: HelmConfig, form: FormFactor, night: Boolean, access: Ac
         key(step) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 20.dp), Arrangement.spacedBy(12.dp)) {
                 when (step) {
-                    0 -> {
+                    0 -> SwitchOn(config, access, actions)
+                    1 -> {
                         HText("Where do you sit?", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         HText("Buttons go on your side, so you don't have to reach.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         ChoiceRow {
@@ -67,24 +72,21 @@ fun SetupScreen(config: HelmConfig, form: FormFactor, night: Boolean, access: Ac
                             Choice("12-hour", !config.clock24h) { actions.change { it.copy(clock24h = false) } }
                         }
                     }
-                    1 -> {
+                    2 -> {
                         HText("Pick a look", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         HText(if (night) "This one is for night. There is a separate one for daytime." else "This one is for daytime. There is a separate one for night.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         val list = remember(night) { if (night) Themes.all.filter { !it.colors.isLight } else Themes.all.sortedByDescending { it.colors.isLight } }
-                        ThemeGallery(if (night) config.nightTheme else config.dayTheme, list) { p ->
+                        ThemeGallery(Themes.current(if (night) config.nightTheme else config.dayTheme), list) { p ->
                             actions.change { if (night) it.copy(nightTheme = p.id) else it.copy(dayTheme = p.id) }
                         }
                     }
-                    2 -> {
-                        HText("Pick a layout", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-                        HText(if (again && preset == null) "Tap Next to keep the one you have." else "You can move and resize everything later.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-                        PresetGallery(form, config, preset) { preset = it }
-                    }
                     else -> {
-                        HText("Last step: switch things on", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-                        Grant("Speed, trip and compass", "Uses GPS. Stays on this unit.", access.location, actions::requestLocation)
-                        if (!access.mediaBlocked) Grant("Song details and next turn", "Reads the music and navigation notifications. Find Helm in the list and switch it on.", access.media, actions::requestMedia)
-                        Grant("Open Helm with the car", "Choose Helm, then Always. You can change back any time.", access.home, actions::requestHome)
+                        HText("What should Helm open on?", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+                        HText("Everything else stays one tap away in the menu bar.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+                        OpenOn(config) { s -> actions.change { it.copy(openOn = s) } }
+                        SectionTitle("Your board")
+                        HText(if (again && preset == null) "Your own page of widgets. Leave it as it is to keep the one you have." else "Your own page of widgets. You can move and resize everything later.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+                        PresetGallery(form, config, preset) { preset = it }
                     }
                 }
             }
@@ -93,11 +95,41 @@ fun SetupScreen(config: HelmConfig, form: FormFactor, night: Boolean, access: Ac
             if (step > 0) PillButton("Back") { step-- }
             Spacer(Modifier.weight(1f))
             PillButton(if (step == last) "Start driving" else "Next", primary = true) {
-                if (step == 2) preset?.let(actions::applyPreset)
+                if (step == last) preset?.let(actions::applyPreset)
                 if (step == last) onDone() else step++
             }
         }
     }
+}
+
+/** Everything that starts switched off, on one page, so nobody has to find it in Settings later. */
+@Composable
+private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsActions) {
+    val t = LocalHelm.current
+    val rows = buildList<@Composable () -> Unit> {
+        add { Grant("Location", "For speed, map and navigation. Searches and routes are looked up online, only when you ask.", access.location, actions::requestLocation) }
+        if (!access.mediaBlocked) add { Grant("Music, calls and messages", "Find Helm in the list and switch it on. What it reads stays on this unit.", access.media, actions::requestMedia) }
+        add { Grant("Open Helm with the car", "Choose Helm, then Always. You can change back any time.", access.home, actions::requestHome) }
+        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Helm and switch it on. It stays on screen while a song starts in your music app.", access.onTop, actions::requestOnTop) }
+        add { Grant("Screen brightness", "Lets Helm's slider dim every app, not just Helm.", access.brightness, actions::requestBrightness) }
+        add { Grant("Weather", "Looks up the forecast for your rough position online.", config.weatherEnabled) { actions.change { it.copy(weatherEnabled = true) } } }
+    }
+    val done = listOf(access.location, access.media || access.mediaBlocked, access.home, access.onTop || Build.VERSION.SDK_INT < 26, access.brightness, config.weatherEnabled).all { it }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        HText(if (done) "Everything is on" else "First, switch these on", t.title(40.sp), Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 2)
+        listOf(Language.English to !Words.hindi, Language.Hindi to Words.hindi).forEach { (l, on) -> Choice(l.label, on) { actions.change { it.copy(language = l) } } }
+    }
+    HText(if (done) "Tap Next to set up your cockpit." else "Most open an Android screen. Switch Helm on there, then go back. You can skip any of them.", t.body(color = t.colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 860.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { rows.forEach { it() } }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            rows.chunked((rows.size + 1) / 2).forEach { half -> Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) { half.forEach { it() } } }
+        }
+    }
+    if (Build.VERSION.SDK_INT >= 33 && !access.media) HText(
+        "If a switch is greyed out: open Android's app info for Helm, tap the three dots, then \"Allow restricted settings\".",
+        t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
+    )
 }
 
 @Composable

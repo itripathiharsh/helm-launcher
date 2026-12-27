@@ -5,10 +5,10 @@ import kotlinx.serialization.Serializable
 /** Everything the user can change. Saved as one small JSON file, which is also the backup format. */
 @Serializable
 data class HelmConfig(
-    val version: Int = 1,
+    val version: Int = 2,
     val onboarded: Boolean = false,
-    val nightTheme: String = "plumbline",
-    val dayTheme: String = "paper",
+    val nightTheme: String = "obsidian",
+    val dayTheme: String = "porcelain",
     val themeMode: ThemeMode = ThemeMode.Auto,
     val tweaks: ThemeTweaks = ThemeTweaks(),
     val driverSide: Side = Side.Left,
@@ -35,8 +35,29 @@ data class HelmConfig(
     /** On top of the automatic scale; lets big screens with wrong density get finger-sized buttons. */
     val uiScale: Float = 1f,
     val lockLayout: Boolean = false,
+    /** What the main area shows when Helm opens. */
+    val openOn: Space = Space.Map,
+    /** Spoken turns. */
+    val voice: Boolean = true,
+    /** Off means the map only uses roads already saved on the unit. */
+    val mapOnline: Boolean = true,
+    val avoidTolls: Boolean = false,
+    val language: Language = Language.Auto,
+    /** Asks GitHub once a day whether a newer Helm is out. */
+    val updateNews: Boolean = true,
+    val people: List<Person> = emptyList(),
+    val recent: List<Place> = emptyList(),
     val parked: Place? = null,
 )
+
+/** The jobs a driver has, each one tap away from every other. */
+@Serializable
+enum class Space(val title: String) { Map("Map"), Music("Music"), Phone("Phone"), Board("Board"), Apps("Apps") }
+
+@Serializable
+data class Person(val name: String, val number: String = "") {
+    val isSet: Boolean get() = name.isNotBlank() && number.any(Char::isDigit)
+}
 
 @Serializable
 enum class ThemeMode { Auto, Day, Night }

@@ -1,5 +1,6 @@
 package com.helm.launcher
 
+import com.helm.launcher.data.Words
 import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
@@ -15,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +26,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import com.helm.launcher.data.ConfigStore
+import com.helm.launcher.map.Trek
 import com.helm.launcher.system.HelmListener
 import com.helm.launcher.system.HomeRole
 import com.helm.launcher.system.fitWithin
@@ -33,6 +37,7 @@ import com.helm.launcher.ui.Host
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -44,7 +49,8 @@ class MainActivity : ComponentActivity(), Host {
     private val g get() = graph
 
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.any { it }) { g.drive.acquire(UI); TripService.sync(this, g.store.config.value.backgroundTrip) }
+        // Asked here, while setting up, so the question never covers the map as a drive starts.
+        if (result.values.any { it }) { askNotifications(); g.drive.acquire(UI); TripService.sync(this, g.store.config.value.backgroundTrip || g.nav.trek.value is Trek.Going) }
         else if (!shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)) g.apps.details(packageName)
     }
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let(::saveWallpaper) }
@@ -56,7 +62,7 @@ class MainActivity : ComponentActivity(), Host {
         super.onCreate(savedInstanceState)
         setContent { HelmRoot(g, this, homePressed) }
         lifecycleScope.launch { g.store.config.map { it.hideSystemBars }.distinctUntilChanged().collect(::showBars) }
-        lifecycleScope.launch { g.store.config.map { it.backgroundTrip }.distinctUntilChanged().collect { on -> if (on) askNotifications(); TripService.sync(this@MainActivity, on) } }
+        lifecycleScope.launch { combine(g.store.config, g.nav.trek) { c, t -> c.backgroundTrip || t is Trek.Going }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
         startCarApps()
     }
 
@@ -70,6 +76,7 @@ class MainActivity : ComponentActivity(), Host {
         g.drive.acquire(UI)
         g.media.refresh()
         g.controls.refresh()
+        g.updates.check()
         runCatching { g.widgetHost.startListening() }
     }
 
@@ -114,8 +121,19 @@ class MainActivity : ComponentActivity(), Host {
         val lowRam = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
         return Access(
             home = HomeRole.isDefault(this), location = g.drive.hasPermission(), media = g.media.hasAccess(),
-            brightness = g.controls.canSetSystemBrightness(), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29,
+            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29,
         )
+    }
+
+    override val curtain by lazy { Curtain(this) }
+
+    override fun requestOnTop() {
+        if (!g.apps.start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))) g.apps.toast("This unit doesn't offer that setting")
+    }
+
+    override fun onDestroy() {
+        curtain.remove()
+        super.onDestroy()
     }
 
     override fun requestHome() = HomeRole.request(this)
@@ -135,9 +153,20 @@ class MainActivity : ComponentActivity(), Host {
         if (!g.apps.start(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))) g.apps.toast("This unit doesn't offer that setting")
     }
 
+    private var heard: ((String) -> Unit)? = null
+
+    override fun listen(onText: (String) -> Unit) {
+        heard = onText
+        val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT, Words.tr("Where to?"))
+        @Suppress("DEPRECATION")
+        launchOr({ startActivityForResult(ask, SPEECH) }) { g.apps.toast("This unit has no voice typing. The Google app adds it.") }
+    }
+
     override fun openAndroidSettings() { g.apps.start(Intent(Settings.ACTION_SETTINGS)) }
 
     override fun dimWindow(level: Float) { window.attributes = window.attributes.also { it.screenBrightness = level } }
+
+    override fun barsOver(light: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
 
     private fun askNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -173,7 +202,7 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun exportBackup() = launchOr({ saveFile.launch("helm-backup.json") }) {
         // Many head units have no file picker, so fall back to a plain file the user can copy.
-        if (runCatching { plainBackup.writeText(g.store.export()) }.isSuccess) g.apps.toast("Saved to ${plainBackup.path}") else g.apps.toast("Couldn't save the backup")
+        if (runCatching { plainBackup.writeText(g.store.export(g.plays.songs.value)) }.isSuccess) g.apps.toast("Saved to ${plainBackup.path}") else g.apps.toast("Couldn't save the backup")
     }
 
     override fun importBackup() = launchOr({ openFile.launch("*/*") }) {
@@ -182,7 +211,7 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     private fun writeBackup(uri: Uri) {
-        val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(g.store.export().toByteArray()) } }.isSuccess
+        val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(g.store.export(g.plays.songs.value).toByteArray()) } }.isSuccess
         g.apps.toast(if (ok) "Backup saved" else "Couldn't save the backup")
     }
 
@@ -191,7 +220,11 @@ class MainActivity : ComponentActivity(), Host {
         restore(text.orEmpty())
     }
 
-    private fun restore(text: String) = g.apps.toast(if (g.store.import(text)) "Your setup is back" else "That file isn't a Helm backup")
+    private fun restore(text: String) {
+        val ok = g.store.import(text)
+        if (ok) ConfigStore.songsIn(text)?.let(g.plays::replace)
+        g.apps.toast(if (ok) "Your setup is back" else "That file isn't a Helm backup")
+    }
 
     private fun launchOr(first: () -> Unit, otherwise: () -> Unit) = try { first() } catch (e: ActivityNotFoundException) { otherwise() }
 
@@ -230,6 +263,7 @@ class MainActivity : ComponentActivity(), Host {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
+            SPEECH -> data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { resultCode == Activity.RESULT_OK }?.let { heard?.invoke(it) }
             BIND -> if (resultCode == Activity.RESULT_OK) configure() else finishWidget(false)
             CONFIGURE -> finishWidget(resultCode == Activity.RESULT_OK)
         }
@@ -246,5 +280,6 @@ class MainActivity : ComponentActivity(), Host {
         const val UI = "ui"
         const val BIND = 11
         const val CONFIGURE = 12
+        const val SPEECH = 13
     }
 }

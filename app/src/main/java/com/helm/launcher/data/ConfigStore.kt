@@ -2,6 +2,8 @@ package com.helm.launcher.data
 
 import android.content.Context
 import android.util.Log
+import com.helm.launcher.system.Song
+import com.helm.launcher.theme.Themes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -13,7 +15,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -78,7 +83,8 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
         }.onFailure { Log.w("Helm", "Could not save settings", it) }
     }
 
-    fun export(): String = json.encodeToString(HelmConfig.serializer(), state.value)
+    /** One file with everything. Older versions of Helm skip the songs and still read the rest. */
+    fun export(songs: List<Song> = emptyList()): String = backup(state.value, songs)
 
     fun import(text: String): Boolean {
         val parsed = decode(text) ?: return false
@@ -109,9 +115,28 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
             prettyPrint = true
         }
 
+        private const val SONGS = "songs"
+        private val songList = ListSerializer(Song.serializer())
+
+        fun backup(config: HelmConfig, songs: List<Song>): String {
+            val all = json.encodeToJsonElement(HelmConfig.serializer(), config).jsonObject + (SONGS to json.encodeToJsonElement(songList, songs))
+            return json.encodeToString(JsonObject.serializer(), JsonObject(all))
+        }
+
+        /** Null when the file has no list of songs, as in backups made before 2.1. */
+        fun songsIn(text: String): List<Song>? = runCatching {
+            json.parseToJsonElement(text).jsonObject[SONGS]?.let { json.decodeFromJsonElement(songList, it) }
+                ?.filter { it.pkg.isNotBlank() && it.title.isNotBlank() }
+                // The link is opened later, so a file from someone else must not be able to put anything but a song link there.
+                ?.map { s -> s.copy(plays = s.plays.coerceIn(1, 100_000), uri = s.uri?.takeIf { it.startsWith("spotify:track:") }) }
+        }.getOrNull()
+
         fun decode(text: String): HelmConfig? =
             runCatching { json.decodeFromString(HelmConfig.serializer(), text) }.getOrNull()?.let { c ->
                 c.copy(
+                    version = 2,
+                    nightTheme = Themes.current(c.nightTheme),
+                    dayTheme = Themes.current(c.dayTheme),
                     uiScale = c.uiScale.coerceIn(0.8f, 1.6f),
                     layouts = c.layouts.mapValues { (form, pages) -> pages.map { GridEngine.sanitise(it, form) }.ifEmpty { listOf(Page()) } },
                     tweaks = c.tweaks.copy(

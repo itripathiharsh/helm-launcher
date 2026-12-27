@@ -1,0 +1,248 @@
+package com.helm.launcher.ui
+
+import com.helm.launcher.data.Words
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import com.helm.launcher.data.*
+import com.helm.launcher.map.*
+import com.helm.launcher.system.*
+import com.helm.launcher.theme.*
+
+
+private fun Space.icon() = when (this) { Space.Map -> Icon.Navigate; Space.Music -> Icon.Music; Space.Phone -> Icon.Phone; Space.Board -> Icon.Widgets; Space.Apps -> Icon.Apps }
+
+/**
+ * One cockpit. The rail switches the main area, the instrument panel never moves, and whatever the driver
+ * is not looking at stays in reach: the song while on the map, the next turn while in the music.
+ */
+@Composable
+fun CockpitScreen(
+    k: Cockpit, map: MapState, space: Space, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, moving: Boolean,
+    apps: List<AppInfo>, actions: HomeActions, modifier: Modifier = Modifier,
+) {
+    val t = LocalHelm.current
+    val gap = t.gap.dp
+    if (editing) return BoardSpace(k, pages, form, pager, true, canUndo, actions, modifier.fillMaxSize().padding(gap))
+    val panelled = space == Space.Map || space == Space.Music || space == Space.Phone
+    val main: @Composable (Modifier) -> Unit = { m ->
+        when (space) {
+            Space.Map -> Spacer(m)
+            Space.Music -> MusicSpace(k, m)
+            Space.Phone -> PhoneSpace(k, moving, m)
+            Space.Board -> BoardSpace(k, pages, form, pager, false, canUndo, actions, m)
+            Space.Apps -> AppsSpace(k, apps, k.config.hiddenApps, moving, actions::appMenu, m)
+        }
+    }
+    val left = k.config.driverSide == Side.Left
+    if (form == FormFactor.Portrait) return Column(modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (space == Space.Map) Box(Modifier.fillMaxSize().tileBody(t).clip(t.shape)) { MapSpace(k, map, form, 0.dp, 0.dp, moving) } else main(Modifier.fillMaxSize())
+        }
+        if (panelled) LowPanel(k, space, left, Modifier.fillMaxWidth().height(236.dp))
+        Rail(k, space, false, actions, Modifier.fillMaxWidth().height(100.dp))
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val ultra = form == FormFactor.UltraWide
+        val bottomRail = k.config.dockPlace == DockPlace.Bottom && maxHeight > 560.dp
+        val railWidth = if (maxHeight > 560.dp) 108.dp else 88.dp
+        val panel = if (ultra) (maxWidth * 0.24f).coerceIn(264.dp, 440.dp) else (maxWidth * 0.30f).coerceIn(226.dp, 400.dp)
+        val companion = if (ultra && panelled) (maxWidth * 0.26f).coerceIn(280.dp, 480.dp) else 0.dp
+        val railNearDriver = k.config.dockPlace != DockPlace.PassengerSide
+        if (space == Space.Map) {
+            val railCover = if (bottomRail) 0.dp else railWidth + gap
+            val near = gap + panel + if (railNearDriver) railCover else 0.dp
+            val far = (if (railNearDriver) 0.dp else railCover) + if (companion > 0.dp) companion + gap else 0.dp
+            Box(Modifier.fillMaxSize().padding(bottom = if (bottomRail) 100.dp + gap else 0.dp)) { MapSpace(k, map, form, if (left) near else far, if (left) far else near, moving) }
+        }
+        Column(Modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
+            Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) {
+                val parts = buildList<@Composable () -> Unit> {
+                    if (railNearDriver && !bottomRail) add { Rail(k, space, true, actions, Modifier.width(railWidth).fillMaxHeight()) }
+                    if (panelled) add { TallPanel(k, space, Modifier.width(panel).fillMaxHeight()) }
+                    add { main(Modifier.weight(1f).fillMaxHeight()) }
+                    if (companion > 0.dp) add { Companion(k, space, moving, Modifier.width(companion).fillMaxHeight()) }
+                    if (!railNearDriver && !bottomRail) add { Rail(k, space, true, actions, Modifier.width(railWidth).fillMaxHeight()) }
+                }
+                (if (left) parts else parts.asReversed()).forEach { it() }
+            }
+            if (bottomRail) Rail(k, space, false, actions, Modifier.fillMaxWidth().height(100.dp))
+        }
+    }
+}
+
+@Composable
+private fun Rail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActions, modifier: Modifier) = BoxWithConstraints(modifier.tileBody(LocalHelm.current).padding(horizontal = if (vertical) 6.dp else 8.dp, vertical = if (vertical) 0.dp else 6.dp)) {
+    val t = LocalHelm.current
+    val c = t.colors
+    val count = Space.entries.size + 1
+    val named = if (vertical) maxHeight / count >= 96.dp && maxWidth >= 88.dp else maxWidth / count >= 96.dp
+    @Composable fun Item(icon: Icon, title: String, on: Boolean, badge: Boolean, m: Modifier, onClick: () -> Unit) = Box(m.tap(title, onClick = onClick).semantics { selected = on; contentDescription = Words.tr(title) }, Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.size(if (named) 70.dp else 64.dp, if (named) 50.dp else 60.dp).background(if (on) c.primary else Color.Transparent, t.smallShape), Alignment.Center) {
+                HelmIcon(icon, if (on) c.onPrimary else c.text, 36.dp)
+                if (badge) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(14.dp).background(c.danger, CircleShape))
+            }
+            if (named) HText(title, t.body(18.sp, if (on) c.text else c.muted))
+        }
+    }
+    val items: @Composable (Modifier) -> Unit = { m ->
+        Space.entries.forEach { s -> Item(s.icon(), s.title, s == space, s == Space.Phone && s != space && k.messages().isNotEmpty(), m) { k.show(s) } }
+        Item(Icon.Settings, "Settings", false, k.updateReady, m, actions::openSettings)
+    }
+    if (vertical) Column(Modifier.fillMaxSize()) { items(Modifier.weight(1f).fillMaxWidth()) } else Row(Modifier.fillMaxSize()) { items(Modifier.weight(1f).fillMaxHeight()) }
+}
+
+@Composable
+private fun PanelSpeed(k: Cockpit, modifier: Modifier) {
+    val allowed by remember(k) { derivedStateOf { k.drive().hasPermission } }
+    val early by remember(k) { derivedStateOf { k.drive().beforeDrive } }
+    Box(modifier) {
+        if (!allowed) Ask(Icon.Gauge, "Speed comes from GPS", "Allow", k::grantLocation)
+        else if (early) SpeedLater(Modifier.fillMaxSize())
+        else SpeedGauge(remember(k) { { k.drive().speedMps?.let(k.config::toDisplaySpeed) } }, k.config.speedUnit.dialMax, k.config.speedUnit.label, k.config.speedAlert, k.animate)
+    }
+}
+
+@Composable
+private fun time(k: Cockpit): Pair<String, String> {
+    val at = java.util.Date(k.minute())
+    val l = Words.locale
+    return java.text.SimpleDateFormat(if (k.config.clock24h) "HH:mm" else "h:mm", l).format(at) to java.text.SimpleDateFormat("EEE d MMM", l).format(at)
+}
+
+@Composable
+private fun TimeAndWeather(k: Cockpit, size: Int, modifier: Modifier) {
+    val t = LocalHelm.current
+    val (clock, date) = time(k)
+    val w = k.weather()
+    Row(modifier, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { HText(clock, t.number(size.sp).copy(fontFeatureSettings = null)); Label(date) }
+        if (w != null && k.config.weatherEnabled) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            HelmIcon(w.sky.icon(w.isDay), t.colors.primary, (size * 0.72f).dp, description = w.sky.label)
+            HText(k.config.temp(w.tempC), t.body(22.sp))
+        }
+    }
+}
+
+/** The panel before a drive. There is no speed yet, so time and weather get the room instead of an empty dial. */
+@Composable
+private fun BigClock(k: Cockpit, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val t = LocalHelm.current
+    val (clock, date) = time(k)
+    val w = k.weather()?.takeIf { k.config.weatherEnabled }
+    val tall = maxHeight > 230.dp
+    val size = min(maxWidth / 3.1f, maxHeight * 0.30f).coerceIn(44.dp, 124.dp)
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f), Arrangement.Center, Alignment.CenterHorizontally) {
+            HText(clock, t.number(size.value.sp).copy(fontFeatureSettings = null))
+            Spacer(Modifier.height(size * 0.10f))
+            HText(date, t.body(22.sp, t.colors.muted))
+            if (w != null && tall) Row(Modifier.padding(top = size * 0.30f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                HelmIcon(w.sky.icon(w.isDay), t.colors.primary, 38.dp)
+                HText(k.config.temp(w.tempC), t.title(28.sp))
+                HText(w.sky.label, t.body(20.sp, t.colors.muted), Modifier.weight(1f, fill = false))
+            }
+        }
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            HelmIcon(Icon.Gauge, t.colors.muted, 28.dp)
+            HText("Speed shows here when you drive", t.body(18.sp, t.colors.muted), Modifier.weight(1f, fill = false), maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun TallPanel(k: Cockpit, space: Space, modifier: Modifier) = BoxWithConstraints(modifier.tileBody(LocalHelm.current)) {
+    val t = LocalHelm.current
+    val roomy = maxHeight > 560.dp
+    val pad = if (roomy) 22.dp else 14.dp
+    Column(Modifier.fillMaxSize()) {
+        val early by remember(k) { derivedStateOf { k.drive().beforeDrive } }
+        if (early) BigClock(k, Modifier.weight(1f).fillMaxWidth().padding(pad))
+        else {
+            TimeAndWeather(k, if (roomy) 54 else 38, Modifier.fillMaxWidth().padding(start = pad, end = pad, top = pad))
+            PanelSpeed(k, Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad, vertical = if (roomy) 14.dp else 6.dp))
+        }
+        // A quieter shelf at the foot of the same panel, instead of yet another box.
+        Box(Modifier.fillMaxWidth().padding(8.dp).background(t.colors.surfaceHigh.copy(alpha = 0.55f), t.smallShape).padding(if (roomy) 14.dp else 8.dp)) { Shelf(k, space, roomy, this@BoxWithConstraints.maxWidth >= 260.dp) }
+    }
+}
+
+/** What the driver left behind: music while on the map, the next turn everywhere else. */
+@Composable
+private fun Shelf(k: Cockpit, space: Space, tall: Boolean, wide: Boolean = true) {
+    val t = LocalHelm.current
+    val going = k.trek() as? Trek.Going
+    if (space != Space.Map && going != null) return Box(Modifier.fillMaxWidth().tap("Open the map") { k.show(Space.Map) }) { TurnLine(k, going, 76.dp) }
+    if (space == Space.Music) return Row(Modifier.fillMaxWidth().height(Touch).tap("Where to?") { k.desk.open(); k.show(Space.Map) }.padding(horizontal = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        HelmIcon(Icon.Search, t.colors.primary, 30.dp); HText("Where to?", t.title(24.sp))
+    }
+    val now = k.now()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = Touch).tap("Open music") { k.show(Space.Music) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                // On the narrowest panels the name of the song matters more than its cover.
+                if (tall || wide) AlbumArt(now, if (tall) 72.dp else 52.dp)
+                Column(Modifier.weight(1f)) { Plain(now.title.ifBlank { Words.tr("Music") }, t.body(if (tall) 22.sp else 19.sp)); PlainLabel(now.artist.ifBlank { Words.tr("Nothing playing") }) }
+            }
+            if (!tall) IconButton(if (now.playing) Icon.Pause else Icon.Play, if (now.playing) "Pause" else "Play", onClick = k::mediaPlayPause)
+        }
+        if (tall) {
+            if (now.durationMs > 0) {
+                val tick = rememberTick(now)
+                val c = t.colors
+                Spacer(Modifier.fillMaxWidth().height(5.dp).drawBehind {
+                    val y = size.height / 2
+                    drawLine(c.text.copy(alpha = 0.18f), Offset(y, y), Offset(size.width - y, y), size.height, StrokeCap.Round)
+                    drawLine(c.primary, Offset(y, y), Offset(y + (size.width - 2 * y) * now.progress(tick), y), size.height, StrokeCap.Round)
+                })
+            }
+            Transport(k, now, 80.dp, Touch, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun LowPanel(k: Cockpit, space: Space, left: Boolean, modifier: Modifier) = Row(modifier.tileBody(LocalHelm.current).padding(12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    val speed: @Composable () -> Unit = { PanelSpeed(k, Modifier.weight(0.40f).fillMaxHeight()) }
+    val rest: @Composable () -> Unit = {
+        Column(Modifier.weight(0.60f).fillMaxHeight(), Arrangement.SpaceBetween) {
+            TimeAndWeather(k, 50, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+            Box(Modifier.fillMaxWidth().background(LocalHelm.current.colors.surfaceHigh.copy(alpha = 0.55f), LocalHelm.current.smallShape).padding(10.dp)) { Shelf(k, space, false) }
+        }
+    }
+    if (left) { speed(); rest() } else { rest(); speed() }
+}
+
+/** Very wide screens have room for a second job. */
+@Composable
+private fun Companion(k: Cockpit, space: Space, moving: Boolean, modifier: Modifier) {
+    val t = LocalHelm.current
+    if (space == Space.Map) return MusicSpace(k, modifier)
+    val map = rememberMapState(k)
+    Box(modifier.tileBody(t).clip(t.shape)) {
+        LiveMap(k, map, Offset(0.5f, 0.68f), interactive = false)
+        FollowCar(k, map, 48f)
+        Box(Modifier.fillMaxSize().tap("Open the map", t.shape) { k.show(Space.Map) })
+    }
+}

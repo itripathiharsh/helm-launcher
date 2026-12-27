@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
@@ -75,7 +76,14 @@ import kotlinx.coroutines.launch
 val Touch = 76.dp
 
 @Composable
-fun HText(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = 1, align: TextAlign? = null) {
+/** Helm's own words, shown in the driver's language. */
+fun HText(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = 1, align: TextAlign? = null) = Plain(Words.tr(text), style, modifier, maxLines, align)
+
+/** Names of songs, people, apps and places: shown exactly as they are. */
+@Composable
+fun Plain(text: String, look: TextStyle, modifier: Modifier = Modifier, maxLines: Int = 1, align: TextAlign? = null) {
+    // Spacing between letters would tear the line that joins a Hindi word.
+    val style = if (Words.inHindi(text)) look.copy(letterSpacing = 0.em) else look
     if (style.lineHeight == 1.em) BasicText(text, modifier.oneEmTall(style), style, softWrap = false, maxLines = 1)
     else BasicText(text, modifier, if (align == null) style else style.copy(textAlign = align), overflow = TextOverflow.Ellipsis, maxLines = maxLines)
 }
@@ -98,9 +106,12 @@ fun fitSize(text: String, style: TextStyle, width: Dp, height: Dp): Float {
 
 /** Label text that follows the theme's upper-case habit. */
 @Composable
-fun Label(text: String, modifier: Modifier = Modifier, color: Color = LocalHelm.current.colors.muted, maxLines: Int = 1, align: TextAlign? = null) {
+fun Label(text: String, modifier: Modifier = Modifier, color: Color = LocalHelm.current.colors.muted, maxLines: Int = 1, align: TextAlign? = null) = PlainLabel(Words.tr(text), modifier, color, maxLines, align)
+
+@Composable
+fun PlainLabel(text: String, modifier: Modifier = Modifier, color: Color = LocalHelm.current.colors.muted, maxLines: Int = 1, align: TextAlign? = null) {
     val t = LocalHelm.current
-    HText(if (t.type.capsLabels) text.uppercase() else text, t.label(color = color), modifier, maxLines, align)
+    Plain(if (t.type.capsLabels) text.uppercase() else text, t.label(color = color), modifier, maxLines, align)
 }
 
 /** Press feedback happens purely while drawing; a visible ring covers units with a rotary knob or remote. */
@@ -143,7 +154,7 @@ fun Modifier.tap(
     val c = LocalHelm.current.colors
     val feedback = remember(c, shape) { PressFeedback(c.text, c.primary, shape) }
     return combinedClickable(
-        interactionSource = null, indication = feedback, enabled = enabled, onClickLabel = label, role = Role.Button, onLongClick = onLong, onClick = onClick,
+        interactionSource = null, indication = feedback, enabled = enabled, onClickLabel = label?.let(Words::tr), role = Role.Button, onLongClick = onLong, onClick = onClick,
     )
 }
 
@@ -157,7 +168,7 @@ fun IconButton(
     val front = tint ?: if (filled) t.colors.onPrimary else t.colors.text
     Box(
         modifier.size(size).tap(description, onLong = onLong, enabled = enabled, onClick = onClick).background(back, t.smallShape)
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = Words.tr(description) },
         Alignment.Center,
     ) { HelmIcon(icon, if (enabled) front else front.copy(alpha = 0.4f), iconSize) }
 }
@@ -212,7 +223,7 @@ fun ToggleRow(title: String, detail: String?, on: Boolean, modifier: Modifier = 
 }
 
 @Composable
-fun SettingRow(title: String, detail: String?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+fun SettingRow(title: String, detail: String?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, plain: Boolean = false, trailing: @Composable () -> Unit = {}) {
     val t = LocalHelm.current
     val base = modifier.fillMaxWidth().heightIn(min = Touch)
     Row(
@@ -221,9 +232,24 @@ fun SettingRow(title: String, detail: String?, modifier: Modifier = Modifier, on
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             HText(title, t.body(), maxLines = 2)
-            if (detail != null) HText(detail, t.label(), maxLines = 3)
+            if (detail != null) { if (plain) Plain(detail, t.label(), maxLines = 3) else HText(detail, t.label(), maxLines = 3) }
         }
         trailing()
+    }
+}
+
+/** Reports where along its width a finger is, from touch down to lift. */
+@Composable
+fun Modifier.dragLevel(onChange: (Float) -> Unit): Modifier {
+    val change by rememberUpdatedState(onChange)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            fun send(x: Float) = change((x / size.width).coerceIn(0f, 1f))
+            send(down.position.x)
+            horizontalDrag(down.id) { it.consume(); send(it.position.x) }
+        }
     }
 }
 
@@ -236,19 +262,11 @@ fun LevelBar(value: () -> Float, description: String, modifier: Modifier = Modif
     Box(
         modifier.heightIn(min = 64.dp).clip(t.smallShape)
             .semantics {
-                contentDescription = description
+                contentDescription = Words.tr(description)
                 progressBarRangeInfo = ProgressBarRangeInfo(value().coerceIn(0f, 1f), 0f..1f)
                 setProgress { change(it.coerceIn(0f, 1f)); true }
             }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    fun send(x: Float) = change((x / size.width).coerceIn(0f, 1f))
-                    send(down.position.x)
-                    horizontalDrag(down.id) { it.consume(); send(it.position.x) }
-                }
-            }
+            .dragLevel { change(it) }
             .drawBehind {
                 drawRect(c.surfaceHigh)
                 val x = size.width * value().coerceIn(0f, 1f)

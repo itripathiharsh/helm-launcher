@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.data.Words
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -41,6 +42,20 @@ enum class Icon(val line: String = "", val solid: String = "") {
     Fuel("M5 20v-15.5h8.5v15.5 M3.5 20h11.5 M7.5 8h3.5v3h-3.5z M13.5 12h1.8a1.7 1.7 0 0 1 1.7 1.7v2.8a1.7 1.7 0 0 0 3.4 0v-7.5l-3 -3"),
     Parking("M4 4h16v16h-16z M9.5 17v-10h3.2a3.1 3.1 0 0 1 0 6.2h-3.2"),
     Food("M7 3.5v17 M4.5 3.5v4.5a2.5 2.5 0 0 0 5 0v-4.5 M16.5 20.5v-17c-2.5 1 -3.5 4 -3.5 7v2.5h3.5"),
+    Mic("M12 3.5a3 3 0 0 0 -3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0 -3 -3z M5.5 11.5a6.5 6.5 0 0 0 13 0 M12 18v3"),
+    Message("M4 5h16v11.5h-9l-4.5 4v-4h-2.5z M8 9.3h8 M8 12.3h5"),
+    Keypad("M6 5v$DOT M12 5v$DOT M18 5v$DOT M6 10.5v$DOT M12 10.5v$DOT M18 10.5v$DOT M6 16v$DOT M12 16v$DOT M18 16v$DOT M12 21v$DOT"),
+    Person("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0 -8 M4.5 20.5a7.5 6 0 0 1 15 0"),
+    Target("M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0 -11 M12 2.5v4 M12 17.5v4 M2.5 12h4 M17.5 12h4", "M12 10.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0 -3.6z"),
+    Queue("M4 6.5h16 M4 12h16 M4 17.5h9"),
+    Charge("M13 2.5l-7.5 11h6l-1 8l8 -11.5h-6z"),
+    GoStraight("M12 20.5v-15.5 M6 10.5l6 -6l6 6"),
+    GoRight("M5.5 20.5v-6.5a4 4 0 0 1 4 -4h9.5 M14 4.5l5.5 5.5l-5.5 5.5"),
+    GoSlight("M7.5 20.5v-6.5l9.5 -9 M9.5 4.5h8v8"),
+    GoSharp("M6.5 20.5v-15l10.5 10.5 M9 16.5h8.5v-8.5"),
+    GoBack("M17.5 20.5v-11a5 5 0 0 0 -10.5 0v8 M3 13.5l4 4.5l4 -4.5"),
+    GoRound("M16.9 7.0A7.0 7.0 0 0 0 10.3 5.2 M13.9 18.7A7.0 7.0 0 0 0 18.7 13.9 M5.2 10.3A7.0 7.0 0 0 0 7.0 16.9", "M9.6 2.2L4.4 8.6L11.1 8.2z M21.7 14.8L18.7 7.1L15.7 13.1z M4.7 19.0L12.9 20.3L9.2 14.7z"),
+    Flag("M6 21.5v-18 M6 4.5h12.5l-3 4l3 4h-12.5"),
     Search("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0 -13 M15.3 15.3l5.2 5.2"),
     Close("M6 6l12 12 M18 6l-12 12"),
     Check("M5 12.5l4.5 4.5l9.5 -10"),
@@ -98,9 +113,9 @@ private fun Icon.paths(): Pair<Path, Path> = parsed[ordinal] ?: run {
 }
 
 @Composable
-fun HelmIcon(icon: Icon, tint: Color, size: Dp = 32.dp, modifier: Modifier = Modifier, description: String? = null) {
-    val weight = LocalHelm.current.iconStroke
-    val named = if (description == null) modifier else modifier.semantics { contentDescription = description }
+fun HelmIcon(icon: Icon, tint: Color, size: Dp = 32.dp, modifier: Modifier = Modifier, description: String? = null, heavy: Float = 1f) {
+    val weight = LocalHelm.current.iconStroke * heavy
+    val named = if (description == null) modifier else modifier.semantics { contentDescription = Words.tr(description) }
     Spacer(
         named.size(size).drawWithCache {
             val (line, solid) = icon.paths()

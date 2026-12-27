@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.helm.launcher.system.AppInfo
 import com.helm.launcher.data.DockPlace
 import com.helm.launcher.data.FormFactor
 import com.helm.launcher.data.GridEngine
@@ -56,7 +57,6 @@ import kotlin.math.roundToInt
 
 /** Things only the home screen itself triggers. */
 interface HomeActions {
-    fun openApps()
     fun openSettings()
     fun startEditing()
     fun stopEditing()
@@ -65,39 +65,18 @@ interface HomeActions {
     fun removePage(index: Int)
     fun undo()
     fun changePage(index: Int, change: (Page) -> Page?)
-    fun dockMenu(key: String)
+    fun appMenu(app: AppInfo)
 }
 
+/** The driver's own dashboard: pages of widgets, arranged by hand. */
 @Composable
-fun HomeScreen(
-    k: Cockpit, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, actions: HomeActions, modifier: Modifier = Modifier,
-) {
-    val t = LocalHelm.current
-    val gap = t.gap.dp
-    val content: @Composable (Modifier) -> Unit = { m ->
-        Column(m) {
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, pageSpacing = gap, userScrollEnabled = !editing) { i ->
-                val page = pages.getOrNull(i) ?: Page()
-                if (editing) EditablePage(k, page, form, actions, i) else LivePage(k, page, form, actions)
-            }
-            if (editing) EditBar(pages.size, pager.currentPage, canUndo, actions)
-            else if (pages.size > 1) PageDots(pages.size) { pager.currentPage + pager.currentPageOffsetFraction }
-        }
+fun BoardSpace(k: Cockpit, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, actions: HomeActions, modifier: Modifier = Modifier) = Column(modifier) {
+    HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, pageSpacing = LocalHelm.current.gap.dp, userScrollEnabled = !editing) { i ->
+        val page = pages.getOrNull(i) ?: Page()
+        if (editing) EditablePage(k, page, form, actions, i) else LivePage(k, page, form, actions)
     }
-    val side = when {
-        form == FormFactor.Portrait || k.config.dockPlace == DockPlace.Bottom -> null
-        k.config.dockPlace == DockPlace.DriverSide -> k.config.driverSide
-        else -> if (k.config.driverSide == Side.Left) Side.Right else Side.Left
-    }
-    if (editing) return content(modifier.fillMaxSize().padding(gap))
-    if (side == null) Column(modifier.fillMaxSize().padding(gap)) {
-        content(Modifier.weight(1f).fillMaxWidth())
-        Dock(k, false, actions, Modifier.fillMaxWidth().height(100.dp))
-    } else Row(modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
-        if (side == Side.Left) Dock(k, true, actions, Modifier.width(104.dp).fillMaxHeight())
-        content(Modifier.weight(1f).fillMaxHeight())
-        if (side == Side.Right) Dock(k, true, actions, Modifier.width(104.dp).fillMaxHeight())
-    }
+    if (editing) EditBar(pages.size, pager.currentPage, canUndo, actions)
+    else if (pages.size > 1) PageDots(pages.size) { pager.currentPage + pager.currentPageOffsetFraction }
 }
 
 @Composable
@@ -112,23 +91,6 @@ private fun PageDots(count: Int, position: () -> Float) {
         val x = x0 + position().coerceIn(0f, count - 1f) * step
         drawRoundRect(c.primary, Offset(x - dot * 1.1f, y - dot / 2), Size(dot * 2.2f, dot), CornerRadius(dot / 2))
     })
-}
-
-@Composable
-private fun Dock(k: Cockpit, vertical: Boolean, actions: HomeActions, modifier: Modifier) = BoxWithConstraints(modifier.tileBody(LocalHelm.current).padding(8.dp)) {
-    val t = LocalHelm.current
-    // Short screens show fewer apps rather than smaller buttons.
-    val slots = ((if (vertical) maxHeight else maxWidth) / Touch).toInt()
-    val size = minOf(if (vertical) maxHeight / slots.coerceAtLeast(1) else 84.dp, 80.dp, if (vertical) maxWidth else maxHeight)
-    val items: @Composable () -> Unit = {
-        IconButton(Icon.Apps, "All apps", size = size, iconSize = 40.dp, filled = true, onClick = actions::openApps)
-        k.dockApps.take((slots - 2).coerceIn(0, if (vertical) 6 else 8)).forEach { app ->
-            key(app.key) { Box(Modifier.size(size).tap(app.label, onLong = { actions.dockMenu(app.key) }) { k.launch(app) }, Alignment.Center) { AppIcon(app, 58.dp, k) } }
-        }
-        IconButton(Icon.Settings, "Settings", size = size, tint = t.colors.muted, onClick = actions::openSettings)
-    }
-    if (vertical) Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) { items() }
-    else Row(Modifier.fillMaxSize(), Arrangement.SpaceEvenly, Alignment.CenterVertically) { items() }
 }
 
 @Stable

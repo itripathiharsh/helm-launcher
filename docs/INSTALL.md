@@ -1,50 +1,57 @@
 # Installing Helm on your head unit
 
-You need `Helm-1.0.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Helm-2.1.0.apk` and a USB stick. It takes about five minutes with the car parked.
+
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.1.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.1.0, then tap **Load** on the same page. From 2.1.0 on, new versions install over the old one and keep everything.
 
 ## 1. Install
 
 1. Copy the APK to a USB stick and plug it into the head unit.
 2. Open the unit's file manager and tap the APK. If Android says installing is blocked, tap **Settings** on that message, allow the file manager to install apps, and go back.
-3. Open **Helm** and follow the four setup steps.
+3. Open **Helm**. The first page lists every switch Helm needs: tap **Turn on** next to each one, switch Helm on, and go back. Then follow the three short steps after it.
 
 Some units ask for a password before installing. It is usually in the seller's listing or the manual.
 
 ## 2. Make it the home screen
 
-On the last setup step, tap **Turn on** next to *Open Helm with the car*, choose **Helm**, then **Always**.
+On the first setup page, tap **Turn on** next to *Open Helm with the car*, choose **Helm**, then **Always**.
 **Then leave the ignition on for about 15 seconds.** Many units only write this choice to storage after a short delay.
 
 You can always go back: Android Settings > Apps > Default apps > Home app.
 
-## 3. Song details and next turn
+## 3. Music, calls and messages
 
-Tap **Turn on** next to *Song details and next turn*, find **Helm** in the list and switch it on.
+Tap **Turn on** next to *Music, calls and messages*, find **Helm** in the list and switch it on.
 
 **If the switch is greyed out** (Android 13 or newer): open Android Settings > Apps > Helm, tap the three dots in the corner,
 choose **Allow restricted settings**, then try again.
 
-Without this, the previous, play and next buttons still work, but Helm can't show the song or your next turn.
+Without this, the previous, play and next buttons still work, but Helm can't show songs, calls, messages or another app's next turn.
 
 ## If something doesn't work
 
 | What you see | What to do |
 |---|---|
 | The factory launcher comes back after a restart | Set Helm as home again and wait 15 seconds before switching off. Some firmwares have their own launcher setting, often under Car settings or Factory settings. If yours forces its own launcher, use command 2 below |
-| Speed says "Finding GPS" | Check that the GPS antenna is plugged in and has a view of the sky. The first fix can take a few minutes |
+| It says "No GPS signal" | Check that the GPS antenna is plugged in and has a view of the sky. The first fix can take a few minutes |
 | Speed is a little lower than the dashboard | Normal: car speedometers read high. Settings > Driving > *Match my dashboard* |
+| No internet in the car | Save the streets at home over Wi-Fi: Settings > Navigation > *Streets without internet*. New routes and searches still need internet |
+| Helm is in the wrong language | Settings > Home screen > *Language* |
+| The map stays empty | The unit needs internet the first time it shows an area. Check that Settings > Navigation > *Download the map* is on |
+| Turns are not spoken | The unit needs a text-to-speech voice. Install *Speech Services by Google*, then check Settings > Navigation > *Spoken turns* |
+| I prefer Google Maps or Waze | Settings > Navigation > *Navigation app*. Their next turn still shows in Helm |
 | Buttons too small or too big | Settings > Home screen > *Button size* |
 | Anything feels slow | Settings > Home screen > *Fewer animations*, and use command 4 below |
 | Brightness slider only dims Helm | Settings > Setup > *Screen brightness* > Allow |
 | Day and night theme don't follow the headlights | Only some units tell apps about the headlights. The others switch at sunrise and sunset, or by hand in *Quick controls* |
-| You arranged something you don't like | Press and hold the home screen, then **Undo** |
+| You arranged something you don't like | Press and hold the board, then **Undo** |
 
 ## From a computer (optional)
 
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Helm-1.0.0.apk
+adb install -r Helm-2.1.0.apk
 ```
 
 ```powershell
@@ -63,19 +70,21 @@ The last one makes Android prepare the whole app in advance. Phones do this over
 
 ## Backup
 
-Settings > Backup > **Save** writes one small file with your themes, layouts and places. **Load** brings it back, also on another unit.
+Settings > Backup > **Save** writes one small file with your themes, layouts, places and most played songs. **Load** brings it back, also on another unit.
 Save one before a firmware update or a factory reset.
 
 ## Publishing or sharing your own build
 
-The APK is signed with this computer's Android debug key, which is fine for installing it yourself. Before giving it to other people or putting it in
-a store, make your own key **once** and keep a copy somewhere safe, because updates only install over a version signed with the same key:
+Updates only install over a version signed with the same key. Helm's key is in the `keystore` folder and its password in `signing.properties`.
+Neither is in Git, so **copy both to a safe place**: without them no update will ever install over the Helm people already have.
+
+If you start your own version of Helm, make your own key once:
 
 ```powershell
 keytool -genkeypair -v -keystore helm.jks -alias helm -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Then create `signing.properties` in the project folder. Git ignores both files.
+Then create `signing.properties` in the project folder. Git ignores both. Without that file the build uses the computer's Android debug key, which is fine for trying it out.
 
 ```
 storeFile=helm.jks
