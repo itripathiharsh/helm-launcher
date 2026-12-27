@@ -2,6 +2,8 @@
 
 A home screen for Android car head units: 15 themes, 5 layouts for 3 screen shapes, and big buttons that sit on the driver's side.
 
+**[Download the APK (Helm 1.0.0, 2.4 MB)](https://github.com/itripathiharsh/helm-launcher/raw/main/dist/Helm-1.0.0.apk)**
+
 ![All 15 themes](docs/themes.png)
 
 - [Install it on your unit](docs/INSTALL.md)
