@@ -30,7 +30,9 @@ import com.helm.launcher.system.Controls
 import com.helm.launcher.system.DriveRepo
 import com.helm.launcher.system.MediaRepo
 import com.helm.launcher.system.NextTurn
+import com.helm.launcher.system.OutsideNav
 import com.helm.launcher.system.Plays
+import com.helm.launcher.system.TripLog
 import com.helm.launcher.system.Updates
 import com.helm.launcher.system.WeatherRepo
 import kotlinx.coroutines.CoroutineScope
@@ -42,11 +44,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Everything long-lived, built once. Small enough that a dependency-injection library would only slow the start. */
-class AppGraph(context: Context) {
+class AppGraph(val app: Context) {
+    private val context get() = app
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val store = ConfigStore(context, scope)
     val drive = DriveRepo(context, scope)
-    val plays = Plays(context, scope)
+    val plays = Plays(context, scope, store.config.value.driver)
     val media = MediaRepo(context, scope, plays) { store.config.value.musicApp }
     val apps = AppsRepo(context, scope)
     val weather = WeatherRepo(context)
@@ -59,6 +62,8 @@ class AppGraph(context: Context) {
     val offline = OfflineMap(scope, online)
     val updates = Updates(context, scope) { store.config.value.updateNews }
     val nav = Navigator(scope, drive.state, store.config, voice)
+    val outside = OutsideNav(context, scope, apps, nextTurn)
+    val trips = TripLog(context, scope, drive, store)
     val widgetManager: AppWidgetManager? = runCatching { AppWidgetManager.getInstance(context) }.getOrNull()
     val widgetHost = AppWidgetHost(context, 1)
     /** Set once per process so "start with the car" apps open once per boot, not on every Home press. */
@@ -68,6 +73,7 @@ class AppGraph(context: Context) {
         // Before the first screen is drawn, so it never flashes up in the other language.
         Words.use(store.config.value.language)
         scope.launch { store.config.map { it.language }.distinctUntilChanged().collect(Words::use) }
+        scope.launch { store.config.map { it.driver }.distinctUntilChanged().collect(plays::use) }
     }
 }
 

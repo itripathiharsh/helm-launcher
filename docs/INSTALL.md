@@ -1,8 +1,10 @@
 # Installing Helm on your head unit
 
-You need `Helm-2.1.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Helm-2.2.0.apk` and a USB stick. It takes about five minutes with the car parked.
 
-**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.1.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.1.0, then tap **Load** on the same page. From 2.1.0 on, new versions install over the old one and keep everything.
+**Coming from 2.1.0?** Install 2.2.0 over it. Everything stays.
+
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.2.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.2.0, then tap **Load** on the same page.
 
 ## 1. Install
 
@@ -28,6 +30,13 @@ choose **Allow restricted settings**, then try again.
 
 Without this, the previous, play and next buttons still work, but Helm can't show songs, calls, messages or another app's next turn.
 
+## 4. Voice
+
+Tap **Turn on** next to *Voice*, then use the microphone in the menu bar. Settings > Voice lists what you can say and lets you choose Hindi or English.
+
+Helm listens only after you tap. It can do everything Helm has a button for, and open any app, but it can't press buttons inside other apps.
+Messages are never sent before you say yes or press send yourself, and 112 is never called without your tap.
+
 ## If something doesn't work
 
 | What you see | What to do |
@@ -39,7 +48,10 @@ Without this, the previous, play and next buttons still work, but Helm can't sho
 | Helm is in the wrong language | Settings > Home screen > *Language* |
 | The map stays empty | The unit needs internet the first time it shows an area. Check that Settings > Navigation > *Download the map* is on |
 | Turns are not spoken | The unit needs a text-to-speech voice. Install *Speech Services by Google*, then check Settings > Navigation > *Spoken turns* |
-| I prefer Google Maps or Waze | Settings > Navigation > *Navigation app*. Their next turn still shows in Helm |
+| I prefer Google Maps or Waze | Settings > Navigation > *Navigation app*. Open Google Maps once by itself first and answer its questions. With *Stay in Helm* on, it guides in the background and Helm shows its turns. This needs step 3 |
+| The navigation app stays in front | It is asking something, such as which route to take or its first-time questions. Answer once. *Appear on top* on the first setup page has to be on too |
+| The microphone does nothing | The unit needs a speech service. Install *Speech Services by Google* or the Google app, then check Settings > Voice |
+| Voice hears the wrong words | Settings > Voice > *I speak*. A microphone near the driver helps more than anything else |
 | Buttons too small or too big | Settings > Home screen > *Button size* |
 | Anything feels slow | Settings > Home screen > *Fewer animations*, and use command 4 below |
 | Brightness slider only dims Helm | Settings > Setup > *Screen brightness* > Allow |
@@ -51,7 +63,7 @@ Without this, the previous, play and next buttons still work, but Helm can't sho
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Helm-2.1.0.apk
+adb install -r Helm-2.2.0.apk
 ```
 
 ```powershell
@@ -70,7 +82,7 @@ The last one makes Android prepare the whole app in advance. Phones do this over
 
 ## Backup
 
-Settings > Backup > **Save** writes one small file with your themes, layouts, places and most played songs. **Load** brings it back, also on another unit.
+Settings > Backup > **Save** writes one small file with your themes, layouts, places, drivers, songs, trips and fuel. **Load** brings it back, also on another unit.
 Save one before a firmware update or a factory reset.
 
 ## Publishing or sharing your own build

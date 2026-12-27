@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. Where the car has been stays on the unit. -->
+<full-backup-content>
+    <exclude domain="file" path="trips.json" />
+    <exclude domain="sharedpref" path="journey.xml" />
+    <exclude domain="sharedpref" path="drive.xml" />
+</full-backup-content>

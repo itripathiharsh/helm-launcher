@@ -136,18 +136,21 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
             if (now.artist.isNotBlank()) Plain(now.artist, t.body((size * 0.66f).coerceAtLeast(21f).sp, c.muted))
         }
 
-        @Composable fun Tools(m: Modifier = Modifier) = Row(m.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        @Composable fun Tools(m: Modifier = Modifier) = BoxWithConstraints(m.fillMaxWidth()) { val named = maxWidth > 400.dp; Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val mine = songs.firstOrNull { it.pkg == now.pkg && it.title == now.title && it.artist == now.artist }
+            if (mine?.pinned == true) IconButton(Icon.Bookmark, "Unpin this song", tint = c.primary, fill = c.text.copy(alpha = 0.12f)) { k.pinSong(mine, false) }
+            else IconButton(Icon.Bookmark, "Pin this song") { k.pinCurrent() }
             now.sources.mapNotNull(k::appOf).take(4).forEachIndexed { i, app ->
                 Row(
                     Modifier.height(Touch).tap(if (i == 0) "Open ${app.label}" else "Switch to ${app.label}") { if (i == 0) k.openPlayer() else k.useSource(app.pkg) }
                         .background(if (i == 0) c.text.copy(alpha = 0.12f) else Color.Transparent, t.smallShape).padding(horizontal = 14.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                ) { AppIcon(app, 44.dp, k); if (i == 0) Plain(app.label, t.body(20.sp)) }
+                ) { AppIcon(app, 44.dp, k); if (i == 0 && named) Plain(app.label, t.body(20.sp)) }
             }
             if (songs.isNotEmpty()) IconButton(Icon.Star, "Most played") { often = true }
             now.extras.forEach { e -> Box(Modifier.size(Touch).tap(e.label) { k.extra(e.id) }.semantics { contentDescription = e.label }, Alignment.Center) { if (e.icon != null) Image(e.icon, null, Modifier.size(34.dp), colorFilter = ColorFilter.tint(c.text)) else HelmIcon(Icon.Star, c.text, 34.dp) } }
             if (list.isNotEmpty() && !roomForList) IconButton(Icon.Queue, if (queue) "Hide what is next" else "Show what is next", filled = queue) { queue = !queue }
-        }
+        } }
 
         if (often) return@BoxWithConstraints Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { HText("Most played", t.title(28.sp), Modifier.weight(1f)); IconButton(Icon.Close, "Back to the player") { often = false } }
@@ -199,16 +202,20 @@ private fun Cover(k: Cockpit, song: Song, size: Dp) {
     val art by produceState<ImageBitmap?>(null, song.key, song.plays) { value = k.cover(song) }
     Box(Modifier.size(size).clip(t.smallShape).background(Brush.linearGradient(listOf(c.surfaceHigh, lerp(c.surfaceHigh, c.primary, 0.30f)))), Alignment.Center) {
         val a = art
-        if (a != null) Image(a, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else HelmIcon(Icon.Music, c.primary, size * 0.42f)
+        if (a != null) Image(a, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else HelmIcon(if (song.isList) Icon.Queue else Icon.Music, c.primary, size * 0.42f)
+        if (song.pinned && size < 100.dp) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).background(c.primary, CircleShape), Alignment.Center) { HelmIcon(Icon.Bookmark, c.onPrimary, 15.dp) }
     }
 }
+
+/** "Playlist" and "Album" are Helm's own words; an artist's name stays as it is. */
+private val Song.by get() = if (isList) Words.tr(artist) else artist
 
 /** The songs played most, one tap from playing. */
 @Composable
 private fun FavouriteStrip(k: Cockpit, songs: List<Song>, modifier: Modifier = Modifier) {
     val t = LocalHelm.current
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Label("Most played")
+        Label(if (songs.any { it.pinned }) "Pinned and most played" else "Most played")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(songs, key = Song::key) { s ->
                 Column(Modifier.width(112.dp).tap("Play ${s.title}") { k.playSong(s) }, Arrangement.spacedBy(4.dp)) { Cover(k, s, 80.dp); Plain(s.shortTitle, t.body(18.sp)) }
@@ -217,19 +224,23 @@ private fun FavouriteStrip(k: Cockpit, songs: List<Song>, modifier: Modifier = M
     }
 }
 
-/** Covers the cockpit while a song is on its way. Helm also holds a picture of this in front of the player it has to open. */
+/** Covers the cockpit while a song or another navigation app is on its way. Helm also holds a picture of this in front of the app it has to open. */
 @Composable
-fun StartingSong(k: Cockpit, song: Song?) {
+fun Starting(k: Cockpit, song: Song?, place: com.helm.launcher.data.Place? = null) {
     val t = LocalHelm.current
     val c = t.colors
-    var last by remember { mutableStateOf(song) }
-    if (song != null) last = song
-    AnimatedVisibility(song != null, enter = fadeIn(tween(110)), exit = fadeOut(tween(220))) {
-        val s = last ?: return@AnimatedVisibility
+    var last by remember { mutableStateOf(song to place) }
+    if (song != null || place != null) last = song to place
+    AnimatedVisibility(song != null || place != null, enter = fadeIn(tween(110)), exit = fadeOut(tween(220))) {
+        val (s, p) = last
         Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = 0.72f)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
             Row(Modifier.widthIn(max = 620.dp).padding(24.dp).tileBody(t).padding(24.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-                Cover(k, s, 132.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Label("Starting"); Plain(s.shortTitle, t.title(34.sp), maxLines = 2); if (s.artist.isNotBlank()) Plain(s.artist, t.body(21.sp, c.muted)) }
+                if (s != null) Cover(k, s, 132.dp) else Box(Modifier.size(132.dp).background(c.primary, t.smallShape), Alignment.Center) { HelmIcon(Icon.Navigate, c.onPrimary, 64.dp) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Label("Starting")
+                    Plain(s?.shortTitle ?: Words.name(p?.name.orEmpty()), t.title(34.sp), maxLines = 2)
+                    if (s != null && s.artist.isNotBlank()) Plain(s.by, t.body(21.sp, c.muted))
+                }
             }
         }
     }
@@ -238,13 +249,16 @@ fun StartingSong(k: Cockpit, song: Song?) {
 @Composable
 private fun Favourites(k: Cockpit, songs: List<Song>, modifier: Modifier, onPlay: () -> Unit) {
     val t = LocalHelm.current
+    val c = t.colors
     LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item(key = "how") { HText("To pin a Spotify playlist or album, open it in Spotify, tap Share, then Helm.", t.label(), Modifier.padding(bottom = 6.dp), maxLines = 2) }
         items(songs, key = Song::key) { s ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).heightIn(min = Touch).tap("Play ${s.title}") { k.playSong(s); onPlay() }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     Cover(k, s, 68.dp)
-                    Column(Modifier.weight(1f)) { Plain(s.title, t.body(22.sp)); PlainLabel(listOf(Words.tr(if (s.plays == 1) "1 play" else "${s.plays} plays"), s.artist).filter(String::isNotBlank).joinToString(" · ")) }
+                    Column(Modifier.weight(1f)) { Plain(s.title, t.body(22.sp)); PlainLabel(listOf(if (s.plays == 0) Words.tr("Pinned") else Words.tr(if (s.plays == 1) "1 play" else "${s.plays} plays"), s.by).filter(String::isNotBlank).joinToString(" · ")) }
                 }
+                IconButton(Icon.Bookmark, if (s.pinned) "Unpin ${s.title}" else "Pin ${s.title}", tint = if (s.pinned) c.primary else c.muted) { k.pinSong(s, !s.pinned) }
                 IconButton(Icon.Close, "Remove ${s.title} from most played") { k.forgetSong(s) }
             }
         }

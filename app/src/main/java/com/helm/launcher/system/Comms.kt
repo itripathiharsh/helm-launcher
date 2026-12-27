@@ -96,6 +96,13 @@ class Comms(private val context: Context) {
         private const val MISSED = "missed_call"
 
         /** Opens whichever phone app the unit uses with the number filled in; the driver presses call. */
-        fun dial(apps: AppsRepo, number: String): Boolean = apps.start(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+        fun dial(apps: AppsRepo, number: String): Boolean = apps.start(dialler(number))
+
+        fun dialler(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+
+        /** Rings at once. Only for a driver who asked for that and allowed it; emergency numbers never come this way. */
+        fun ring(apps: AppsRepo, number: String): Boolean = number !in EMERGENCY && apps.start(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+
+        val EMERGENCY = setOf("112", "100", "101", "102", "108", "911", "999")
     }
 }

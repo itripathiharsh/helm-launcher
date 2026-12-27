@@ -110,11 +110,12 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
         add { Grant("Location", "For speed, map and navigation. Searches and routes are looked up online, only when you ask.", access.location, actions::requestLocation) }
         if (!access.mediaBlocked) add { Grant("Music, calls and messages", "Find Helm in the list and switch it on. What it reads stays on this unit.", access.media, actions::requestMedia) }
         add { Grant("Open Helm with the car", "Choose Helm, then Always. You can change back any time.", access.home, actions::requestHome) }
-        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Helm and switch it on. It stays on screen while a song starts in your music app.", access.onTop, actions::requestOnTop) }
+        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Helm and switch it on. It stays on screen while your music or navigation app starts.", access.onTop, actions::requestOnTop) }
+        add { Grant("Voice", "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Helm listens only after you tap the microphone.", access.mic, actions::requestMic) }
         add { Grant("Screen brightness", "Lets Helm's slider dim every app, not just Helm.", access.brightness, actions::requestBrightness) }
         add { Grant("Weather", "Looks up the forecast for your rough position online.", config.weatherEnabled) { actions.change { it.copy(weatherEnabled = true) } } }
     }
-    val done = listOf(access.location, access.media || access.mediaBlocked, access.home, access.onTop || Build.VERSION.SDK_INT < 26, access.brightness, config.weatherEnabled).all { it }
+    val done = listOf(access.location, access.media || access.mediaBlocked, access.home, access.onTop || Build.VERSION.SDK_INT < 26, access.mic, access.brightness, config.weatherEnabled).all { it }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         HText(if (done) "Everything is on" else "First, switch these on", t.title(40.sp), Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 2)
         listOf(Language.English to !Words.hindi, Language.Hindi to Words.hindi).forEach { (l, on) -> Choice(l.label, on) { actions.change { it.copy(language = l) } } }

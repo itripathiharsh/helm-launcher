@@ -43,7 +43,7 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 
 | Part | Rule |
 |---|---|
-| Menu bar | Map, Music, Phone, Board, Apps, Settings. Always there, always in the same order |
+| Menu bar | Map, Music, Phone, Board, Apps, Talk, Settings. Always there, always in the same order |
 | Instrument panel | Clock, weather, speed. Never moves between Map, Music and Phone |
 | Shelf in the panel | Shows the job you left: the song while on the map, the next turn while in the music |
 | Calls | Come up over any screen |
@@ -57,21 +57,37 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 | Exact position, for places nearby | photon.komoot.io | When the driver opens Fuel, Parking and so on |
 | Start, stops and destination | router.project-osrm.org, or valhalla1.openstreetmap.de with *Avoid tolls* on | When the driver asks for a route, or leaves it |
 | Which area to save | tiles.openfreemap.org | When the driver saves the streets around the car |
+| What the driver says | The speech service on the unit, usually Google's | Only after the microphone is tapped |
+| Exact position, for the address | photon.komoot.io | When the driver opens SOS |
+| The link that was shared | open.spotify.com | When the driver pins something from Spotify |
+| Destination | The chosen navigation app | When the driver sets one in Settings and starts a trip |
 | Nothing but the question itself | api.github.com | Once a day, to see if a newer Helm is out. Can be switched off |
 | Position rounded to about 1 km | open-meteo.com | Only with weather switched on |
 
-Calls, messages, people and recent places stay on the unit. Messages are never written to storage.
+Calls, messages, people, trips and recent places stay on the unit. Trips and the parked car are also left out of Android's cloud backup. Messages are never written to storage.
 
 **Before a large public release:** these map services are free community servers with fair-use limits and no guarantee.
 Run your own copies or use a paid provider. The addresses are constants in `map/TileStore.kt` and `map/Route.kt`.
 
-## Scope of 2.1
+## Voice
+
+| Rule | Why |
+|---|---|
+| Listens only after a tap or a press on the wheel | No microphone runs in the background |
+| Meaning is worked out on the unit, by rules, not by an online AI | Free, quick, and nothing extra leaves the car |
+| A message is read back and waits for a yes | A misheard word must not reach anybody |
+| Emergency numbers are only dialled, never called | A misheard word must not call 112 |
+| What isn't understood is never guessed at. Helm offers the map or the music instead | A wrong action while driving is worse than none |
+
+## Scope of 2.2
 
 **In:** home role, live map with search, routes and spoken turns, music with queue and player switching, calls and messages from any app,
 8 themes that also colour the map, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
 12 widgets including Android widgets, menu bar on either side, app drawer, driver side, media control, next-turn card,
 GPS speed and trip, weather, parked-car saver, backup and restore, start apps on boot, setup assistant,
-most played songs, route choice, stops, toll-free routes, saved map areas, update notice, English and Hindi.
+most played songs, route choice, stops, toll-free routes, saved map areas, update notice, English and Hindi,
+voice control, another app's guidance behind Helm, automatic parking spot, pinned songs and playlists, SOS card, sharing the arrival time,
+trips, fuel and service log, up to four drivers.
 
-**Later:** live traffic (no free source), road speed limits, routes and search without internet, more languages, OBD and tyre pressure, picture-in-picture maps (needs the maker's signing key on most units),
+**Later:** live traffic on Helm's own map (no free source; Google Maps in the background has it), free conversation (needs a paid online AI), road speed limits, routes and search without internet, more languages, OBD and tyre pressure, picture-in-picture maps (needs the maker's signing key on most units),
 steering-wheel remapping, sharing themes between users.

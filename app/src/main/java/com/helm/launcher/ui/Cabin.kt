@@ -95,12 +95,12 @@ fun CockpitScreen(
 private fun Rail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActions, modifier: Modifier) = BoxWithConstraints(modifier.tileBody(LocalHelm.current).padding(horizontal = if (vertical) 6.dp else 8.dp, vertical = if (vertical) 0.dp else 6.dp)) {
     val t = LocalHelm.current
     val c = t.colors
-    val count = Space.entries.size + 1
+    val count = Space.entries.size + 2
     val named = if (vertical) maxHeight / count >= 96.dp && maxWidth >= 88.dp else maxWidth / count >= 96.dp
-    @Composable fun Item(icon: Icon, title: String, on: Boolean, badge: Boolean, m: Modifier, onClick: () -> Unit) = Box(m.tap(title, onClick = onClick).semantics { selected = on; contentDescription = Words.tr(title) }, Alignment.Center) {
+    @Composable fun Item(icon: Icon, title: String, on: Boolean, badge: Boolean, m: Modifier, tint: Color = c.text, onClick: () -> Unit) = Box(m.tap(title, onClick = onClick).semantics { selected = on; contentDescription = Words.tr(title) }, Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.size(if (named) 70.dp else 64.dp, if (named) 50.dp else 60.dp).background(if (on) c.primary else Color.Transparent, t.smallShape), Alignment.Center) {
-                HelmIcon(icon, if (on) c.onPrimary else c.text, 36.dp)
+                HelmIcon(icon, if (on) c.onPrimary else tint, 36.dp)
                 if (badge) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(14.dp).background(c.danger, CircleShape))
             }
             if (named) HText(title, t.body(18.sp, if (on) c.text else c.muted))
@@ -108,7 +108,8 @@ private fun Rail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActio
     }
     val items: @Composable (Modifier) -> Unit = { m ->
         Space.entries.forEach { s -> Item(s.icon(), s.title, s == space, s == Space.Phone && s != space && k.messages().isNotEmpty(), m) { k.show(s) } }
-        Item(Icon.Settings, "Settings", false, k.updateReady, m, actions::openSettings)
+        Item(Icon.Mic, "Talk", false, false, m, c.primary) { k.talk() }
+        Item(Icon.Settings, "Settings", false, k.updateReady, m, onClick = actions::openSettings)
     }
     if (vertical) Column(Modifier.fillMaxSize()) { items(Modifier.weight(1f).fillMaxWidth()) } else Row(Modifier.fillMaxSize()) { items(Modifier.weight(1f).fillMaxHeight()) }
 }

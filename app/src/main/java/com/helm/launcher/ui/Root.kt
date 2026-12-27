@@ -51,7 +51,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.graphics.asAndroidBitmap
 import com.helm.launcher.AppGraph
+import com.helm.launcher.data.CarBook
+import com.helm.launcher.data.Fill
+import com.helm.launcher.system.Reach
+import com.helm.launcher.talk.Assistant
+import com.helm.launcher.talk.Butler
 import com.helm.launcher.data.Person
 import com.helm.launcher.data.Space
 import com.helm.launcher.map.LatLng
@@ -110,14 +116,18 @@ interface Host {
     /** Android's own clock and icons sit on Helm's background, so they need the opposite shade. */
     fun barsOver(light: Boolean) {}
     fun listen(onText: (String) -> Unit)
+    /** Runs [then] once the microphone may be used. */
+    fun withMic(then: () -> Unit) {}
+    fun allowCalls(then: () -> Unit) {}
 }
 
 private class LiveCockpit(
     private val graph: AppGraph, private val host: Host, private val cfg: State<HelmConfig>, driveState: State<DriveState>, tripState: State<Trip>,
     nowState: State<NowPlaying>, weatherState: State<Weather?>, turnState: State<NextTurn?>, minuteState: State<Long>, volumeState: State<Float>,
     brightnessState: State<Float>, private val dockState: State<List<AppInfo>>, private val nightState: State<Boolean>, private val trekState: State<Trek>, private val callState: State<Call?>, private val messageState: State<List<Message>>, private val songState: State<List<Song>>, private val updateState: State<com.helm.launcher.system.Update?>,
-    override val desk: MapDesk, private val onShow: (Space) -> Unit, private val onPlaces: () -> Unit, private val onPeople: () -> Unit,
+    override val desk: MapDesk, private val onShow: (Space) -> Unit, private val onOpen: (Popup) -> Unit, private val onSettings: (SettingsPage?) -> Unit,
 ) : Cockpit {
+    lateinit var assistant: Assistant
     override val config get() = cfg.value
     override val drive = { driveState.value }
     override val trip = { tripState.value }
@@ -139,10 +149,11 @@ private class LiveCockpit(
     private val here get() = drive().let { d -> if (d.lat != null && d.lon != null) LatLng(d.lat, d.lon) else null }
 
     override fun show(space: Space) = onShow(space)
-    override fun plan(place: Place) {
+    override fun plan(place: Place) = plan(place, false)
+    private fun plan(place: Place, start: Boolean) {
         onShow(Space.Map)
         graph.store.update { c -> if (c.places.any { it.isSet && it.query == place.query && it.lat == place.lat && it.lon == place.lon } || place.savedAt > 0) c else c.copy(recent = (listOf(place) + c.recent.filter { it.name != place.name }).take(8)) }
-        graph.nav.plan(place)
+        graph.nav.plan(place, start = start)
     }
     override fun startTrek() = graph.nav.go()
     override fun retryTrek() = graph.nav.again()
@@ -152,7 +163,7 @@ private class LiveCockpit(
     override fun avoidTolls(on: Boolean) { graph.store.update { it.copy(avoidTolls = on) }; graph.nav.again() }
     override val updateReady get() = updateState.value != null
     override fun stopTrek() = graph.nav.stop()
-    override fun handOff(place: Place) { graph.nav.stop(); Navigate.to(graph.apps, place, nav) }
+    override fun handOff(place: Place) { graph.nav.stop(); graph.outside.open(place, nav) }
     override fun setVoice(on: Boolean) { graph.store.update { it.copy(voice = on) }; if (!on) graph.voice.hush() }
     override suspend fun search(text: String) = Search.find(text, here)
     override suspend fun around(tag: String) = here?.let { Search.nearby(tag, it) }
@@ -168,7 +179,35 @@ private class LiveCockpit(
     override fun answer() { graph.comms.answer() }
     override fun hangUp() { graph.comms.hangUp() }
     override fun dial(number: String) { if (!Comms.dial(graph.apps, number)) graph.apps.toast("This unit has no phone app") }
-    override fun editPeople() = onPeople()
+    override fun editPeople() = onOpen(Popup.People)
+    override fun ring(number: String) { if (!config.callNow || !com.helm.launcher.system.Comms.ring(graph.apps, number)) dial(number) }
+
+    override fun talk(place: Boolean) {
+        if (!assistant.available()) return host.listen { assistant.act(listOf(it), place) }
+        host.withMic { assistant.listen(place) }
+    }
+    override fun sos() = onOpen(Popup.Sos)
+    override fun shareArrival() { reaching()?.let { (time, where) -> onOpen(Popup.Share(Reach.arriving(where, time))) } }
+    override fun share(text: String) { Reach.share(graph.apps, text) }
+    override fun write(person: Person, text: String) { if (!Reach.write(graph.app, graph.apps, person, text)) graph.apps.toast("This unit has no app to send that with") }
+    override fun pinSong(song: Song, on: Boolean) = graph.plays.pin(song, on)
+    override fun pinCurrent(): Boolean { val s = graph.media.current() ?: return false; graph.plays.pin(s, true, now().art?.asAndroidBitmap()); return true }
+    override fun playWords(words: String): Boolean {
+        val pkg = player ?: return false
+        graph.media.search(words, pkg, host.curtain) { graph.apps.toast("${appOf(pkg)?.label ?: "The player"} didn't find $words") }
+        return true
+    }
+    override fun pauseMusic() = graph.media.pause()
+    override fun resumeMusic() = graph.media.play()
+    override fun toggleMute() = graph.controls.toggleMute()
+    override val allApps: List<AppInfo> get() = graph.apps.apps.value
+    override fun trips() = graph.trips.all()
+    override fun logFuel(f: Fill) = graph.store.update { it.copy(fills = (it.fills + f).takeLast(300)) }
+    override fun unlogFuel(f: Fill) = graph.store.update { it.copy(fills = it.fills - f) }
+    override fun openSettings(page: SettingsPage?) = onSettings(page)
+    override fun useDriver(i: Int) { graph.store.update { it.handTo(i) }; graph.apps.toast("Hello ${config.drivers.getOrNull(config.driver)?.name.orEmpty()}") }
+    override fun pickDriver() = onOpen(Popup.Who)
+    override fun editDrivers() = onOpen(Popup.Drivers)
     override fun reply(m: Message, text: String) { if (graph.comms.reply(m, text)) { graph.apps.toast("Sent to ${m.from}"); graph.comms.forget(m.key) } else graph.apps.toast("${m.app} didn't accept the reply") }
     override fun readAloud(m: Message) = graph.voice.say(if (Words.hindi) "${m.from} का संदेश: ${m.text}" else "${m.from} says: ${m.text}", "${m.from} says: ${m.text}")
     override fun forget(m: Message) = graph.comms.forget(m.key)
@@ -185,13 +224,23 @@ private class LiveCockpit(
     override fun grantLocation() = host.requestLocation()
     override fun enableWeather() = graph.store.update { it.copy(weatherEnabled = true) }
     // Helm guides by itself unless the driver chose another app in Settings.
-    override fun navigate(place: Place) { if (nav == null) plan(place) else Navigate.to(graph.apps, place, nav) }
+    override fun navigate(place: Place) = lead(place, false)
+    override fun goNow(place: Place) = lead(place, true)
+    override val outsideDest get() = graph.outside.dest
+    override fun stopOutside() = graph.nextTurn.value?.stop?.let { runCatching { it.send() }.isSuccess } ?: false
+    private fun lead(place: Place, start: Boolean) {
+        val other = nav ?: return plan(place, start)
+        // Without notification access the turns can't reach Helm, so there would be nothing to stay for.
+        if (!config.stayOnTop || !graph.media.hasAccess()) return graph.outside.open(place, other)
+        desk.close(); onShow(Space.Map)
+        graph.outside.start(place, other, host.curtain)
+    }
     override fun nearby(what: String) { desk.open(what); onShow(Space.Map) }
     override fun openNavigation() {
         val pkg = graph.nextTurn.value?.pkg ?: nav
         if (pkg == null || !graph.apps.launchPackage(pkg)) { desk.open(); onShow(Space.Map) }
     }
-    override fun editPlaces() = onPlaces()
+    override fun editPlaces() = onOpen(Popup.Places)
     override fun launch(app: AppInfo) { graph.apps.launch(app.key) }
     override fun appByKey(key: String) = graph.apps.find(key)
     override fun setVolume(f: Float) = graph.controls.setVolume(f)
@@ -221,11 +270,17 @@ private sealed interface Popup {
     data object SystemWidgets : Popup
     data object Places : Popup
     data object People : Popup
+    data object Sos : Popup
+    data class Share(val text: String) : Popup
+    data object Who : Popup
+    data object Drivers : Popup
+    data object Fuel : Popup
+    data object Odometer : Popup
     data class PickApp(val title: String, val only: List<AppInfo>?, val none: String?, val chosen: (HelmConfig) -> Set<String>, val multi: Boolean, val onPick: (String?) -> Unit) : Popup
 }
 
 @Composable
-fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
+fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPressed: SharedFlow<Unit>) {
     val configState = graph.store.config.collectAsStateWithLifecycle()
     val config by configState
     val drive = graph.drive.state.collectAsStateWithLifecycle()
@@ -240,6 +295,9 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
     val messages = graph.comms.messages.collectAsStateWithLifecycle()
     val songs = graph.plays.songs.collectAsStateWithLifecycle()
     val coming = graph.media.coming.collectAsStateWithLifecycle()
+    val leading = graph.outside.coming.collectAsStateWithLifecycle()
+    val drives by graph.trips.drives.collectAsStateWithLifecycle()
+    val driving by graph.trips.driving.collectAsStateWithLifecycle()
     val headlights = graph.controls.headlights.collectAsStateWithLifecycle()
     val apps by graph.apps.apps.collectAsStateWithLifecycle()
     val canUndo by graph.store.canUndo.collectAsStateWithLifecycle()
@@ -275,7 +333,18 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
     val locked = moving && config.simplifyWhileMoving
 
     val cockpit = remember {
-        LiveCockpit(graph, host, configState, drive, trip, now, weather, turn, minute, volume, brightness, dock, night, trek, call, messages, songs, update, desk, { space = it }, { popup = Popup.Places }, { popup = Popup.People })
+        LiveCockpit(graph, host, configState, drive, trip, now, weather, turn, minute, volume, brightness, dock, night, trek, call, messages, songs, update, desk, { space = it; screen = Screen.Home }, { popup = it }, { p -> p?.let { settingsPage = it }; screen = Screen.Settings })
+    }
+    val assistant = remember { Assistant(graph.app, graph.scope, Butler(cockpit), graph.voice) { graph.store.config.value }.also { cockpit.assistant = it } }
+    val talk by assistant.talk.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { talkPressed.collect { popup = null; cockpit.talk() } }
+    // The microphone never stays open behind another app.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (talk?.listening == true) assistant.close() }
+    LaunchedEffect(moving, config.service, config.onboarded) {
+        if (moving || !config.onboarded) return@LaunchedEffect
+        val due = CarBook.due(config.service, CarBook.odometer(config.odo, graph.trips.all())) ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (due.soon(now) && graph.trips.remindOnce(now)) { delay(4000); graph.apps.toast(if (due.km <= 0 || due.at < now) "The car's service is due" else "The car's service is due soon. See Settings, My car.") }
     }
     val map = rememberMapState(cockpit)
     LaunchedEffect(space) { if (space != Space.Map) desk.close() }
@@ -289,7 +358,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
             }
         }
     }
-    LaunchedEffect(locked) { if (locked) { editing = false; if (popup !is Popup.AppMenu) popup = null } }
+    LaunchedEffect(locked) { if (locked) { editing = false; if (popup !is Popup.AppMenu && popup !is Popup.Sos && popup !is Popup.Share && popup !is Popup.Who) popup = null } }
     LaunchedEffect(Unit) { SpeedChime.watch(configState, drive) }
     LaunchedEffect(update.value, moving) { update.value?.let { if (!moving && config.onboarded && graph.updates.firstSight(it)) graph.apps.toast("Helm ${it.version} is out. Get it in Settings, Setup.") } }
     LaunchedEffect(config.updateNews) { graph.updates.check() }
@@ -380,6 +449,14 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
                 override fun requestMedia() = host.requestMedia()
                 override fun requestBrightness() = host.requestBrightness()
                 override fun requestOnTop() = host.requestOnTop()
+                override fun requestMic() = host.withMic { }
+                override fun talk() = cockpit.talk()
+                override fun allowCalls(on: Boolean) { if (on) host.allowCalls { graph.store.update { it.copy(callNow = true) } } else graph.store.update { it.copy(callNow = false) } }
+                override fun useDriver(i: Int) = cockpit.useDriver(i)
+                override fun editDrivers() { popup = Popup.Drivers }
+                override fun addFuel() { popup = Popup.Fuel }
+                override fun setOdo() { popup = Popup.Odometer }
+                override fun clearTrips() = graph.trips.clear()
                 override fun editPlaces() { popup = Popup.Places }
                 override fun pickNavApp() {
                     val known = apps.filter { it.pkg in NextTurnReader.navApps }
@@ -437,6 +514,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
                     when (screen) {
                         Screen.Settings -> SettingsScreen(
                             settingsPage, { settingsPage = it }, config, form, night.value, locked, rememberAccess(host, minute.value), { k -> k?.let { graph.apps.find(it)?.label } }, settings, offline, update.value, graph.updates.installed,
+                            remember(drives, driving) { graph.trips.all() },
                         ) { screen = Screen.Home }
                         Screen.Setup -> SetupScreen(config, form, night.value, rememberAccess(host, minute.value), settings) {
                             graph.store.update { it.copy(onboarded = true) }; graph.store.flush(); screen = Screen.Home; space = graph.store.config.value.openOn
@@ -445,10 +523,14 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>) {
                     }
                 }
             }
-            StartingSong(cockpit, coming.value)
+            Starting(cockpit, coming.value, leading.value)
             // Over everything else, because a ringing phone can't wait for the right screen.
             call.value?.takeIf { it.ringing || space != Space.Phone || covered }?.let { CallCard(cockpit, it, Modifier.align(androidx.compose.ui.Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) }
-            popup?.let { Popups(it, graph, host, config, apps, editing, ::addTile, { popup = it }) }
+            popup?.let { Popups(it, graph, host, cockpit, config, apps, editing, ::addTile, { popup = it }) }
+            talk?.let {
+                BackHandler(onBack = assistant::close)
+                Box(inset) { TalkCard(it, { assistant.level.value }, !config.reduceMotion, assistant::enough, { cockpit.talk() }, assistant::pick, assistant::close) }
+            }
         }
     }
 }
@@ -494,7 +576,7 @@ private object SpeedChime {
 
 @Composable
 private fun Popups(
-    p: Popup, graph: AppGraph, host: Host, config: HelmConfig, apps: List<AppInfo>, editing: Boolean,
+    p: Popup, graph: AppGraph, host: Host, k: Cockpit, config: HelmConfig, apps: List<AppInfo>, editing: Boolean,
     addTile: (WidgetType, String?, Int?) -> Boolean, show: (Popup?) -> Unit,
 ) {
     val close = { show(null) }
@@ -558,6 +640,12 @@ private fun Popups(
         }
         Popup.Places -> PlacesSheet(graph, config, close)
         Popup.People -> PeopleSheet(graph, config, close)
+        Popup.Sos -> SosSheet(graph.drive.state.collectAsStateWithLifecycle().value, Search::at, { k.dial("112") }, { k.share(it) }, close)
+        is Popup.Share -> ShareSheet(k, p.text, close)
+        Popup.Who -> WhoSheet(config, k::useDriver, { show(Popup.Drivers) }, close)
+        Popup.Drivers -> DriversSheet(config, graph.store::update, { i -> graph.store.update { it.without(i) }; graph.plays.removeDriver(i) }, close)
+        Popup.Fuel -> FuelSheet(k::logFuel, close)
+        Popup.Odometer -> OdoSheet(CarBook.odometer(config.odo, graph.trips.all()), { o -> graph.store.update { it.copy(odo = o) } }, close)
     }
 }
 

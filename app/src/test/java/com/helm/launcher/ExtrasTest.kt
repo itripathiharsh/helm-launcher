@@ -86,7 +86,7 @@ class ExtrasTest {
 
     @Test fun aBackupCarriesTheSongs() {
         val c = HelmConfig(language = Language.Hindi, avoidTolls = true)
-        val good = Song("com.spotify.music", "Kesariya", "Arijit Singh", "spotify:track:abc", 7, 5L)
+        val good = Song("com.spotify.music", "Kesariya", "Arijit Singh", "spotify:track:11dFghVXANMlKmJXsNCbNl", 7, 5L)
         val text = ConfigStore.backup(c, listOf(good, good.copy(title = "Odd", uri = "intent:#Intent;end", plays = -4)))
         assertEquals(c, ConfigStore.decode(text))
         val back = ConfigStore.songsIn(text)

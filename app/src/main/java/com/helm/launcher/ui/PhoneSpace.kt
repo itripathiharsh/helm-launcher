@@ -40,26 +40,42 @@ fun PhoneSpace(k: Cockpit, moving: Boolean, modifier: Modifier = Modifier) = Box
     val gap = LocalHelm.current.gap.dp
     val t = LocalHelm.current
     val wide = maxWidth > 640.dp
+    // Without room for the words next to the emergency button the tabs are icons, so none of them slides out of sight.
+    val tight = if (wide) maxWidth < 1000.dp else maxWidth < 550.dp
     var tab by remember { mutableIntStateOf(0) }
     val messages = k.messages()
     val pane: @Composable (Modifier, @Composable () -> Unit) -> Unit = { m, body -> Box(m.fillMaxHeight().tileBody(t).padding(16.dp)) { body() } }
     if (wide) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(gap)) {
         pane(Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Choice("People", tab != 2, Modifier.weight(1f), Icon.Person) { tab = 0 }; Choice("Keypad", tab == 2, Modifier.weight(1f), Icon.Keypad) { tab = 2 } }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { if (tight) { Tab(Icon.Person, "People", tab != 2) { tab = 0 }; Tab(Icon.Keypad, "Keypad", tab == 2) { tab = 2 } } else { Choice("People", tab != 2, Modifier.weight(1f), Icon.Person) { tab = 0 }; Choice("Keypad", tab == 2, Modifier.weight(1f), Icon.Keypad) { tab = 2 } }; SosButton(k) }
                 Box(Modifier.weight(1f)) { if (tab == 2) Dialler(k, moving) else People(k) }
             }
         }
         pane(Modifier.weight(1f)) { Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) { HText("Messages", t.title(28.sp), Modifier.padding(start = 8.dp, top = 12.dp)); Box(Modifier.weight(1f)) { Inbox(k, messages, moving) } } }
     } else pane(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Choice("People", tab == 0) { tab = 0 }; Choice("Messages", tab == 1) { tab = 1 }; Choice("Keypad", tab == 2) { tab = 2 }
+            if (tight) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                SosButton(k); Tab(Icon.Person, "People", tab == 0) { tab = 0 }; Tab(Icon.Message, "Messages", tab == 1) { tab = 1 }; Tab(Icon.Keypad, "Keypad", tab == 2) { tab = 2 }
+            } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                SosButton(k); Choice("People", tab == 0) { tab = 0 }; Choice("Messages", tab == 1) { tab = 1 }; Choice("Keypad", tab == 2) { tab = 2 }
             }
             Box(Modifier.weight(1f)) { when (tab) { 0 -> People(k); 1 -> Inbox(k, messages, moving); else -> Dialler(k, moving) } }
         }
     }
 }
+
+@Composable
+private fun RowScope.Tab(icon: Icon, name: String, on: Boolean, onClick: () -> Unit) {
+    val t = LocalHelm.current
+    Box(Modifier.weight(1f).height(Touch).tap(name, onClick = onClick).background(if (on) t.colors.primary else t.colors.surfaceHigh, t.smallShape).semantics { selected = on }, Alignment.Center) {
+        HelmIcon(icon, if (on) t.colors.onPrimary else t.colors.text, 32.dp)
+    }
+}
+
+/** Always in the same corner of the phone screen, and it only opens a card: nothing rings by accident. */
+@Composable
+private fun SosButton(k: Cockpit) = Box(Modifier.size(96.dp, Touch).tap("Emergency") { k.sos() }.background(callRed, LocalHelm.current.smallShape), Alignment.Center) { Plain("SOS", LocalHelm.current.title(24.sp, Color.White)) }
 
 @Composable
 private fun People(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize()) {

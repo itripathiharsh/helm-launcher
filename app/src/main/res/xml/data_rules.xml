@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Moving to a new unit by cable keeps everything; the cloud copy leaves out where the car has been. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="trips.json" />
+        <exclude domain="sharedpref" path="journey.xml" />
+        <exclude domain="sharedpref" path="drive.xml" />
+    </cloud-backup>
+</data-extraction-rules>

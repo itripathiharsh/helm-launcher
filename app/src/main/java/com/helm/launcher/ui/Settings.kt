@@ -3,7 +3,9 @@ package com.helm.launcher.ui
 import com.helm.launcher.data.Words
 import com.helm.launcher.system.Update
 import com.helm.launcher.map.Offline
+import com.helm.launcher.data.Drive
 import com.helm.launcher.data.Language
+import com.helm.launcher.talk.Butler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,16 +44,27 @@ enum class SettingsPage(val title: String, val icon: Icon) {
     Layout("Home screen", Icon.Layout),
     Driving("Driving", Icon.Gauge),
     Places("Navigation", Icon.Navigate),
+    Talk("Voice", Icon.Mic),
+    Car("My car", Icon.Car),
     Apps("Apps", Icon.Apps),
-    System("Setup", Icon.Car),
+    System("Setup", Icon.Tools),
     Backup("Backup", Icon.Save),
 }
 
-class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val onTop: Boolean, val mediaBlocked: Boolean)
+class Access(val home: Boolean, val location: Boolean, val media: Boolean, val brightness: Boolean, val onTop: Boolean, val mediaBlocked: Boolean, val mic: Boolean = false)
 
 /** Everything settings can ask the outside world to do. */
 interface SettingsActions {
     fun requestOnTop()
+    fun requestMic() = Unit
+    fun talk() = Unit
+    /** Asks for the right to call without a second tap, and switches that on when it is given. */
+    fun allowCalls(on: Boolean) = Unit
+    fun useDriver(i: Int) = Unit
+    fun editDrivers() = Unit
+    fun addFuel() = Unit
+    fun setOdo() = Unit
+    fun clearTrips() = Unit
     fun change(f: (HelmConfig) -> HelmConfig)
     fun applyPreset(p: LayoutPreset)
     fun editLayout()
@@ -80,7 +93,7 @@ interface SettingsActions {
 @Composable
 fun SettingsScreen(
     page: SettingsPage, onPage: (SettingsPage) -> Unit, config: HelmConfig, form: FormFactor, night: Boolean, moving: Boolean, access: Access,
-    appName: (String?) -> String?, actions: SettingsActions, offline: Offline = Offline(), update: Update? = null, version: String = "", onClose: () -> Unit,
+    appName: (String?) -> String?, actions: SettingsActions, offline: Offline = Offline(), update: Update? = null, version: String = "", trips: List<Drive> = emptyList(), onClose: () -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val twoPane = maxWidth > 860.dp
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -90,12 +103,12 @@ fun SettingsScreen(
             Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
                 SettingsPage.entries.forEach { Tab(it, it == page, Modifier.fillMaxWidth()) { onPage(it) } }
             }
-            Body(page, config, form, night, access, appName, actions, offline, update, version, Modifier.weight(1f))
+            Body(page, config, form, night, access, appName, actions, offline, update, version, trips, Modifier.weight(1f))
         } else {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 SettingsPage.entries.forEach { Tab(it, it == page, Modifier) { onPage(it) } }
             }
-            Body(page, config, form, night, access, appName, actions, offline, update, version, Modifier.weight(1f))
+            Body(page, config, form, night, access, appName, actions, offline, update, version, trips, Modifier.weight(1f))
         }
     }
 }
@@ -124,7 +137,7 @@ private fun Tab(page: SettingsPage, on: Boolean, modifier: Modifier, onClick: ()
 
 @Composable
 private fun Body(
-    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, offline: Offline, update: Update?, version: String, modifier: Modifier,
+    page: SettingsPage, config: HelmConfig, form: FormFactor, night: Boolean, access: Access, appName: (String?) -> String?, a: SettingsActions, offline: Offline, update: Update?, version: String, trips: List<Drive>, modifier: Modifier,
 ) = key(page) {
     Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), Arrangement.spacedBy(6.dp)) {
         when (page) {
@@ -184,14 +197,31 @@ private fun Body(
             SettingsPage.Places -> {
                 SettingRow("Navigation app", appName(config.navApp) ?: Words.tr("Helm's own map, with spoken turns"), plain = true) { PillButton("Choose", onClick = a::pickNavApp) }
                 SettingRow("Saved places", config.places.filter { it.isSet }.joinToString { Words.name(it.name) }.ifEmpty { Words.tr("Add home and work to start navigating in one tap") }, plain = true) { PillButton("Edit", icon = Icon.Edit, onClick = a::editPlaces) }
+                if (config.navApp != null) ToggleRow("Stay in Helm", "The other app guides behind Helm, and Helm shows its turns. Off, it stays in front.", config.stayOnTop) { on -> a.change { it.copy(stayOnTop = on) } }
+                if (config.navApp != null && config.stayOnTop && !access.media) SettingRow("Helm can't see its turns yet", "Allow music, calls and messages first. That is how the turns reach Helm.") { PillButton("Allow", primary = true, onClick = a::requestMedia) }
                 ToggleRow("Spoken turns", "Uses the voice already on your unit and lowers the music for a moment", config.voice) { on -> a.change { it.copy(voice = on) } }
-                ToggleRow("Avoid tolls", "Asks valhalla1.openstreetmap.de for the route instead. It can be much longer.", config.avoidTolls) { on -> a.change { it.copy(avoidTolls = on) } }
+                // Another navigation app has its own switch for this.
+                if (config.navApp == null) ToggleRow("Avoid tolls", "Asks valhalla1.openstreetmap.de for the route instead. It can be much longer.", config.avoidTolls) { on -> a.change { it.copy(avoidTolls = on) } }
                 ToggleRow("Download the map", "Gets the streets around you from openfreemap.org and keeps them on the unit. Off, only saved areas show.", config.mapOnline) { on -> a.change { it.copy(mapOnline = on) } }
                 SavedArea(offline, a)
                 SettingRow("Recent places", if (config.recent.isEmpty()) Words.tr("None yet") else config.recent.joinToString { it.name }, plain = true) { if (config.recent.isNotEmpty()) PillButton("Clear") { a.change { it.copy(recent = emptyList()) } } }
                 HText("When you search, the text and your rough position go to photon.komoot.io. When you ask for a route, its start and end go to project-osrm.org. Nothing else is sent, and there is no account.", t().label(), Modifier.padding(12.dp), maxLines = 5)
                 HText("With music and notification access allowed, Helm also shows the next turn from Google Maps, Waze, OsmAnd and others.", t().label(), Modifier.padding(12.dp), maxLines = 4)
             }
+
+            SettingsPage.Talk -> {
+                Status("Microphone", if (access.mic) "Helm listens only after you tap the microphone" else "Needed so Helm can hear you", access.mic, "Allow", a::requestMic)
+                SettingRow("Try it", "Tap the microphone in the menu bar on any screen, then say what you want") { PillButton("Talk", icon = Icon.Mic, primary = true, onClick = a::talk) }
+                SectionTitle("I speak")
+                ChoiceRow { Language.entries.forEach { l -> Choice(if (l == Language.Auto) "Same as the screen" else l.label, config.talkIn == l) { a.change { it.copy(talkIn = l) } } } }
+                ToggleRow("Call without a second tap", "\"Call Mum\" rings at once. Emergency numbers always wait for your tap.", config.callNow, onChange = a::allowCalls)
+                SectionTitle("Things you can say")
+                Butler.HINTS.chunked(2).forEach { two -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) { two.forEach { h -> Plain("“" + Words.tr(h) + "”", t().body(21.sp), Modifier.weight(1f).padding(vertical = 5.dp), maxLines = 2) } } }
+                HText("What you say goes to the speech service on this unit, usually Google's, which may use the internet. Helm works out the meaning by itself and keeps nothing.", t().label(), Modifier.padding(12.dp), maxLines = 4)
+                HText("A voice button on the steering wheel works too, if your unit lets you choose Helm for it.", t().label(), Modifier.padding(12.dp), maxLines = 3)
+            }
+
+            SettingsPage.Car -> CarPage(config, trips, a)
 
             SettingsPage.Apps -> {
                 SettingRow("Music app", (appName(config.musicApp) ?: "Automatic") + ". Opens when nothing is playing.") { PillButton("Choose", onClick = a::pickMusicApp) }
@@ -216,7 +246,7 @@ private fun Body(
                     t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
                 )
                 Status("Screen brightness", if (access.brightness) "The slider dims every app" else "The slider only dims Helm for now", access.brightness, "Allow", a::requestBrightness)
-                Status("Appear on top", if (access.onTop) "Helm stays on screen while a most played song starts" else "Your music app shows for a moment when you start a most played song", access.onTop, "Allow", a::requestOnTop)
+                Status("Appear on top", if (access.onTop) "Helm stays on screen while a song or navigation app starts" else "Your music or navigation app shows for a moment when Helm starts it", access.onTop, "Allow", a::requestOnTop)
                 SectionTitle("Your unit")
                 ChoiceRow {
                     PillButton("Sound", icon = Icon.Sound, onClick = a::openSound)
@@ -230,7 +260,7 @@ private fun Body(
 
             SettingsPage.Backup -> {
                 HText("Your setup saves itself after every change, and Helm keeps the previous version in case the power cuts out.", t().body(20.sp, t().colors.muted), Modifier.padding(12.dp), maxLines = 4)
-                SettingRow("Save a copy", "One small file with your themes, layout, places and most played songs. Keep it on a USB stick.") { PillButton("Save", icon = Icon.Save, onClick = a::exportBackup) }
+                SettingRow("Save a copy", "One small file with your themes, layout, places, songs, trips and fuel. Keep it on a USB stick.") { PillButton("Save", icon = Icon.Save, onClick = a::exportBackup) }
                 SettingRow("Load a copy", "Replaces everything you have now") { PillButton("Load", icon = Icon.Load, onClick = a::importBackup) }
             }
         }
@@ -265,7 +295,7 @@ private fun Status(title: String, detail: String, ok: Boolean, action: String, o
 }
 
 @Composable
-private fun Stepper(title: String, detail: String, value: String, down: () -> Unit, up: () -> Unit) = SettingRow(title, detail) {
+internal fun Stepper(title: String, detail: String, value: String, down: () -> Unit, up: () -> Unit) = SettingRow(title, detail) {
     val t = LocalHelm.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(Icon.Minus, "$title: less", fill = t.colors.surfaceHigh, onClick = down)

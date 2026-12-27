@@ -359,6 +359,10 @@ object Search {
     suspend fun nearby(tag: String, near: LatLng): List<Found>? =
         ask(String.format(Locale.ROOT, "%s/reverse?lat=%.4f&lon=%.4f&radius=12&limit=12&osm_tag=%s", SERVER, near.lat, near.lon, tag), near)?.sortedBy { it.meters }
 
+    /** The street and area at a point, for reading out to someone on the phone. */
+    suspend fun at(p: LatLng): String? = ask(String.format(Locale.ROOT, "%s/reverse?lat=%.5f&lon=%.5f&limit=1", SERVER, p.lat, p.lon), null)?.firstOrNull()
+        ?.let { f -> listOf(f.place.name, f.detail).filter { it.isNotBlank() }.joinToString(", ") }
+
     private suspend fun ask(url: String, near: LatLng?) = withContext(Dispatchers.IO) { Http.get(url)?.let { runCatching { parse(it.decodeToString(), near) }.getOrNull() } }
 
     fun parse(text: String, near: LatLng?): List<Found> {

@@ -80,11 +80,12 @@ class WordsTest {
         /** Theme names, date patterns, log lines and notes to the compiler. */
         val NOT_SHOWN = setOf(
             "Apex", "Dune", "Heritage", "Nocturne", "Obsidian", "Porcelain", "Titanium", "Helm", "Helm 7",
-            "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Helm-launcher/2.1 (Android)", "HelmCurtain", "NewApi", "MissingPermission", "Deprecated in Java",
+            "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Helm-launcher/2.2 (Android)", "HelmCurtain", "NewApi", "MissingPermission", "Deprecated in Java",
             "Widget setup has no result contract", "Could not replace 7", "Could not save settings", "Could not cover the player", "Could not save the played songs",
             "Request failed: 7", "Weather unavailable: 7", "Bad length", "Bad varint", "Bad wire type",
             // Said, not shown, and Navigator holds both languages.
-            "Let's go. 7",
+            "Let's go. 7", "I should 7 at 7.", "I'm here: ",
+            "Asia/Kolkata", "Asia/Calcutta", "Track", "Could not save the trips",
         )
     }
 }

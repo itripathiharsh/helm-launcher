@@ -48,7 +48,54 @@ data class HelmConfig(
     val people: List<Person> = emptyList(),
     val recent: List<Place> = emptyList(),
     val parked: Place? = null,
+    /** With another navigation app: open it behind Helm and show its turns here. */
+    val stayOnTop: Boolean = true,
+    val autoPark: Boolean = true,
+    val keepTrips: Boolean = true,
+    /** The language the driver speaks to Helm, when that isn't the one on the screen. */
+    val talkIn: Language = Language.Auto,
+    /** Asked by voice, a call rings without a second tap. */
+    val callNow: Boolean = false,
+    /** Empty until a second driver is added. The one at the wheel uses the fields above; the others wait in [DriverSlot.look]. */
+    val drivers: List<DriverSlot> = emptyList(),
+    val driver: Int = 0,
+    val fills: List<Fill> = emptyList(),
+    val odo: Odo? = null,
+    val service: Service = Service(),
+) {
+    /** Takes a driver out. With only one left there is nothing to choose between. */
+    fun without(gone: Int): HelmConfig {
+        if (gone !in drivers.indices) return this
+        val stay = if (driver == gone) handTo(if (gone == 0) 1 else 0) else this
+        val left = stay.drivers.filterIndexed { i, _ -> i != gone }
+        return if (left.size < 2) stay.copy(drivers = emptyList(), driver = 0) else stay.copy(drivers = left, driver = if (stay.driver > gone) stay.driver - 1 else stay.driver)
+    }
+
+    private fun look() = DriverLook(nightTheme, dayTheme, themeMode, tweaks, openOn, places, people, recent, musicApp, uiScale)
+
+    /** Changes places with another driver: this one's things are put away and the other's come out. */
+    fun handTo(next: Int): HelmConfig {
+        if (next == driver || next !in drivers.indices) return this
+        // Someone new starts with the same looks, but not with the other driver's places and people.
+        val l = drivers[next].look ?: look().copy(places = emptyList(), people = emptyList(), recent = emptyList())
+        return copy(
+            drivers = drivers.mapIndexed { i, d -> when (i) { driver -> d.copy(look = look()); next -> d.copy(look = null); else -> d } }, driver = next,
+            nightTheme = l.nightTheme, dayTheme = l.dayTheme, themeMode = l.themeMode, tweaks = l.tweaks, openOn = l.openOn,
+            places = l.places, people = l.people, recent = l.recent, musicApp = l.musicApp, uiScale = l.uiScale,
+        )
+    }
+}
+
+/** What belongs to a person and not to the car. */
+@Serializable
+data class DriverLook(
+    val nightTheme: String = "obsidian", val dayTheme: String = "porcelain", val themeMode: ThemeMode = ThemeMode.Auto, val tweaks: ThemeTweaks = ThemeTweaks(),
+    val openOn: Space = Space.Map, val places: List<Place> = emptyList(), val people: List<Person> = emptyList(), val recent: List<Place> = emptyList(),
+    val musicApp: String? = null, val uiScale: Float = 1f,
 )
+
+@Serializable
+data class DriverSlot(val name: String, val look: DriverLook? = null)
 
 /** The jobs a driver has, each one tap away from every other. */
 @Serializable

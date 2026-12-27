@@ -75,8 +75,6 @@ import com.helm.launcher.theme.MapPalette
 import com.helm.launcher.theme.tileBody
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -147,7 +145,7 @@ fun MapSpace(k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, mo
     val buttonsUp = trek is Trek.Ready || trek is Trek.Failed
     val zoomTall = if (map.following) 184.dp else 272.dp
     val zoomTop = if (buttonsUp) 0.dp else (maxHeight - zoomTall) / 2
-    val roomForZoom = !buttonsUp || maxHeight > foot + zoomTall + 28.dp
+    val roomForZoom = if (buttonsUp) maxHeight > foot + zoomTall + 28.dp else zoomTop >= head || free > 700.dp
     LiveMap(k, map, focus, clear = Rect(start / maxWidth, 0f, 1f - end / maxWidth, 1f - foot / maxHeight), cards = listOf(
         Rect(start / maxWidth, 0f, (start + min(free, 588.dp)) / maxWidth, head / maxHeight),
         Rect((maxWidth - end - 98.dp) / maxWidth, zoomTop / maxHeight, (maxWidth - end) / maxWidth, (zoomTop + zoomTall) / maxHeight),
@@ -177,7 +175,11 @@ fun MapSpace(k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, mo
                 if (k.tiles?.let { it.version; it.starved } == true) HText(if (k.config.mapOnline) "No internet for this part of the map" else "Map downloads are off in Settings", t().body(18.sp, t().map.place))
             }
             when (trek) {
-                Trek.Idle -> if (!k.drive().hasPermission) Note(Icon.Pin, "Helm needs your location to show where you are", "Allow", k::grantLocation) else Shortcuts(k)
+                Trek.Idle -> when {
+                    !k.drive().hasPermission -> Note(Icon.Pin, "Helm needs your location to show where you are", "Allow", k::grantLocation)
+                    outside != null -> OutsideBar(k, outside)
+                    else -> Shortcuts(k)
+                }
                 is Trek.Finding -> Note(Icon.Route, "Finding the way to ${Words.name(trek.dest.name)}", "Cancel", k::stopTrek)
                 is Trek.Ready -> RouteCard(k, trek)
                 is Trek.Going -> TripBar(k, trek)
@@ -198,7 +200,7 @@ private fun SearchPill(k: Cockpit, modifier: Modifier) {
             HelmIcon(Icon.Search, t.colors.primary, 32.dp)
             HText("Where to?", t.title(27.sp))
         }
-        IconButton(Icon.Mic, "Say a place", size = 80.dp) { k.listen { said -> k.plan(Place(said.replaceFirstChar(Char::uppercase), said)) } }
+        IconButton(Icon.Mic, "Say a place", size = 80.dp) { k.talk(place = true) }
     }
 }
 
@@ -206,12 +208,13 @@ private fun SearchPill(k: Cockpit, modifier: Modifier) {
 private fun Shortcuts(k: Cockpit) {
     val c = k.config
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), Arrangement.spacedBy(10.dp)) {
+        c.drivers.getOrNull(c.driver)?.let { d -> Chip(Icon.Person, d.name) { k.pickDriver() } }
         listOf(Icon.Home to c.places.getOrNull(0), Icon.Work to c.places.getOrNull(1)).forEachIndexed { i, (icon, p) ->
             Chip(icon, Words.name(p?.name?.ifBlank { null } ?: listOf("Home", "Work")[i])) { if (p?.isSet == true) k.navigate(p) else k.editPlaces() }
         }
+        c.parked?.let { p -> Chip(Icon.Car, Words.tr("My car")) { k.navigate(p) } }
         nearby.take(3).forEach { n -> Chip(n.icon, Words.tr(n.title)) { k.desk.open(n.tag) } }
         c.places.drop(2).filter { it.isSet }.forEach { p -> Chip(Icon.Pin, p.name) { k.navigate(p) } }
-        c.parked?.let { p -> Chip(Icon.Car, Words.tr("My car")) { k.navigate(p) } }
     }
 }
 
@@ -263,10 +266,7 @@ private fun FailedCard(k: Cockpit, f: Trek.Failed) {
 
 /** Arrival is what people actually plan around, so it is a clock time and not only a duration. */
 @Composable
-private fun arrival(k: Cockpit, seconds: Double): String {
-    val at = Date(k.minute() + (seconds * 1000).toLong())
-    return SimpleDateFormat(if (k.config.clock24h) "HH:mm" else "h:mm a", Words.locale).format(at)
-}
+private fun arrival(k: Cockpit, seconds: Double): String = k.clockTime(k.minute() + (seconds * 1000).toLong())
 
 private fun minutes(seconds: Double): Pair<String, String> {
     val m = (seconds / 60).roundToInt().coerceAtLeast(1)
@@ -326,8 +326,10 @@ private fun TripBar(k: Cockpit, g: Trek.Going) = BoxWithConstraints(Modifier.wid
     Row(Modifier.fillMaxWidth().height(100.dp).tileBody(t).padding(start = 26.dp, end = 12.dp), Arrangement.spacedBy(if (roomy) 28.dp else 16.dp), Alignment.CenterVertically) {
         HText(arrival(k, g.progress.secondsLeft), t.number(if (roomy) 44.sp else 36.sp))
         Column(Modifier.weight(1f)) { HText("$time $unit", t.body(22.sp)); Label("$dist $du") }
-        IconButton(if (k.config.voice) Icon.Volume else Icon.Muted, if (k.config.voice) "Mute spoken turns" else "Turn on spoken turns") { k.setVoice(!k.config.voice) }
-        PillButton("End", danger = true, onClick = k::stopTrek)
+        IconButton(Icon.Share, "Share my arrival time") { k.shareArrival() }
+        // On the narrowest units the minutes left matter more than this switch, which Settings has too.
+        if (roomy) IconButton(if (k.config.voice) Icon.Volume else Icon.Muted, if (k.config.voice) "Mute spoken turns" else "Turn on spoken turns") { k.setVoice(!k.config.voice) }
+        if (roomy) PillButton("End", danger = true, onClick = k::stopTrek) else IconButton(Icon.Close, "End", tint = t.colors.danger, fill = t.colors.surfaceHigh, onClick = k::stopTrek)
     }
 }
 
@@ -383,6 +385,21 @@ private fun TurnCard(k: Cockpit, g: Trek.Going, modifier: Modifier) {
         if (then != null && p.next != null && then.along - p.next.along < 250) Row(Modifier.padding(start = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Label("Then"); Arrow(k, then.turn, 28.dp, t.colors.text); Plain(then.road.ifEmpty { then.say(Words.hindi) }, t.body(20.sp))
         }
+    }
+}
+
+/** The foot of the map while another app guides: what [TripBar] is for Helm's own trips. */
+@Composable
+private fun OutsideBar(k: Cockpit, n: NextTurn) {
+    val t = t()
+    val at = com.helm.launcher.system.Reach.arrivalIn(n)
+    val app = k.appOf(n.pkg)
+    Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().height(100.dp).tileBody(t).padding(start = 26.dp, end = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        if (at != null) Column(Modifier.weight(1f)) { Label("Arriving"); Plain(at, t.title(32.sp)) }
+        else HText(if (app != null) "${app.label} is guiding" else "Another app is guiding", t.body(24.sp), Modifier.weight(1f))
+        if (at != null) IconButton(Icon.Share, "Share my arrival time") { k.shareArrival() }
+        PillButton("Open", onClick = k::openNavigation)
+        if (n.stop != null) PillButton("End", danger = true) { k.stopOutside() }
     }
 }
 

@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +31,8 @@ import com.helm.launcher.data.ConfigStore
 import com.helm.launcher.map.Trek
 import com.helm.launcher.system.HelmListener
 import com.helm.launcher.system.HomeRole
+import com.helm.launcher.system.Links
+import com.helm.launcher.system.Song
 import com.helm.launcher.system.fitWithin
 import com.helm.launcher.ui.Access
 import com.helm.launcher.ui.HelmRoot
@@ -46,6 +49,8 @@ import java.io.File
 
 class MainActivity : ComponentActivity(), Host {
     private val homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Remembered, because a voice button may be what starts Helm. */
+    private val talkPressed = MutableSharedFlow<Unit>(replay = 1)
     private val g get() = graph
 
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -60,15 +65,43 @@ class MainActivity : ComponentActivity(), Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { HelmRoot(g, this, homePressed) }
+        setContent { HelmRoot(g, this, homePressed, talkPressed) }
+        if (savedInstanceState == null) asked(intent)
         lifecycleScope.launch { g.store.config.map { it.hideSystemBars }.distinctUntilChanged().collect(::showBars) }
-        lifecycleScope.launch { combine(g.store.config, g.nav.trek) { c, t -> c.backgroundTrip || t is Trek.Going }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
+        // A drive that has begun is counted to its end, or the parking spot would be wrong whenever another app is in front.
+        lifecycleScope.launch { combine(g.store.config, g.nav.trek, g.trips.driving) { c, t, d -> c.backgroundTrip || t is Trek.Going || d != null && (c.autoPark || c.keepTrips) }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
         startCarApps()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN) homePressed.tryEmit(Unit)
+        if (!asked(intent) && (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN)) homePressed.tryEmit(Unit)
+    }
+
+    /** A voice button, or something shared with Helm. */
+    private fun asked(i: Intent?): Boolean {
+        when (i?.action) {
+            Intent.ACTION_VOICE_COMMAND, Intent.ACTION_ASSIST, "android.speech.action.VOICE_SEARCH_HANDS_FREE" -> talkPressed.tryEmit(Unit)
+            Intent.ACTION_SEND -> pin(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+            else -> return false
+        }
+        return true
+    }
+
+    override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
+        if (code != KeyEvent.KEYCODE_VOICE_ASSIST && code != KeyEvent.KEYCODE_ASSIST) return super.onKeyDown(code, event)
+        if (event.repeatCount == 0) talkPressed.tryEmit(Unit)
+        return true
+    }
+
+    private fun pin(text: String) {
+        val uri = Links.read(text) ?: return g.apps.toast("Helm can only pin songs, albums and playlists from Spotify")
+        g.scope.launch {
+            val kind = uri.split(':')[1].replaceFirstChar(Char::uppercase)
+            val (name, art) = Links.look(uri) ?: return@launch g.apps.toast("Couldn't look that up. Check your internet connection.")
+            g.plays.pin(Song("com.spotify.music", name, if (kind == "Track") "" else kind, uri), true, art)
+            g.apps.toast("$name is pinned. You'll find it under Music.")
+        }
     }
 
     override fun onStart() {
@@ -121,7 +154,7 @@ class MainActivity : ComponentActivity(), Host {
         val lowRam = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
         return Access(
             home = HomeRole.isDefault(this), location = g.drive.hasPermission(), media = g.media.hasAccess(),
-            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29,
+            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mic = granted(Manifest.permission.RECORD_AUDIO), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29,
         )
     }
 
@@ -161,6 +194,23 @@ class MainActivity : ComponentActivity(), Host {
         @Suppress("DEPRECATION")
         launchOr({ startActivityForResult(ask, SPEECH) }) { g.apps.toast("This unit has no voice typing. The Google app adds it.") }
     }
+
+    private fun granted(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    private var allowed: (() -> Unit)? = null
+    private var wanted = ""
+    private val askOne = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        if (yes) allowed?.invoke() else if (!shouldShowRequestPermissionRationale(wanted)) g.apps.details(packageName)
+        allowed = null
+    }
+
+    private fun once(permission: String, then: () -> Unit) {
+        if (granted(permission)) return then()
+        allowed = then; wanted = permission
+        askOne.launch(permission)
+    }
+
+    override fun withMic(then: () -> Unit) = once(Manifest.permission.RECORD_AUDIO, then)
+    override fun allowCalls(then: () -> Unit) = once(Manifest.permission.CALL_PHONE, then)
 
     override fun openAndroidSettings() { g.apps.start(Intent(Settings.ACTION_SETTINGS)) }
 
@@ -202,7 +252,7 @@ class MainActivity : ComponentActivity(), Host {
 
     override fun exportBackup() = launchOr({ saveFile.launch("helm-backup.json") }) {
         // Many head units have no file picker, so fall back to a plain file the user can copy.
-        if (runCatching { plainBackup.writeText(g.store.export(g.plays.songs.value)) }.isSuccess) g.apps.toast("Saved to ${plainBackup.path}") else g.apps.toast("Couldn't save the backup")
+        if (runCatching { plainBackup.writeText(g.store.export(g.plays.everyone, g.trips.drives.value)) }.isSuccess) g.apps.toast("Saved to ${plainBackup.path}") else g.apps.toast("Couldn't save the backup")
     }
 
     override fun importBackup() = launchOr({ openFile.launch("*/*") }) {
@@ -211,18 +261,18 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     private fun writeBackup(uri: Uri) {
-        val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(g.store.export(g.plays.songs.value).toByteArray()) } }.isSuccess
+        val ok = runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(g.store.export(g.plays.everyone, g.trips.drives.value).toByteArray()) } }.isSuccess
         g.apps.toast(if (ok) "Backup saved" else "Couldn't save the backup")
     }
 
     private fun readBackup(uri: Uri) {
-        val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().take(2_000_000).toByteArray().decodeToString() } }.getOrNull()
+        val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().take(6_000_000).toByteArray().decodeToString() } }.getOrNull()
         restore(text.orEmpty())
     }
 
     private fun restore(text: String) {
         val ok = g.store.import(text)
-        if (ok) ConfigStore.songsIn(text)?.let(g.plays::replace)
+        if (ok) { ConfigStore.songsIn(text)?.let(g.plays::replace); ConfigStore.tripsIn(text)?.let(g.trips::replace) }
         g.apps.toast(if (ok) "Your setup is back" else "That file isn't a Helm backup")
     }
 

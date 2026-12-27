@@ -1,6 +1,7 @@
 package com.helm.launcher.system
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.SearchManager
 import android.content.ComponentName
 import android.content.Context
@@ -264,7 +265,8 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
             session.transportControls.playFromSearch(words, null)
             if (comesOn(song, 3_000)) return true
         }
-        val ask = if (song.uri != null) Intent(Intent.ACTION_VIEW, Uri.parse(song.uri))
+        // Spotify opens a playlist without playing it unless it is told to.
+        val ask = if (song.uri != null) Intent(Intent.ACTION_VIEW, Uri.parse(if (song.isList) "${song.uri}:play" else song.uri))
         else Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
             .putExtra(MediaStore.EXTRA_MEDIA_TITLE, song.title).putExtra(MediaStore.EXTRA_MEDIA_ARTIST, song.artist).putExtra(SearchManager.QUERY, words)
         val covered = curtain?.close() == true
@@ -279,13 +281,15 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
 
     private suspend fun comesOn(song: Song, limit: Long): Boolean {
         val before = _now.value.title
+        var quiet = !_now.value.playing
         val from = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() - from < limit) {
             delay(100)
             val n = _now.value
-            if (n.pkg != song.pkg || !n.playing) continue
+            if (n.pkg != song.pkg || !n.playing) { quiet = true; continue }
             // A search may bring up another recording of the same song; anything new that plays is an answer.
-            if (isOn(song) || (n.title != before && SystemClock.elapsedRealtime() - from > 2_500)) return true
+            // A playlist may also start with the very song that was on, after a short silence.
+            if (isOn(song) || ((n.title != before || song.isList && quiet) && SystemClock.elapsedRealtime() - from > 2_500)) return true
         }
         return false
     }
@@ -297,6 +301,16 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         val from = q.indexOfFirst { it.queueId == on }.coerceAtLeast(0)
         return q.drop(from).take(20).map { NowPlaying.Track(it.queueId, it.description.title?.toString().orEmpty(), it.description.subtitle?.toString().orEmpty(), it.queueId == on) }.filter { it.title.isNotBlank() }
     }
+
+    /** Unlike [playPause], these say what is wanted, so they still work while the driver's voice has made the music wait. */
+    fun play() = command(KeyEvent.KEYCODE_MEDIA_PLAY) { play() }
+    fun pause() = command(KeyEvent.KEYCODE_MEDIA_PAUSE) { pause() }
+
+    /** The song on now, ready to be pinned. */
+    fun current(): Song? = active?.let(::songOn)
+
+    /** A song, singer or album Helm doesn't know, looked up by the music app itself. */
+    fun search(words: String, pkg: String, curtain: Curtain?, onFail: () -> Unit) = start(Song(pkg, words, ""), curtain, onFail)
 
     fun playPause() = command(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { if (active?.playbackState.isPlaying()) pause() else play() }
     fun next() = command(KeyEvent.KEYCODE_MEDIA_NEXT) { skipToNext() }
@@ -393,6 +407,8 @@ data class NextTurn(
     val pkg: String, val headline: String, val detail: String, val summary: String, val icon: ImageBitmap?,
     /** True for a cut-out arrow that can take the theme's colour. A solid picture has to be shown as it is. */
     val tintable: Boolean = true,
+    /** The app's own button that ends the trip. */
+    val stop: PendingIntent? = null,
 )
 
 /** Reads the turn-by-turn notification that navigation apps already post, so any of them can fill the card. */
@@ -417,8 +433,11 @@ object NextTurnReader {
                 d.toBitmap(d.intrinsicWidth.coerceIn(1, 192), d.intrinsicHeight.coerceIn(1, 192))
             }
         }.getOrNull()
-        return NextTurn(sbn.packageName, title, text, s(Notification.EXTRA_SUB_TEXT), icon?.asImageBitmap(), icon == null || icon.isCutOut())
+        val stop = n.actions.orEmpty().firstOrNull { ENDS.containsMatchIn(it.title?.toString()?.lowercase().orEmpty()) }?.actionIntent
+        return NextTurn(sbn.packageName, title, text, s(Notification.EXTRA_SUB_TEXT), icon?.asImageBitmap(), icon == null || icon.isCutOut(), stop)
     }
+
+    private val ENDS = Regex("exit|stop|end|quit|close|cancel|बाहर|रोकें|बंद|समाप्त")
 
     private fun Bitmap.isCutOut() = listOf(0 to 0, width - 1 to 0, 0 to height - 1, width - 1 to height - 1).all { (x, y) -> getPixel(x, y) ushr 24 < 64 }
 }

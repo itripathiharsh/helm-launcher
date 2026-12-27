@@ -149,12 +149,51 @@ interface Cockpit {
     fun resetTrip()
     fun parkHere()
     fun clearParked()
+
+    /** Opens the voice card. With [place], a bare name is taken as somewhere to go. */
+    fun talk(place: Boolean = false) = Unit
+    /** Like [navigate], but sets off without another tap. */
+    fun goNow(place: Place) = navigate(place)
+    /** Where another navigation app was sent, when Helm did the sending. */
+    val outsideDest: Place? get() = null
+    fun stopOutside() = false
+    fun sos() = Unit
+    fun shareArrival() = Unit
+    fun share(text: String) = Unit
+    fun write(person: com.helm.launcher.data.Person, text: String) = Unit
+    /** Calls at once when the driver allowed that, and otherwise opens the phone app with the number ready. */
+    fun ring(number: String) = dial(number)
+    fun pinSong(song: Song, on: Boolean) = Unit
+    fun pinCurrent() = false
+    fun playWords(words: String) = false
+    fun pauseMusic() = mediaPlayPause()
+    fun resumeMusic() = mediaPlayPause()
+    fun toggleMute() = Unit
+    val allApps: List<AppInfo> get() = musicApps
+    /** Finished drives and the one going on now. */
+    fun trips(): List<com.helm.launcher.data.Drive> = emptyList()
+    fun logFuel(f: com.helm.launcher.data.Fill) = Unit
+    fun unlogFuel(f: com.helm.launcher.data.Fill) = Unit
+    fun openSettings(page: SettingsPage?) = Unit
+    fun useDriver(i: Int) = Unit
+    fun pickDriver() = Unit
+    fun editDrivers() = Unit
+
     fun widgetView(id: Int): AppWidgetHostView?
     fun cachedIcon(key: String): ImageBitmap?
     suspend fun icon(key: String, px: Int): ImageBitmap?
 }
 
 fun HelmConfig.toDisplaySpeed(mps: Float): Float = (mps * speedUnit.perMps).let { if (it < 1f) 0f else (it + speedCorrection).coerceAtLeast(0f) }
+
+internal fun Cockpit.clockTime(at: Long): String = java.text.SimpleDateFormat(if (config.clock24h) "HH:mm" else "h:mm a", Words.locale).format(java.util.Date(at))
+
+/** When the driver arrives and where, whichever app is guiding. */
+internal fun Cockpit.reaching(): Pair<String, String?>? {
+    val t = trek()
+    if (t is com.helm.launcher.map.Trek.Going) return clockTime(minute() + (t.progress.secondsLeft * 1000).toLong()) to t.route.dest.name.takeIf { t.route.dest.savedAt == 0L }
+    return nextTurn()?.let { com.helm.launcher.system.Reach.arrivalIn(it) }?.let { it to outsideDest?.takeIf { p -> p.savedAt == 0L }?.name }
+}
 
 internal fun HelmConfig.distance(m: Double): Pair<String, String> {
     val v = if (speedUnit == SpeedUnit.Mph) m / 1609.344 else m / 1000.0
@@ -428,7 +467,7 @@ private fun TripWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize()) 
     val wide = maxWidth > 400.dp
     Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.weight(1f).tap("Trips and fuel") { k.openSettings(SettingsPage.Car) }, verticalAlignment = Alignment.Bottom) {
                 HText(dist, t.number(if (this@BoxWithConstraints.maxWidth < 280.dp) 36.sp else if (tall) 60.sp else 46.sp))
                 HText(unit, t.body(22.sp, t.colors.muted), Modifier.padding(start = 8.dp, bottom = 6.dp))
             }

@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import java.util.Locale
 
 sealed interface Trek {
@@ -42,22 +45,26 @@ class Navigator(private val scope: CoroutineScope, private val drive: StateFlow<
     private var wait = 12_000L
     private var asked: Place? = null
     private var stops: List<Place> = emptyList()
+    /** Said aloud by the driver: the trip starts as soon as the way is found, without another tap. */
+    private var atOnce = false
     private val inHindi get() = Words.hindi && voice.knowsHindi
 
     init { scope.launch { drive.collect(::moved) } }
 
     /** The same trip again, after something about it changed. */
-    fun again() { asked?.let { plan(it, stops) } }
+    fun again() { asked?.let { plan(it, stops, atOnce) } }
 
-    fun addStop(place: Place) { asked?.let { plan(it, (stops + place).takeLast(MAX_STOPS)) } }
+    /** On the way already, the trip simply goes on through the new stop. */
+    fun addStop(place: Place) { asked?.let { plan(it, (stops + place).takeLast(MAX_STOPS), _trek.value is Trek.Going) } }
 
     fun clearStops() { asked?.let { plan(it) } }
 
     fun pick(route: Route) { (_trek.value as? Trek.Ready)?.let { if (route in it.options) _trek.value = it.copy(route = route) } }
 
-    fun plan(place: Place, via: List<Place> = emptyList()) {
+    fun plan(place: Place, via: List<Place> = emptyList(), start: Boolean = false) {
         job?.cancel()
         voice.hush()
+        atOnce = start
         asked = place
         stops = via
         guide = null
@@ -72,6 +79,7 @@ class Navigator(private val scope: CoroutineScope, private val drive: StateFlow<
             val routes = Router.find(here, d.headingDeg.takeIf { (d.speedMps ?: 0f) > 2f }, to, by, config.value.avoidTolls)
             if (routes.isEmpty()) return@launch fail(place, "No route right now. Check your internet connection.")
             _trek.value = Trek.Ready(routes.first(), routes)
+            if (start) { atOnce = false; go() }
         }
     }
 
@@ -142,9 +150,19 @@ class Voice(private val context: Context) {
     var knowsHindi = true
         private set
     private var focus: AudioFocusRequest? = null
+    private var after: (() -> Unit)? = null
+
+    /** Says it, and returns once it has been said or can't be. */
+    suspend fun tell(text: String, english: String = text) {
+        withTimeoutOrNull(2_500L + maxOf(text.length, english.length) * 90L) {
+            suspendCancellableCoroutine { c -> say(text, english); after = { if (c.isActive) c.resume(Unit) } }
+        }
+        after = null
+    }
 
     /** [english] is said instead when [text] is Hindi and the unit has no Hindi voice. */
     fun say(text: String, english: String = text) {
+        after = null
         val e = engine
         if (e == null) {
             waiting = text to english
@@ -156,14 +174,14 @@ class Voice(private val context: Context) {
 
     private fun started(status: Int) {
         val e = engine
-        if (status != TextToSpeech.SUCCESS || e == null) { engine = null; return }
+        if (status != TextToSpeech.SUCCESS || e == null) { engine = null; waiting = null; after?.invoke(); return }
         runCatching {
             knowsHindi = e.isLanguageAvailable(Words.HINDI) >= TextToSpeech.LANG_AVAILABLE
             e.setAudioAttributes(sound)
             e.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
-                override fun onDone(id: String?) = release()
-                @Deprecated("Deprecated in Java") override fun onError(id: String?) = release()
+                override fun onDone(id: String?) { release(); after?.invoke() }
+                @Deprecated("Deprecated in Java") override fun onError(id: String?) { release(); after?.invoke() }
             })
         }
         ready = true

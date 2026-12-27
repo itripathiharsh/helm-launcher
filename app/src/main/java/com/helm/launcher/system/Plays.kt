@@ -27,12 +27,17 @@ import java.io.FileOutputStream
 /** A song the driver has listened to. [uri] is the player's own link to it, when the player shares one. */
 @Immutable
 @Serializable
-data class Song(val pkg: String, val title: String, val artist: String = "", val uri: String? = null, val plays: Int = 0, val lastAt: Long = 0L) {
+data class Song(val pkg: String, val title: String, val artist: String = "", val uri: String? = null, val plays: Int = 0, val lastAt: Long = 0L,
+    /** Kept in front by the driver, however often it is played. */
+    val pinned: Boolean = false, val driver: Int = 0) {
     /** By name, because one song often has several ids: single, album, film soundtrack. */
     val key: String get() = "$pkg|${title.lowercase()}|${artist.lowercase()}"
 
     /** The name alone, without the film or album some labels add to it. */
     val shortTitle: String get() = title.replace(TAIL, "").ifBlank { title }
+
+    /** A playlist or album: many songs behind one button. */
+    val isList: Boolean get() = uri != null && !uri.startsWith("spotify:track:")
 }
 
 private val TAIL = Regex("""\s*[-(\[]\s*\(?From\s.*""", RegexOption.IGNORE_CASE)
@@ -67,7 +72,7 @@ class PlayClock {
 }
 
 /** The songs played most in this car. Kept on the unit only, and never sent anywhere. */
-class Plays(context: Context, private val scope: CoroutineScope) {
+class Plays(context: Context, private val scope: CoroutineScope, private var driver: Int = 0) {
     private val file = File(context.filesDir, "plays.json")
     private val covers = File(context.filesDir, "covers")
     private val json = Json { ignoreUnknownKeys = true }
@@ -75,31 +80,56 @@ class Plays(context: Context, private val scope: CoroutineScope) {
     private val writing = Mutex()
     private val shown = LruCache<String, ImageBitmap>(TOP * 2)
 
-    private val _songs = MutableStateFlow(runCatching { json.decodeFromString(list, file.readText()) }.getOrDefault(emptyList()))
-    /** Most played first. */
+    /** Of every driver, so changing seats needs no second file. */
+    @Volatile private var all: List<Song> = runCatching { json.decodeFromString(list, file.readText()) }.getOrDefault(emptyList())
+    private val _songs = MutableStateFlow(all.filter { it.driver == driver })
+    /** Pinned ones first, then the most played. Only those of the driver at the wheel. */
     val songs: StateFlow<List<Song>> = _songs.asStateFlow()
 
+    /** For the backup. */
+    val everyone: List<Song> get() = all
+
+    fun use(driver: Int) { if (driver != this.driver) { this.driver = driver; show(all) } }
+
+    private fun show(next: List<Song>) { all = next; _songs.value = next.filter { it.driver == driver } }
+
+    /** Changes this driver's list and leaves the others' alone. */
+    private fun mine(next: List<Song>) { show(all.filter { it.driver != driver } + next); save() }
+
     fun count(song: Song, art: ImageBitmap?, at: Long = System.currentTimeMillis()) {
-        _songs.value = add(_songs.value, song, at)
-        save()
-        if (art != null) scope.launch(Dispatchers.IO) {
-            runCatching {
-                covers.mkdirs()
-                val f = coverOf(song)
-                if (!f.exists()) FileOutputStream(f).use { art.asAndroidBitmap().fitWithin(240).compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            }
+        mine(add(_songs.value, song.copy(driver = driver), at))
+        if (art != null) keepCover(song) { art.asAndroidBitmap() }
+    }
+
+    fun pin(song: Song, on: Boolean, art: Bitmap? = null) {
+        val next = (_songs.value.firstOrNull { it.key == song.key } ?: song.copy(driver = driver, lastAt = System.currentTimeMillis())).copy(pinned = on)
+        // Unpinned and never played, it has no reason to stay.
+        mine((_songs.value.filter { it.key != song.key } + listOfNotNull(next.takeIf { on || it.plays > 0 })).sortedWith(order))
+        if (art != null) keepCover(song) { art }
+    }
+
+    private fun keepCover(song: Song, art: () -> Bitmap) = scope.launch(Dispatchers.IO) {
+        runCatching {
+            covers.mkdirs()
+            val f = coverOf(song)
+            if (!f.exists()) FileOutputStream(f).use { art().fitWithin(240).compress(Bitmap.CompressFormat.JPEG, 85, it) }
         }
     }
 
     fun forget(song: Song) {
-        _songs.value = _songs.value.filter { it.key != song.key }
         shown.remove(song.key)
+        mine(_songs.value.filter { it.key != song.key })
+    }
+
+    /** Takes a driver's songs out and closes the gap in the numbering. */
+    fun removeDriver(gone: Int) {
+        show(all.filter { it.driver != gone }.map { if (it.driver > gone) it.copy(driver = it.driver - 1) else it })
         save()
     }
 
     /** From a backup: takes the place of the list on this unit. */
     fun replace(songs: List<Song>) {
-        _songs.value = songs.sortedWith(order).take(KEEP)
+        show(songs.groupBy { it.driver }.values.flatMap { it.sortedWith(order).take(KEEP) })
         save()
     }
 
@@ -114,7 +144,7 @@ class Plays(context: Context, private val scope: CoroutineScope) {
             writing.withLock {
                 runCatching {
                     // Read inside the lock, so a slow save never puts an older list over a newer one.
-                    val now = _songs.value
+                    val now = all
                     val next = File("${file.path}.new")
                     FileOutputStream(next).use { it.write(json.encodeToString(list, now).toByteArray()); it.fd.sync() }
                     if (!next.renameTo(file)) { file.delete(); next.renameTo(file) }
@@ -131,11 +161,12 @@ class Plays(context: Context, private val scope: CoroutineScope) {
         private const val KEEP = 200
 
         fun add(all: List<Song>, song: Song, at: Long): List<Song> {
-            val old = all.firstOrNull { it.key == song.key }
-            val new = song.copy(uri = song.uri ?: old?.uri, plays = (old?.plays ?: 0) + 1, lastAt = at)
-            return (all.filter { it.key != song.key } + new).sortedWith(order).take(KEEP)
+            // A song pinned from its link has no singer yet, so it is known by that link.
+            val old = all.firstOrNull { it.key == song.key } ?: song.uri?.let { u -> all.firstOrNull { it.uri == u } }
+            val new = song.copy(pinned = old?.pinned == true, uri = song.uri ?: old?.uri, plays = (old?.plays ?: 0) + 1, lastAt = at)
+            return (all.filter { it.key != song.key && it.key != old?.key } + new).sortedWith(order).take(KEEP)
         }
 
-        private val order = compareByDescending(Song::plays).thenByDescending(Song::lastAt)
+        private val order = compareByDescending(Song::pinned).thenByDescending(Song::plays).thenByDescending(Song::lastAt)
     }
 }

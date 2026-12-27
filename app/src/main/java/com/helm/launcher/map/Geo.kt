@@ -30,7 +30,7 @@ internal object Http {
         return try {
             c.connectTimeout = 8000
             c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "Helm-launcher/2.1 (Android)")
+            c.setRequestProperty("User-Agent", "Helm-launcher/2.2 (Android)")
             if (c.responseCode != 200) null
             else c.inputStream.use { s -> s.readBytes().takeIf { it.size <= limit } }
         } catch (e: Exception) {

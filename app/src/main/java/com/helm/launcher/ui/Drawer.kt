@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.helm.launcher.system.AppInfo
@@ -107,14 +108,14 @@ private fun AppCell(k: Cockpit, app: AppInfo, raised: Boolean, onMenu: (AppInfo)
 }
 
 @Composable
-fun TextEntry(value: String, hint: String, modifier: Modifier = Modifier, focus: Boolean = false, onChange: (String) -> Unit) {
+fun TextEntry(value: String, hint: String, modifier: Modifier = Modifier, focus: Boolean = false, digits: Boolean = false, onChange: (String) -> Unit) {
     val t = LocalHelm.current
     val c = t.colors
     val requester = remember { FocusRequester() }
     if (focus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
     BasicTextField(
         value, onChange, modifier.heightIn(min = 68.dp).focusRequester(requester).semantics { contentDescription = Words.tr(hint) },
-        textStyle = t.body(24.sp), singleLine = true, cursorBrush = SolidColor(c.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        textStyle = t.body(24.sp), singleLine = true, cursorBrush = SolidColor(c.primary), keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.Decimal else KeyboardType.Text, imeAction = ImeAction.Done),
         decorationBox = { field ->
             Box(Modifier.background(c.surfaceHigh, t.smallShape).padding(horizontal = 20.dp, vertical = 16.dp), Alignment.CenterStart) {
                 if (value.isEmpty()) HText(hint, t.body(24.sp, c.muted))

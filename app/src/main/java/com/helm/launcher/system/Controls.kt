@@ -112,21 +112,26 @@ object HomeRole {
 
 /** Starts navigation in the driver's chosen app, using the link styles that nearly all of them accept. */
 object Navigate {
-    fun to(apps: AppsRepo, place: Place, navApp: String?): Boolean {
+    /** Every link the chosen app may understand, the best one first. */
+    fun asks(place: Place, navApp: String?): List<Intent> {
         val target = if (place.lat != null && place.lon != null) "${place.lat},${place.lon}" else Uri.encode(place.query)
         val hasPoint = place.lat != null && place.lon != null
         val google = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$target"))
         val waze = Intent(Intent.ACTION_VIEW, Uri.parse(if (hasPoint) "https://waze.com/ul?ll=$target&navigate=yes" else "https://waze.com/ul?q=$target&navigate=yes"))
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse(if (hasPoint) "geo:$target?q=$target(${Uri.encode(place.name)})" else "geo:0,0?q=$target"))
-        val order = when (navApp) {
+        return when (navApp) {
             null -> listOf(google, geo)
             "com.waze" -> listOf(waze.setPackage(navApp), geo.setPackage(navApp))
             "com.google.android.apps.maps" -> listOf(google.setPackage(navApp), geo.setPackage(navApp))
             else -> listOf(geo.setPackage(navApp))
         }
-        if (order.any { apps.start(it) }) return true
+    }
+
+    fun to(apps: AppsRepo, place: Place, navApp: String?): Boolean {
+        val asks = asks(place, navApp)
+        if (asks.any { apps.start(it) }) return true
         // The chosen app may have been uninstalled since.
-        return apps.start(Intent(geo).setPackage(null)) || run { apps.toast("No navigation app found"); false }
+        return apps.start(Intent(asks.last()).setPackage(null)) || run { apps.toast("No navigation app found"); false }
     }
 
     fun nearby(apps: AppsRepo, what: String, navApp: String?): Boolean {

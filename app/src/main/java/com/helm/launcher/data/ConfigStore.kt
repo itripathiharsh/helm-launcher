@@ -2,6 +2,7 @@ package com.helm.launcher.data
 
 import android.content.Context
 import android.util.Log
+import com.helm.launcher.system.Links
 import com.helm.launcher.system.Song
 import com.helm.launcher.theme.Themes
 import kotlinx.coroutines.CoroutineScope
@@ -84,7 +85,7 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
     }
 
     /** One file with everything. Older versions of Helm skip the songs and still read the rest. */
-    fun export(songs: List<Song> = emptyList()): String = backup(state.value, songs)
+    fun export(songs: List<Song> = emptyList(), trips: List<Drive> = emptyList()): String = backup(state.value, songs, trips)
 
     fun import(text: String): Boolean {
         val parsed = decode(text) ?: return false
@@ -117,9 +118,12 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
 
         private const val SONGS = "songs"
         private val songList = ListSerializer(Song.serializer())
+        private const val TRIPS = "trips"
+        private val tripList = ListSerializer(Drive.serializer())
 
-        fun backup(config: HelmConfig, songs: List<Song>): String {
-            val all = json.encodeToJsonElement(HelmConfig.serializer(), config).jsonObject + (SONGS to json.encodeToJsonElement(songList, songs))
+        fun backup(config: HelmConfig, songs: List<Song>, trips: List<Drive> = emptyList()): String {
+            val all = json.encodeToJsonElement(HelmConfig.serializer(), config).jsonObject +
+                (SONGS to json.encodeToJsonElement(songList, songs)) + (TRIPS to json.encodeToJsonElement(tripList, trips))
             return json.encodeToString(JsonObject.serializer(), JsonObject(all))
         }
 
@@ -128,7 +132,12 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
             json.parseToJsonElement(text).jsonObject[SONGS]?.let { json.decodeFromJsonElement(songList, it) }
                 ?.filter { it.pkg.isNotBlank() && it.title.isNotBlank() }
                 // The link is opened later, so a file from someone else must not be able to put anything but a song link there.
-                ?.map { s -> s.copy(plays = s.plays.coerceIn(1, 100_000), uri = s.uri?.takeIf { it.startsWith("spotify:track:") }) }
+                ?.map { s -> s.copy(plays = s.plays.coerceIn(1, 100_000), uri = s.uri?.takeIf(Links::isSafe)) }
+        }.getOrNull()
+
+        /** Null when the file has no trips, as in backups made before 2.2. */
+        fun tripsIn(text: String): List<Drive>? = runCatching {
+            json.parseToJsonElement(text).jsonObject[TRIPS]?.let { json.decodeFromJsonElement(tripList, it) }?.filter { it.end >= it.start && it.meters >= 0 }
         }.getOrNull()
 
         fun decode(text: String): HelmConfig? =
@@ -138,6 +147,7 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
                     nightTheme = Themes.current(c.nightTheme),
                     dayTheme = Themes.current(c.dayTheme),
                     uiScale = c.uiScale.coerceIn(0.8f, 1.6f),
+                    driver = if (c.driver in c.drivers.indices) c.driver else 0,
                     layouts = c.layouts.mapValues { (form, pages) -> pages.map { GridEngine.sanitise(it, form) }.ifEmpty { listOf(Page()) } },
                     tweaks = c.tweaks.copy(
                         cornerScale = c.tweaks.cornerScale.coerceIn(0f, 2f),

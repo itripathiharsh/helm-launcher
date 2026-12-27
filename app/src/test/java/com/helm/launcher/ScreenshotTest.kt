@@ -96,7 +96,7 @@ open class FakeCockpit(override val config: HelmConfig = sample, private val pla
     override fun stopTrek() = Unit
     override fun handOff(place: Place) = Unit
     override fun setVoice(on: Boolean) = Unit
-    override suspend fun search(text: String) = Search.parse(Delhi.text("search.json"), Delhi.car)
+    override suspend fun search(text: String): List<com.helm.launcher.map.Found>? = Search.parse(Delhi.text("search.json"), Delhi.car)
     override suspend fun around(tag: String) = Search.parse(Delhi.text("fuel.json"), Delhi.car)
     override fun listen(onText: (String) -> Unit) = Unit
     override fun useSource(pkg: String) = Unit
@@ -343,7 +343,7 @@ class PanelShots : Shots() {
         cabin("moment-parked", Themes.byId("apex"), Space.Map, FormFactor.Landscape, parked)
         cabin("moment-parked-gold", Themes.byId("heritage"), Space.Music, FormFactor.Landscape, parked)
         cabin("moment-parked-tall", o, Space.Map, FormFactor.Portrait, parked)
-        shot("moment-starting", Themes.byId("apex")) { com.helm.launcher.ui.StartingSong(FakeCockpit(), FakeCockpit.favourites.first()) }
+        shot("moment-starting", Themes.byId("apex")) { com.helm.launcher.ui.Starting(FakeCockpit(), FakeCockpit.favourites.first()) }
         cabin("moment-no-music", Themes.byId("dune"), Space.Music, FormFactor.Landscape, FakeCockpit(playing = false))
     }
 }
