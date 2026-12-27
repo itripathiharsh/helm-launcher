@@ -2,7 +2,7 @@
 
 One cockpit for Android car head units. Map with spoken turns, music, calls, messages and your dashboard share one screen, so there is nothing to switch between while driving.
 
-**[Download the APK (Helm 2.4.0, 25.7 MB)](dist/Helm-2.4.0.apk)**
+**[Download the APK (Helm 2.5.0, 25.7 MB)](dist/Helm-2.5.0.apk)**
 
 ![The 8 new themes, each with its own layout](docs/themes-new.png)
 
@@ -16,7 +16,7 @@ One cockpit for Android car head units. Map with spoken turns, music, calls, mes
 | **On the road** | The road's speed limit and speed cameras where the map knows them, a reminder to take a break, music that gets louder with speed, and a question after what feels like a crash |
 | **Music** | Controls whichever player is on: album art, seek, queue, switch between players. Learns your most played songs and starts any of them with one tap. Pin songs, albums and playlists next to them |
 | **Phone** | Answer from any screen, dial your people in two taps, have messages read aloud, send quick replies, share your arrival time. SOS shows where you are and gets 112 ready to call |
-| **My car** | Trips, km, fuel, mileage and service reminders. Tells you before insurance, PUC or licence run out and when the FASTag gets low. With a plug-in OBD2 adapter: engine warnings in plain words, real fuel use and the battery. Remembers where you parked by itself. Up to four drivers, each with their own themes, songs, places and people |
+| **My car** | Trips, km, fuel, mileage and service reminders. Tells you before insurance, PUC or licence run out and when the FASTag gets low. With a plug-in OBD2 adapter: engine warnings in plain words, real fuel use and the battery. For more, it opens [CarReadout](https://carreadout.pages.dev), its sister app. Remembers where you parked by itself. Up to four drivers, each with their own themes, songs, places and people |
 | **Board** | Your own pages of widgets, moved and resized by hand |
 | **Themes** | 16. Eight change the whole cockpit: where things are, the dials, the clock, buttons, icons, menu bar, map and album art. Three of those are drawn for 480-pixel screens. Eight classics |
 | **Languages** | English and हिन्दी, on screen and in the spoken turns |
@@ -53,7 +53,7 @@ Add `"-Proborazzi.test.record=true"` to the test command to save a picture of ev
 
 **Adding a text:** write it in English where it is shown, then add its line to `data/Hindi.kt`. A test fails while one is missing.
 
-**Releasing a new version:** raise `versionCode` and `versionName`, build it with the key in `signing.properties`, and attach the APK to a GitHub release tagged like `v2.4.0`. Helm looks there once a day and tells the driver.
+**Releasing a new version:** raise `versionCode` and `versionName`, build it with the key in `signing.properties`, and attach the APK to a GitHub release tagged like `v2.5.0`. Helm looks there once a day and tells the driver.
 
 **Renaming the app:** change `app_name` in `res/values/strings.xml`. Leave `applicationId` alone once people have installed it.
 

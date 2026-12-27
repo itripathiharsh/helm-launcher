@@ -39,9 +39,12 @@ class CarLink(private val context: Context, private val scope: CoroutineScope, p
     private val _health = MutableStateFlow(Health())
     val health: StateFlow<Health> = _health.asStateFlow()
 
+    /** An adapter talks to one app at a time, so Helm lets go of it while CarReadout is open. */
+    val lent = MutableStateFlow(false)
+
     init {
         scope.launch {
-            combine(config.map { it.adapter }.distinctUntilChanged(), awake) { a, on -> a.takeIf { on } }.distinctUntilChanged().collectLatest { a ->
+            combine(config.map { it.adapter }.distinctUntilChanged(), awake, lent) { a, on, away -> a.takeIf { on && !away } }.distinctUntilChanged().collectLatest { a ->
                 if (a == null) { _health.value = Health(); return@collectLatest }
                 var wait = 5_000L
                 while (true) {

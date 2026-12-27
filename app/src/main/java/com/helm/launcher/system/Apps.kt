@@ -88,13 +88,18 @@ class AppsRepo(private val context: Context, private val scope: CoroutineScope) 
     fun find(key: String): AppInfo? = _apps.value.firstOrNull { it.key == key }
     fun firstInstalled(packages: Iterable<String>): AppInfo? = packages.firstNotNullOfOrNull { p -> _apps.value.firstOrNull { it.pkg == p } }
 
+    /** Hears which app is about to open. */
+    var opening: (String) -> Unit = {}
+
     fun launch(key: String): Boolean {
         val component = ComponentName.unflattenFromString(key) ?: return false
+        opening(component.packageName)
         return runCatching { launcherApps.startMainActivity(component, user, null, null) }.isSuccess.also { if (!it) toast("That app couldn't be opened") }
     }
 
     fun launchPackage(pkg: String): Boolean {
         val i = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        opening(pkg)
         return start(i)
     }
 

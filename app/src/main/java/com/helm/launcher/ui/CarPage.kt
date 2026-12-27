@@ -96,6 +96,12 @@ fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: 
 
     PapersPart(config, a, now)
     HealthPart(config, health, a)
+    a.hasReadout?.let { there ->
+        SettingRow("CarReadout", if (there) "Looks deeper into your car. Helm lets go of the adapter while it is open." else "A free app that looks deeper into your car: fault codes, live values, and checks for a used or new car") {
+            ReadoutIcon(56.dp)
+            PillButton(if (there) "Open" else "Take a look", icon = if (there) null else Icon.Info, onClick = a::readout)
+        }
+    }
 
     SectionTitle("Service")
     val km = CarBook.odometer(config.odo, trips)

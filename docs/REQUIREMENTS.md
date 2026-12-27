@@ -63,6 +63,7 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 | The link that was shared | open.spotify.com | When the driver pins something from Spotify |
 | Destination | The chosen navigation app | When the driver sets one in Settings and starts a trip |
 | Nothing but the question itself | api.github.com | Once a day, to see if a newer Helm is out. Can be switched off |
+| Nothing but the question itself | api.github.com | When the driver taps *Get it* for CarReadout. The browser then downloads it from github.com |
 | Position rounded to about 1 km | open-meteo.com | Only with weather switched on |
 
 Calls, messages, people, trips, car papers, the FASTag balance, car readings and recent places stay on the unit. The sound that "Hey Helm" listens to is checked on the unit and never kept. Trips and the parked car are also left out of Android's cloud backup. Messages are never written to storage.
@@ -93,7 +94,7 @@ Run your own copies or use a paid provider. The addresses are constants in `map/
 | The car reader only ever sends questions | Nothing in the car can be changed by mistake |
 | The volume the driver picks is the starting point. Muted stays muted | Helm only adds and takes away its own steps |
 
-## Scope of 2.4
+## Scope of 2.5
 
 **In:** home role, live map with search, routes and spoken turns, music with queue and player switching, calls and messages from any app,
 16 themes that also colour the map, 8 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
@@ -102,7 +103,7 @@ GPS speed and trip, weather, parked-car saver, backup and restore, start apps on
 most played songs, route choice, stops, toll-free routes, saved map areas, update notice, English and Hindi,
 voice control, another app's guidance behind Helm, automatic parking spot, pinned songs and playlists, SOS card, sharing the arrival time,
 trips, fuel and service log, up to four drivers, a button back from other apps, "Hey Helm", road speed limits and cameras, car papers and FASTag,
-break reminder, volume by speed, car readings over OBD2, crash question.
+break reminder, volume by speed, car readings over OBD2, crash question, CarReadout suggested once and from *My car*.
 
 **Later:** live traffic on Helm's own map (no free source; Google Maps in the background has it), free conversation (needs a paid online AI), routes and search without internet, more languages, tyre pressure, clearing engine codes, picture-in-picture maps (needs the maker's signing key on most units),
 steering-wheel remapping, sharing themes between users.

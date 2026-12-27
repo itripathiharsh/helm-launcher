@@ -79,7 +79,7 @@ class WordsTest {
     private companion object {
         /** Theme names, date patterns, log lines and notes to the compiler. */
         val NOT_SHOWN = setOf(
-            "Apex", "Altitude", "Cassette", "Gazette", "Matrix", "Monaco", "Neon City", "Quartz", "Signal", "Dune", "Heritage", "Nocturne", "Obsidian", "Porcelain", "Titanium", "Helm", "Helm 7",
+            "Apex", "Altitude", "CarReadout", "Cassette", "Gazette", "Matrix", "Monaco", "Neon City", "Quartz", "Signal", "Dune", "Heritage", "Nocturne", "Obsidian", "Porcelain", "Titanium", "Helm", "Helm 7",
             "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Helm-launcher/2.3 (Android)", "HelmCurtain", "NewApi", "MissingPermission", "Deprecated in Java",
             "Widget setup has no result contract", "Could not replace 7", "Could not save settings", "Could not cover the player", "Could not save the played songs",
             "Request failed: 7", "Weather unavailable: 7", "Bad length", "Bad varint", "Bad wire type",

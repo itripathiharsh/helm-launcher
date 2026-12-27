@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity(), Host {
     override fun onStart() {
         super.onStart()
         g.bubble.hide()
+        g.car.lent.value = false
         g.drive.acquire(UI)
         g.media.refresh()
         g.controls.refresh()

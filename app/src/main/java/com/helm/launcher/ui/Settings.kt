@@ -97,6 +97,10 @@ interface SettingsActions {
     fun stopArea() = Unit
     fun deleteArea() = Unit
     fun getUpdate() = Unit
+    /** Whether CarReadout is installed. Null when this unit can't run it. */
+    val hasReadout: Boolean? get() = null
+    /** Opens it, or tells about it when it isn't there yet. */
+    fun readout() = Unit
 }
 
 @Composable
@@ -258,7 +262,7 @@ private fun Body(
             }
 
             SettingsPage.System -> {
-                if (update != null) SettingRow("Helm ${update.version} is out", "Opens the download. Your setup and songs stay when you install it over this one.") { PillButton("Get it", icon = Icon.Load, primary = true, onClick = a::getUpdate) }
+                if (update != null) SettingRow("Helm ${update.version} is out", "Opens the download. Your setup and songs stay when you install it over this one.") { PillButton("Get it", icon = Icon.Save, primary = true, onClick = a::getUpdate) }
                 Status("Home screen", if (access.home) "Helm opens with the car" else "The factory launcher still opens first", access.home, "Set as home", a::requestHome)
                 Status("Location", if (access.location) "Speed, trip and compass are working" else "Needed for speed, trip, compass and sunset", access.location, "Allow", a::requestLocation)
                 Status(

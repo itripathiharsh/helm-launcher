@@ -870,4 +870,16 @@ Big colour blocks. Made for 480-pixel screens = बड़े रंगीन ब
 Amber LED dots. Made for 480-pixel screens = एम्बर LED बिंदु। 480 पिक्सेल स्क्रीन के लिए
 Black on LCD, clear in full sun. Made for 480-pixel screens = LCD पर काला, तेज़ धूप में भी साफ़। 480 पिक्सेल स्क्रीन के लिए
 The theme you use now has its own place for it = अभी वाली थीम इसे अपनी जगह पर रखती है
+Know your car better = अपनी कार को और अच्छे से जानें
+A free app from the maker of Helm = Helm बनाने वाले का मुफ़्त ऐप
+Not now = अभी नहीं
+Take a look = देखें
+Reads the car's fault codes and explains the common ones = कार के फ़ॉल्ट कोड पढ़ता है और आम कोड का मतलब बताता है
+Shows live values from the engine = इंजन की लाइव रीडिंग दिखाता है
+Guides you through checking a used car, or a new one before you accept it = पुरानी कार की, या नई कार लेने से पहले उसकी जाँच कदम-कदम पर करवाता है
+Live values need an OBD2 adapter in the car. Without one, you can look around with a demo car. = लाइव रीडिंग के लिए कार में OBD2 अडैप्टर चाहिए। उसके बिना डेमो कार से ऐप देख सकते हैं।
+For your phone: {} = अपने फ़ोन के लिए: {}
+Opening the download… = डाउनलोड खोल रहे हैं…
+Looks deeper into your car. Helm lets go of the adapter while it is open. = आपकी कार को गहराई से जाँचता है। जब तक यह खुला है, Helm अडैप्टर छोड़ देता है।
+A free app that looks deeper into your car: fault codes, live values, and checks for a used or new car = कार को गहराई से जाँचने वाला मुफ़्त ऐप: फ़ॉल्ट कोड, लाइव रीडिंग, और पुरानी या नई कार की जाँच
 """

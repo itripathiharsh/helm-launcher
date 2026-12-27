@@ -26,6 +26,7 @@ import com.helm.launcher.map.Trek
 import com.helm.launcher.map.Voice
 import com.helm.launcher.system.AppsRepo
 import com.helm.launcher.system.CarLink
+import com.helm.launcher.system.Readout
 import com.helm.launcher.system.CoPilot
 import com.helm.launcher.system.Comms
 import com.helm.launcher.system.Controls
@@ -70,7 +71,8 @@ class AppGraph(val app: Context) {
     val trips = TripLog(context, scope, drive, store)
     val mic = Mic()
     val roads = Roads(context, scope, store.config)
-    val car = CarLink(context, scope, store.config, drive.awake)
+    val car = CarLink(context, scope, store.config, drive.awake).also { c -> apps.opening = { if (it == Readout.PKG) c.lent.value = true } }
+    val readout = Readout(context, scope, apps)
     val pilot = CoPilot(context, scope, drive, store, voice, controls, comms, roads, car.health)
     val bubble = Bubble(context, scope, { store.config.value.backButton }) { media.coming.value != null || outside.coming.value != null }
     val widgetManager: AppWidgetManager? = runCatching { AppWidgetManager.getInstance(context) }.getOrNull()

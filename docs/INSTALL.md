@@ -1,10 +1,10 @@
 # Installing Helm on your head unit
 
-You need `Helm-2.4.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Helm-2.5.0.apk` and a USB stick. It takes about five minutes with the car parked.
 
-**Coming from 2.1.0 or later?** Install 2.4.0 over it. Everything stays.
+**Coming from 2.1.0 or later?** Install 2.5.0 over it. Everything stays.
 
-**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.4.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.4.0, then tap **Load** on the same page.
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.5.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.5.0, then tap **Load** on the same page.
 
 ## 1. Install
 
@@ -83,7 +83,7 @@ Tap it to come back, hold it to talk, drag it where it doesn't bother you. Setti
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Helm-2.4.0.apk
+adb install -r Helm-2.5.0.apk
 ```
 
 ```powershell

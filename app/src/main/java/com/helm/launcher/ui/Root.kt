@@ -286,6 +286,7 @@ private sealed interface Popup {
     data class Paper(val kind: PaperKind) : Popup
     data object Tag : Popup
     data object Adapters : Popup
+    data object Readout : Popup
     data class PickApp(val title: String, val only: List<AppInfo>?, val none: String?, val chosen: (HelmConfig) -> Set<String>, val multi: Boolean, val onPick: (String?) -> Unit) : Popup
 }
 
@@ -378,6 +379,19 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
         if (!moving && config.onboarded && (config.papers.isNotEmpty() || config.tag != null)) { delay(6000); graph.pilot.remind(System.currentTimeMillis()) }
     }
     LaunchedEffect(update.value, moving) { update.value?.let { if (!moving && config.onboarded && graph.updates.firstSight(it)) graph.apps.toast("Helm ${it.version} is out. Get it in Settings, Setup.") } }
+    // Told about once, while parked with nothing else going on. It goes away by itself when the car moves.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(moving, config.onboarded) {
+        if (moving && popup is Popup.Readout) popup = null
+        if (moving || !config.onboarded) return@LaunchedEffect
+        delay(10_000)
+        while (graph.readout.installed == false) {
+            val quiet = screen == Screen.Home && popup == null && !editing && !desk.searching && graph.pilot.notice.value == null && !graph.pilot.crash.value && call.value == null &&
+                assistant.talk.value == null && trek.value is Trek.Idle && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            if (quiet) { if (graph.readout.offerOnce(System.currentTimeMillis())) popup = Popup.Readout; return@LaunchedEffect }
+            delay(20_000)
+        }
+    }
     LaunchedEffect(config.updateNews) { graph.updates.check() }
     LaunchedEffect(config.weatherEnabled, minute.value, drive.value.lat == null) {
         val d = drive.value
@@ -479,6 +493,8 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
                 override fun editTag() { popup = Popup.Tag }
                 override fun pickAdapter() = host.withBluetooth { popup = Popup.Adapters }
                 override fun tryCrash() = graph.pilot.tryCrash()
+                override val hasReadout get() = apps.let { graph.readout.installed }
+                override fun readout() { if (graph.readout.installed == true) graph.readout.open() else popup = Popup.Readout }
                 override fun editPlaces() { popup = Popup.Places }
                 override fun pickNavApp() {
                     val known = apps.filter { it.pkg in NextTurnReader.navApps }
@@ -659,6 +675,7 @@ private fun Popups(
         is Popup.Paper -> PaperSheet(p.kind, config.papers.firstOrNull { it.kind == p.kind }, { n -> graph.store.update { c -> c.copy(papers = c.papers.filter { it.kind != p.kind } + listOfNotNull(n)) } }, close)
         Popup.Tag -> TagSheet(config.tag, { n -> graph.store.update { it.copy(tag = n) } }, close)
         Popup.Adapters -> AdapterSheet(remember { graph.car.paired() }, config.adapter, { a -> graph.store.update { it.copy(adapter = a) } }, host::openBluetooth, close)
+        Popup.Readout -> ReadoutSheet(graph.readout::get, close)
         Popup.Odometer -> OdoSheet(CarBook.odometer(config.odo, graph.trips.all()), { o -> graph.store.update { it.copy(odo = o) } }, close)
     }
 }
