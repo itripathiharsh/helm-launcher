@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,7 +34,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
@@ -52,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.helm.launcher.theme.GaugeStyle
 import com.helm.launcher.theme.HelmTheme
 import com.helm.launcher.theme.LocalHelm
+import com.helm.launcher.theme.kept
 import com.helm.launcher.theme.readableOn
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.cos
@@ -72,17 +71,18 @@ fun SpeedGauge(speed: () -> Float?, max: Int, unit: String, limit: Int, animate:
     val digits by remember { derivedStateOf { latest()?.let { Math.round(it) } } }
     val over = limit > 0 && (digits ?: 0) > limit
     val accent = if (over) t.colors.danger else t.colors.primary
-    val fraction = { (shown.value / max).coerceIn(0f, 1f) }
+    // Quarter steps look just as smooth, and a small change of speed paints the dial a few times instead of forty.
+    val stepped by remember { derivedStateOf { Math.round(shown.value * 4) / 4f } }
+    val fraction = { (stepped / max).coerceIn(0f, 1f) }
     val measurer = rememberTextMeasurer(32)
 
     BoxWithConstraints(modifier.fillMaxSize(), Alignment.Center) {
         val w = maxWidth
         val h = maxHeight
         val side = min(w, h)
-        @Composable fun Dial(m: Modifier = Modifier.fillMaxSize(), d: CacheDrawScope.() -> DrawResult) = Spacer(m.drawWithCache(d))
         // A dial needs height for its scale; a shallow space gets clean digits instead.
         val wanted = t.gauge
-        val style = if (side < 150.dp && wanted in setOf(GaugeStyle.Arc, GaugeStyle.Needle, GaugeStyle.Ring, GaugeStyle.Tourer, GaugeStyle.Tube) || h < 96.dp && wanted > GaugeStyle.Digits) GaugeStyle.Digits else wanted
+        val style = if (side < 150.dp && wanted in setOf(GaugeStyle.Arc, GaugeStyle.Needle, GaugeStyle.Ring, GaugeStyle.Tourer, GaugeStyle.Tube) + roundDials || h < 96.dp && wanted > GaugeStyle.Digits && !(wanted == GaugeStyle.Beam && h > 50.dp && w > h * 1.7f)) GaugeStyle.Digits else wanted
         when (style) {
             GaugeStyle.Arc -> {
                 Dial { arc(t, accent, max, measurer, fraction) }
@@ -110,10 +110,14 @@ fun SpeedGauge(speed: () -> Float?, max: Int, unit: String, limit: Int, animate:
                 Box(Modifier.weight(1f), Alignment.Center) { Readout(digits, unit, min((h - band) * 0.62f, w * 0.52f), limit, over) }
                 if (style == GaugeStyle.Segments) Dial(Modifier.fillMaxWidth().height(band)) { segments(t, accent, max, measurer, fraction) }
             }
-            else -> NewGauge(style, Speed(digits, { shown.value }, fraction, max, unit, limit, over, accent, measurer, resting), w, h)
+            else -> NewGauge(style, Speed(digits, { stepped }, fraction, max, unit, limit, over, accent, measurer, resting), w, h)
         }
     }
 }
+
+/** A dial is kept apart from its panel, so a moving needle repaints the dial alone. The glow of a pointer may reach past the edge. */
+@Composable
+internal fun Dial(m: Modifier = Modifier.fillMaxSize(), d: CacheDrawScope.() -> DrawResult) = Spacer(m.kept(24.dp).drawWithCache(d))
 
 /** Stands in for the speedometer until there is a speed to show. */
 @Composable

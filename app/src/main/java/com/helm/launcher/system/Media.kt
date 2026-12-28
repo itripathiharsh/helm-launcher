@@ -1,5 +1,6 @@
 package com.helm.launcher.system
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.SearchManager
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.Curtain
 import com.helm.launcher.Handover
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +67,8 @@ data class NowPlaying(
     val extras: List<Extra> = emptyList(),
     /** Every app that has something to play, the one in charge first. */
     val sources: List<String> = emptyList(),
+    /** Nothing is on yet: this is the song from the last drive, ready to go on. */
+    val resting: Boolean = false,
 ) {
     @Immutable data class Track(val id: Long, val title: String, val artist: String, val current: Boolean)
     @Immutable data class Extra(val id: String, val label: String, val icon: ImageBitmap?)
@@ -108,7 +113,9 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
 
     fun refresh() {
         if (!hasAccess()) {
-            _now.value = NowPlaying()
+            artJob?.cancel(); artKey = null
+            // The light Helm can never get it, so it doesn't ask.
+            _now.value = NowPlaying(connected = BuildConfig.LIGHT)
             return
         }
         runCatching {
@@ -117,13 +124,47 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
                 listening = true
             }
             attach(sessions.getActiveSessions(component))
+            wake()
         }.onFailure { listening = false }
     }
+
+    private var browser: MediaBrowser? = null
+    private var woken: MediaController? = null
+    private var wokenAt = 0L
+
+    /**
+     * Starting the music app from cold is most of the wait for the first song. So the one that was used last is started
+     * quietly in the background, before anyone asks for a song. It plays nothing by itself.
+     */
+    private fun wake() {
+        val pkg = plays.last?.pkg ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (_now.value.playing || controllers.any { it.packageName == pkg } || wokenAt != 0L && now - wokenAt < 300_000 || (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice) return
+        wokenAt = now
+        scope.launch {
+            delay(1_500) // Helm's own screen comes first
+            val service = runCatching { context.packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0).firstOrNull()?.serviceInfo }.getOrNull() ?: return@launch
+            rest()
+            runCatching {
+                browser = MediaBrowser(context, ComponentName(service.packageName, service.name), object : MediaBrowser.ConnectionCallback() {
+                    // Many players turn Helm away here. By then they are running, which is what this is for.
+                    override fun onConnected() { woken = runCatching { MediaController(context, browser!!.sessionToken) }.getOrNull() }
+                    override fun onConnectionFailed() = rest()
+                    override fun onConnectionSuspended() { woken = null }
+                }, null).also { it.connect() }
+            }
+        }
+    }
+
+    private fun rest() { runCatching { browser?.disconnect() }; browser = null; woken = null }
+
+    private fun sessionOf(pkg: String) = controllers.firstOrNull { it.packageName == pkg } ?: woken?.takeIf { it.packageName == pkg }
 
     private fun attach(list: List<MediaController>) {
         controllers.forEach { it.unregisterCallback(callback) }
         controllers = list
         list.forEach { it.registerCallback(callback, main) }
+        if (browser != null && list.any { it.packageName == browser?.serviceComponent?.packageName }) rest()
         choose()
     }
 
@@ -167,17 +208,36 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         NowPlaying.Extra(a.action, a.name?.toString().orEmpty(), icon)
     }
 
-    private fun publish(c: MediaController?) {
-        if (c == null) {
+    /** Nothing on: the last song waits in the player, so one tap on play is enough after starting the car. */
+    private fun offerLast() {
+        listen(null)
+        val song = plays.last
+        if (song == null) {
             artJob?.cancel(); artKey = null
-            listen(null)
             _now.value = NowPlaying(connected = true)
             return
         }
-        val m = c.metadata
-        val s = c.playbackState
+        val sources = (listOf(song.pkg) + controllers.map { it.packageName }).distinct()
+        if (artKey == song) { _now.value = _now.value.copy(sources = sources); return }
+        artKey = song
+        artJob?.cancel()
+        _now.value = NowPlaying(connected = true, pkg = song.pkg, title = song.title, artist = song.artist, sources = sources, resting = true)
+        artJob = scope.launch { plays.lastArt(song)?.let { dress(it, song) } }
+    }
+
+    /** Puts a cover, its colour and its glow on the player, unless another song has come on meanwhile. */
+    private suspend fun dress(bitmap: Bitmap, key: Any) {
+        val done = withContext(Dispatchers.Default) { runCatching { val a = bitmap.fitWithin(640); Triple(a.asImageBitmap(), ArtLight.tint(a), ArtLight.glow(a).asImageBitmap()) }.getOrNull() } ?: return
+        if (artKey == key) _now.value = _now.value.copy(art = done.first, tint = done.second, glow = done.third)
+    }
+
+    private fun publish(c: MediaController?) {
+        val m = c?.metadata
+        val s = c?.playbackState
         val title = m?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         val artist = m?.text(MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ALBUM).orEmpty()
+        // Bluetooth and radio on a head unit are often listed all the time with nothing to show.
+        if (c == null || title.isEmpty() && artist.isEmpty() && !s.isPlaying()) return offerLast()
         val bitmap = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val key = listOf(c.packageName, title, artist, bitmap?.generationId)
         val sameArt = key == artKey
@@ -206,8 +266,8 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         artJob?.cancel()
         if (bitmap == null) return
         artJob = scope.launch {
-            val done = withContext(Dispatchers.Default) { runCatching { val a = bitmap.fitWithin(640); Triple(a.asImageBitmap(), ArtLight.tint(a), ArtLight.glow(a).asImageBitmap()) }.getOrNull() } ?: return@launch
-            if (artKey == key) _now.value = _now.value.copy(art = done.first, tint = done.second, glow = done.third)
+            dress(bitmap, key)
+            if (artKey == key && _now.value.playing) songOn(c)?.let { plays.remember(it, _now.value.art) }
         }
     }
 
@@ -220,6 +280,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         val song = c?.let(::songOn)
         val n = _now.value
         val at = SystemClock.elapsedRealtime()
+        if (song != null && n.playing) plays.remember(song, null)
         if (clock.update(song?.key, n.playing, n.position(at), n.durationMs, at) && song != null) plays.count(song, n.art)
         clock.wait()?.let { main.postDelayed(recount, it + 200) }
     }
@@ -241,34 +302,83 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     private val _coming = MutableStateFlow<Song?>(null)
     /** The song that was asked for and isn't on yet. */
     val coming: StateFlow<Song?> = _coming.asStateFlow()
+    private val _opening = MutableStateFlow(false)
+    /** The player's own screen is being opened behind the curtain, so Helm can't be used for a moment. */
+    val opening: StateFlow<Boolean> = _opening.asStateFlow()
 
     /**
      * Starts one particular song. Players ignore that request from other apps unless it comes through their own screen, so
      * where there is no quieter way the player is opened, and Helm returns to the front as soon as the song is on.
      */
     fun start(song: Song, curtain: Curtain?, onFail: () -> Unit) {
+        if (!_now.value.resting && isOn(song) && use(song.pkg)) { starting?.cancel(); active?.transportControls?.seekTo(0); return }
+        begin(song, 0, curtain, onFail) { bring(song, curtain) }
+    }
+
+    /** Goes on with the last song. The player is asked quietly first and only opened when that brings nothing. */
+    private fun resume(song: Song, curtain: Curtain?, onFail: () -> Unit) {
+        if (starting?.isActive == true) return
+        begin(song, 350, curtain, onFail) {
+            val session = sessionOf(song.pkg)
+            if (session != null) session.transportControls.play() else press(KeyEvent.KEYCODE_MEDIA_PLAY)
+            wakesUp(song.pkg) || bring(song, curtain)
+        }
+    }
+
+    /** Runs one request at a time and says so on the screen, from [quiet] milliseconds on until the music can be heard. */
+    private fun begin(song: Song, quiet: Long, curtain: Curtain?, onFail: () -> Unit, how: suspend () -> Boolean) {
         val before = starting
-        if (isOn(song) && use(song.pkg)) { before?.cancel(); active?.transportControls?.seekTo(0); return }
         starting = scope.launch {
             before?.cancelAndJoin()
-            _coming.value = song
-            try { if (!bring(song, curtain)) onFail() }
-            finally { withContext(NonCancellable) { curtain?.open() }; _coming.value = null }
+            val card = launch { delay(quiet); _coming.value = song }
+            try {
+                val on = how()
+                curtain?.open()
+                _opening.value = false
+                if (on) heard() else onFail()
+            } finally {
+                card.cancel()
+                withContext(NonCancellable) { curtain?.open() }
+                _opening.value = false; _coming.value = null
+            }
         }
+    }
+
+    /** A player on a slow connection shows the song a while before there is any sound. */
+    private suspend fun heard() {
+        val from = SystemClock.elapsedRealtime()
+        while (active?.playbackState?.state == PlaybackState.STATE_BUFFERING && SystemClock.elapsedRealtime() - from < 6_000) delay(100)
+    }
+
+    /** True once anything plays. A player that shows a sign of life gets longer than one that doesn't react. */
+    private suspend fun wakesUp(pkg: String): Boolean {
+        val from = SystemClock.elapsedRealtime()
+        // Started a while ago, so it would have answered by now.
+        val ready = wokenAt != 0L && from - wokenAt > 6_000
+        while (!_now.value.playing) {
+            val now = SystemClock.elapsedRealtime()
+            val patience = when { controllers.any { it.packageName == pkg } -> 5_000; ready -> 1_500; else -> 3_500 }
+            if (now - from > patience) return false
+            delay(100)
+        }
+        return true
     }
 
     private suspend fun bring(song: Song, curtain: Curtain?): Boolean {
         if (active?.packageName != song.pkg && active?.playbackState.isPlaying()) active?.transportControls?.pause()
         val words = "${song.title} ${song.artist}".trim()
-        val session = controllers.firstOrNull { it.packageName == song.pkg }
+        val session = sessionOf(song.pkg)
         if (song.uri == null && session != null && (session.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L) {
+            val was = session.playbackState?.state to session.metadata?.description?.title
             session.transportControls.playFromSearch(words, null)
-            if (comesOn(song, 3_000)) return true
+            // Some say they can search and then do nothing. Those don't get the full time.
+            if (comesOn(song, 3_500) { session.playbackState?.state to session.metadata?.description?.title != was }) return true
         }
         // Spotify opens a playlist without playing it unless it is told to.
         val ask = if (song.uri != null) Intent(Intent.ACTION_VIEW, Uri.parse(if (song.isList) "${song.uri}:play" else song.uri))
         else Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
             .putExtra(MediaStore.EXTRA_MEDIA_TITLE, song.title).putExtra(MediaStore.EXTRA_MEDIA_ARTIST, song.artist).putExtra(SearchManager.QUERY, words)
+        _coming.value = song; _opening.value = true
         val covered = curtain?.close() == true
         if (!Handover.to(context, ask.setPackage(song.pkg))) return false
         // Uncovered, Helm may only return by itself within ten seconds. Behind the curtain a player that is slow to wake gets longer.
@@ -279,12 +389,18 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
 
     private fun isOn(song: Song) = _now.value.let { it.pkg == song.pkg && it.title.equals(song.title, true) && it.artist.equals(song.artist, true) }
 
-    private suspend fun comesOn(song: Song, limit: Long): Boolean {
+    /** Waits for [song]. Gives up early when the player has shown no [sign] of having understood. */
+    private suspend fun comesOn(song: Song, limit: Long, sign: () -> Boolean = { true }): Boolean {
         val before = _now.value.title
         var quiet = !_now.value.playing
         val from = SystemClock.elapsedRealtime()
+        // Without notification access all that can be told is whether there is music at all.
+        val loud = audio.isMusicActive
         while (SystemClock.elapsedRealtime() - from < limit) {
             delay(100)
+            val gone = SystemClock.elapsedRealtime() - from
+            if (gone > 1_500 && !sign()) return false
+            if (!_now.value.connected || BuildConfig.LIGHT) { if (audio.isMusicActive && (!loud || gone > 2_500)) return true else continue }
             val n = _now.value
             if (n.pkg != song.pkg || !n.playing) { quiet = true; continue }
             // A search may bring up another recording of the same song; anything new that plays is an answer.
@@ -303,16 +419,22 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     }
 
     /** Unlike [playPause], these say what is wanted, so they still work while the driver's voice has made the music wait. */
-    fun play() = command(KeyEvent.KEYCODE_MEDIA_PLAY) { play() }
+    fun play(curtain: Curtain? = null, onFail: (Song) -> Unit = {}) {
+        val last = waiting()
+        if (last != null) resume(last, curtain) { onFail(last) } else command(KeyEvent.KEYCODE_MEDIA_PLAY) { play() }
+    }
     fun pause() = command(KeyEvent.KEYCODE_MEDIA_PAUSE) { pause() }
 
     /** The song on now, ready to be pinned. */
-    fun current(): Song? = active?.let(::songOn)
+    fun current(): Song? = waiting() ?: active?.let(::songOn)
+
+    private fun waiting() = if (_now.value.resting) plays.last else null
 
     /** A song, singer or album Helm doesn't know, looked up by the music app itself. */
     fun search(words: String, pkg: String, curtain: Curtain?, onFail: () -> Unit) = start(Song(pkg, words, ""), curtain, onFail)
 
-    fun playPause() = command(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { if (active?.playbackState.isPlaying()) pause() else play() }
+    fun playPause(curtain: Curtain? = null, onFail: (Song) -> Unit = {}) =
+        if (_now.value.resting) play(curtain, onFail) else command(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { if (active?.playbackState.isPlaying()) pause() else play() }
     fun next() = command(KeyEvent.KEYCODE_MEDIA_NEXT) { skipToNext() }
     fun previous() = command(KeyEvent.KEYCODE_MEDIA_PREVIOUS) { skipToPrevious() }
 
@@ -323,19 +445,20 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
 
     /** Players without a media session (common in vendor ROMs) still react to the hardware key. */
     private fun command(key: Int, onSession: MediaController.TransportControls.() -> Unit) {
-        val c = active
-        if (c != null) {
-            c.transportControls.onSession()
-        } else {
-            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
-            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
-        }
+        val c = active.takeIf { !_now.value.resting }
+        if (c != null) c.transportControls.onSession() else press(key)
+    }
+
+    private fun press(key: Int) {
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
     }
 
     fun openPlayer(fallback: String?): Boolean {
-        val c = active
+        val last = waiting()?.pkg
+        val c = if (last != null) controllers.firstOrNull { it.packageName == last } else active
         if (c?.sessionActivity != null && runCatching { c.sessionActivity!!.send() }.isSuccess) return true
-        val pkg = c?.packageName ?: fallback ?: return false
+        val pkg = c?.packageName ?: last ?: fallback ?: return false
         val intent = context.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         return runCatching { context.startActivity(intent) }.isSuccess
     }

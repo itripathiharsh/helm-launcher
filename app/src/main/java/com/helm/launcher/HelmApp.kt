@@ -86,7 +86,7 @@ class AppGraph(val app: Context) {
         // Before the first screen is drawn, so it never flashes up in the other language.
         Words.use(store.config.value.language)
         scope.launch { store.config.map { it.language }.distinctUntilChanged().collect(Words::use) }
-        scope.launch { store.config.map { it.driver }.distinctUntilChanged().collect(plays::use) }
+        scope.launch { store.config.map { it.driver }.distinctUntilChanged().collect { plays.use(it); media.refresh() } }
     }
 }
 

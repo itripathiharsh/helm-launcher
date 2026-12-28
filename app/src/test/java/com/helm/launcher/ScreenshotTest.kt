@@ -79,6 +79,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Calendar
 
+class Resting : FakeCockpit() {
+    override val now = { NowPlaying(true, "pkg.Music", "Midnight Highway", "The Night Drivers", art, glow = glow, sources = listOf("pkg.Music"), resting = true) }
+}
+
 /** A believable car, frozen in time. */
 open class FakeCockpit(override val config: HelmConfig = sample, private val playing: Boolean = true, private val turn: NextTurn? = null, private val speed: Float? = 20.1f, private val granted: Boolean = true,
     private val journey: Trek = Trek.Idle, private val ringing: Call? = null, private val posted: Float? = null) : Cockpit {
@@ -345,6 +349,12 @@ class PanelShots : Shots() {
         cabin("moment-parked-gold", Themes.byId("heritage"), Space.Music, FormFactor.Landscape, parked)
         cabin("moment-parked-tall", o, Space.Map, FormFactor.Portrait, parked)
         shot("moment-starting", Themes.byId("apex")) { com.helm.launcher.ui.Starting(FakeCockpit(), FakeCockpit.favourites.first()) }
+        shot("moment-starting-quiet", Themes.byId("porcelain")) { com.helm.launcher.ui.Starting(FakeCockpit(), FakeCockpit.favourites.first(), opening = false) }
+        // The song from the last drive, waiting for one tap.
+        cabin("last-song", o, Space.Music, FormFactor.Landscape, Resting())
+        cabin("last-song-home", o, Space.Map, FormFactor.Landscape, Resting())
+        cabin("last-song-tall", Themes.byId("monaco"), Space.Music, FormFactor.Portrait, Resting())
+        shot("gallery-pins", o) { Box(Modifier.fillMaxSize().padding(24.dp)) { ThemeGallery("obsidian", Themes.all, listOf("monaco", "apex"), {}) {} } }
         cabin("moment-no-music", Themes.byId("dune"), Space.Music, FormFactor.Landscape, FakeCockpit(playing = false))
     }
 }

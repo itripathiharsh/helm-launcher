@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -229,19 +230,35 @@ private fun DrawScope.paintHorizon(sun: Float, u: Float) {
  * and fades out below. The shadow is the platform's own, so it costs nothing extra on a weak GPU.
  */
 @Composable
-fun Modifier.tileBody(theme: HelmTheme, highlighted: Boolean = false, lift: Float = 1f): Modifier {
+fun Modifier.tileBody(theme: HelmTheme, highlighted: Boolean = false, lift: Float = 1f, live: Boolean = false): Modifier {
     val deep = when (theme.tile) {
-        TileStyle.Bare, TileStyle.Neon, TileStyle.Paper, TileStyle.Bracket, TileStyle.Block, TileStyle.Framed -> 0f
+        TileStyle.Bare, TileStyle.Neon, TileStyle.Paper, TileStyle.Bracket, TileStyle.Block, TileStyle.Framed, TileStyle.Plate, TileStyle.Aura, TileStyle.Speckle, TileStyle.Hairline -> 0f
+        // Seen through, a shadow would show as a grey edge inside the panel.
+        TileStyle.Frost -> if (theme.colors.isLight) 6f else 0f
         TileStyle.Soft -> 10f
         else -> 14f
     } * lift
-    val lifted = if (deep <= 0f || theme.tileOpacity < 0.95f) this
+    val lifted = if (theme.light || deep <= 0f || theme.tileOpacity < 0.95f) this
     else shadow(deep.dp, theme.shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = if (theme.colors.isLight) 0.35f else 0.9f))
-    return lifted.then(Modifier.tileFace(theme, highlighted))
+    // A panel with the moving map in it changes all the time, so keeping it would only be one more copy.
+    return (if (live) lifted else lifted.kept(if (theme.tile == TileStyle.Neon) 8.dp else 4.dp)).then(Modifier.tileFace(theme, highlighted))
 }
 
 private fun Modifier.tileFace(theme: HelmTheme, highlighted: Boolean): Modifier = drawWithCache {
-    if (theme.tile > TileStyle.Bare) return@drawWithCache newTile(theme, highlighted)
+    val what = if (theme.light && theme.tile !in quiet) flatTile(theme, highlighted) else if (theme.tile > TileStyle.Bare) newTile(theme, highlighted) else oldTile(theme, highlighted)
+    onDrawBehind(what)
+}
+
+/** Materials that are flat already. */
+private val quiet = setOf(TileStyle.Bare, TileStyle.Paper, TileStyle.Bracket, TileStyle.Block, TileStyle.Framed)
+
+private fun CacheDrawScope.flatTile(theme: HelmTheme, highlighted: Boolean): DrawScope.() -> Unit {
+    val c = theme.colors
+    val o = theme.shape.createOutline(size, layoutDirection, this)
+    return painting { drawOutline(o, c.surface); drawOutline(o, if (highlighted) c.primary else c.outline.copy(alpha = 0.7f), style = Stroke((if (highlighted) 3f else 1.25f) * density)) }
+}
+
+private fun CacheDrawScope.oldTile(theme: HelmTheme, highlighted: Boolean): DrawScope.() -> Unit {
     val c = theme.colors
     val o = theme.shape.createOutline(size, layoutDirection, this)
     val a = theme.tileOpacity
@@ -288,7 +305,7 @@ private fun Modifier.tileFace(theme: HelmTheme, highlighted: Boolean): Modifier 
         }
     }
     val rim = Stroke(1.25f * px)
-    onDrawBehind {
+    return painting {
         drawOutline(o, body)
         if (sheen != null) drawOutline(o, sheen)
         drawOutline(o, edge, style = rim)

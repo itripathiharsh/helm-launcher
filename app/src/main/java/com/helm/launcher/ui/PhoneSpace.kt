@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.data.Words
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -139,6 +140,7 @@ private fun Dialler(k: Cockpit, moving: Boolean) = BoxWithConstraints(Modifier.f
 private fun Inbox(k: Cockpit, list: List<Message>, moving: Boolean) {
     val t = LocalHelm.current
     val c = t.colors
+    if (BuildConfig.LIGHT) return Box(Modifier.fillMaxSize(), Alignment.Center) { HText("The light Helm can't show messages", t.body(color = c.muted), maxLines = 3) }
     if (!k.now().connected) return Ask(Icon.Message, "See WhatsApp, SMS and other messages here, and have them read to you", "Allow", k::grantMedia)
     if (list.isEmpty()) return Box(Modifier.fillMaxSize(), Alignment.Center) { HText("New messages appear here", t.body(color = c.muted)) }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -19,11 +19,13 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.helm.launcher.ui.SpeedTrail
 import org.robolectric.annotation.Config
 
-/** The themes that rearrange the cabin, on every page and every shape of screen. Two classes, so they can run side by side. */
-abstract class NewThemeShots(private val family: Family) : Shots() {
-    private val themes = Themes.all.filter { it.look.family == family }
+/** The themes that rearrange the cabin, on every page and every shape of screen. Several classes, so they can run side by side. */
+abstract class NewThemeShots(private val family: Family, private val part: Int = 0, private val parts: Int = 1) : Shots() {
+    private val themes = Themes.all.filter { it.look.family == family }.filterIndexed { i, _ -> i % parts == part }
+    init { SpeedTrail.points.clear(); repeat(60) { SpeedTrail.add((13 + 6 * kotlin.math.sin(it / 6.0) + 3 * kotlin.math.sin(it / 2.3)).toFloat()) } }
     private fun going() = FakeCockpit(journey = FakeCockpit.going(900.0))
     private fun pages(size: String, form: FormFactor, spaces: List<Space> = Space.entries) = themes.forEach { t -> spaces.forEach { s -> page(size, t, s, form) } }
     private fun page(size: String, t: HelmTheme, s: Space, form: FormFactor) = cabin("new-$size-${t.id}-${s.name}", t, s, form, if (s == Space.Map) going() else FakeCockpit())
@@ -61,7 +63,9 @@ class NewThemeTaps : Shots() {
 
 class SignatureShots : NewThemeShots(Family.Signature)
 class CrispShots : NewThemeShots(Family.Crisp)
+class ModernShots : NewThemeShots(Family.Modern, 0, 2)
+class ModernShotsToo : NewThemeShots(Family.Modern, 1, 2)
 
 class GalleryShots : Shots() {
-    @Test @Config(qualifiers = "w1280dp-h1100dp-land-mdpi") fun gallery() = shot("new-gallery", Themes.byId("obsidian")) { Box(Modifier.fillMaxSize().padding(24.dp)) { ThemeGallery("monaco", Themes.all) {} } }
+    @Test @Config(qualifiers = "w1280dp-h2800dp-port-mdpi") fun gallery() = shot("new-gallery", Themes.byId("obsidian")) { Box(Modifier.fillMaxSize().padding(24.dp)) { ThemeGallery("monaco", Themes.all) {} } }
 }

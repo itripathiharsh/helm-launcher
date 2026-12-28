@@ -106,6 +106,15 @@ fun DrawScope.level(t: HelmTheme, at: Float, thick: Float, knob: Boolean, color:
                 drawRect(Color.Black.copy(alpha = 0.75f), Offset(x + kw / 2 - density, y - kh * 0.36f), Size(2 * density, kh * 0.72f))
             }
         }
+        // Colour that runs from one tone to the other, with a pearl at its end.
+        BarStyle.Pearl -> {
+            val k = thick * 0.9f
+            val x = k / 2 + (w - k) * f
+            drawLine(c.text.copy(alpha = if (c.isLight) 0.14f else 0.18f), Offset(k / 2, y), Offset(w - k / 2, y), k, StrokeCap.Round)
+            val from = if (c.isLight) lerp(c.secondary, color, 0.35f) else c.secondary
+            if (f > 0f) drawLine(Brush.horizontalGradient(listOf(from, color), 0f, x.coerceAtLeast(1f)), Offset(k / 2, y), Offset(x, y), k, StrokeCap.Round)
+            if (knob) { drawCircle(color.copy(alpha = 0.28f), thick * 1.7f, Offset(x, y)); drawCircle(Color.White, thick * 1.05f, Offset(x, y)); drawCircle(color, thick * 0.45f, Offset(x, y)) }
+        }
         // Steps on whole pixels.
         BarStyle.Cells -> {
             val gap = crispPx(2f)
@@ -141,6 +150,13 @@ fun DrawScope.switch(t: HelmTheme, on: Boolean) {
             drawCircle(if (on) c.primary else c.outline, h * 0.13f, Offset(if (on) w * 0.24f else w * 0.76f, h / 2))
             if (on) drawCircle(c.primary.copy(alpha = 0.28f), h * 0.26f, Offset(w * 0.24f, h / 2))
         }
+        BarStyle.Pearl -> {
+            val r = h / 2
+            if (on) drawRoundRect(Brush.horizontalGradient(listOf(lerp(c.primary, c.secondary, if (c.isLight) 0.2f else 0.6f), c.primary)), cornerRadius = CornerRadius(r)) else drawRoundRect(c.surfaceHigh, cornerRadius = CornerRadius(r))
+            drawRoundRect(if (on) Color.White.copy(alpha = 0.25f) else c.outline, cornerRadius = CornerRadius(r), style = Stroke(1.5f * density))
+            drawCircle(Color.Black.copy(alpha = 0.22f), r * 0.74f, Offset(if (on) w - r else r, r + 2 * density))
+            drawCircle(if (on || c.isLight) Color.White else c.muted, r * 0.72f, Offset(if (on) w - r else r, r))
+        }
         else -> {
             val r = h / 2
             val col = if (on) c.primary else c.outline
@@ -171,7 +187,45 @@ fun ThemedArt(now: NowPlaying, size: Dp, modifier: Modifier, lift: Dp) {
     when (t.look.art) {
         ArtStyle.Disc -> Disc(now, size, modifier, lift)
         ArtStyle.Tape -> if (size > 140.dp) Cassette(now, size, modifier) else PlainArt(now, size, modifier)
+        ArtStyle.Lift -> Lifted(now, size, modifier)
+        ArtStyle.Fan -> Fanned(now, size, modifier)
         else -> PlainArt(now, size, modifier)
+    }
+}
+
+/** The cover floats on its own colours. */
+@Composable
+private fun Lifted(now: NowPlaying, size: Dp, modifier: Modifier) {
+    val c = LocalHelm.current.colors
+    Box(modifier.size(size)) {
+        val glow = now.glow
+        if (size > 60.dp) Spacer(Modifier.fillMaxSize().drawBehind {
+            val s = this.size
+            // Drawn a little larger than the cover and see-through, in rings, so nothing has to be blurred while the screen is drawn.
+            for ((k, a) in listOf(1.13f to 0.10f, 1.09f to 0.14f, 1.05f to 0.20f)) {
+                val e = s.width * k
+                val at = Offset((s.width - e) / 2, (s.height - e) / 2 + s.height * 0.045f)
+                val r = CornerRadius(e * 0.10f)
+                drawRoundRect(if (glow != null) lerp(c.primary, Color.Black, if (c.isLight) 0.1f else 0f) else c.primary, at, Size(e, e), r, alpha = a)
+            }
+        })
+        PlainArt(now, size, Modifier)
+    }
+}
+
+/** Two more records behind the one that plays. */
+@Composable
+private fun Fanned(now: NowPlaying, size: Dp, modifier: Modifier) {
+    val c = LocalHelm.current.colors
+    if (size < 90.dp) return PlainArt(now, size, modifier)
+    Box(modifier.size(size), Alignment.Center) {
+        for ((k, dx) in listOf(0.62f to 0.19f, 0.74f to 0.10f)) for (s in listOf(-1f, 1f)) {
+            Box(Modifier.size(size * k).graphicsLayer { translationX = s * dx * size.toPx() }.clip(LocalHelm.current.smallShape).background(lerp(c.surfaceHigh, c.primary, if (k < 0.7f) 0.16f else 0.32f))) {
+                val g = now.glow
+                if (g != null) Image(g, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (k < 0.7f) 0.30f else 0.55f)
+            }
+        }
+        PlainArt(now, size * 0.86f, Modifier.shadow(10.dp, LocalHelm.current.shape))
     }
 }
 
@@ -294,7 +348,8 @@ internal fun Modifier.shelf(): Modifier {
     val t = LocalHelm.current
     val c = t.colors
     return when (t.look.face) {
-        FaceStyle.Flat -> background(c.surfaceHigh.copy(alpha = 0.55f), t.smallShape)
+        FaceStyle.Flat, FaceStyle.Gel, FaceStyle.Raised -> background(c.surfaceHigh.copy(alpha = 0.55f), t.smallShape)
+        FaceStyle.Frost -> if (t.radius < 6f) drawBehind { drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c.primary.copy(alpha = 0.7f), Color.Transparent)), size = Size(size.width, 1.2f * density)) } else background(Color.White.copy(alpha = 0.06f), t.smallShape)
         FaceStyle.Chrome, FaceStyle.Key -> background(Color.Black.copy(alpha = 0.28f), t.smallShape)
         else -> drawBehind { val w = if (t.look.crisp) crispPx(2f) else 1.5f * density; drawRect(if (t.look.face == FaceStyle.Neon) c.secondary.copy(alpha = 0.6f) else if (c.isLight) c.text else c.outline, size = Size(size.width, w)) }
     }

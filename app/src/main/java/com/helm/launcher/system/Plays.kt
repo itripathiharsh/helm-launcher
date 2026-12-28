@@ -89,6 +89,43 @@ class Plays(context: Context, private val scope: CoroutineScope, private var dri
     /** For the backup. */
     val everyone: List<Song> get() = all
 
+    private val lastFile = File(context.filesDir, "last.json")
+    private fun lastCover(driver: Int) = File(lastFile.parentFile, "last-$driver.jpg")
+    /** What each driver heard last, so it can be offered again after the car was off. */
+    @Volatile private var lasts: List<Song> = runCatching { json.decodeFromString(list, lastFile.readText()) }.getOrDefault(emptyList())
+
+    /** The song this driver heard last. Before anything was noted here, the list of played songs knows it. */
+    val last: Song? get() = lasts.firstOrNull { it.driver == driver } ?: _songs.value.filter { it.plays > 0 && !it.isList }.maxByOrNull(Song::lastAt)
+
+    /** Noted as soon as a song is on: a car is often switched off long before the song ends. */
+    fun remember(song: Song, art: ImageBitmap?) {
+        val mine = song.copy(driver = driver)
+        val same = lasts.firstOrNull { it.driver == driver }?.key == mine.key
+        if (same && art == null) return
+        if (!same) lasts = lasts.filter { it.driver != driver } + mine
+        val picture = lastCover(driver)
+        scope.launch(Dispatchers.IO) {
+            writing.withLock {
+                runCatching {
+                    if (!same) { picture.delete(); swap(lastFile, json.encodeToString(list, lasts).toByteArray()) }
+                    if (art != null) FileOutputStream(picture).use { art.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 88, it) }
+                }.onFailure { Log.w("Helm", "Could not note the last song", it) }
+            }
+        }
+    }
+
+    /** The cover in full size when it is still the last song's, or the small one from the list. */
+    suspend fun lastArt(song: Song): Bitmap? = withContext(Dispatchers.IO) {
+        val big = if (lasts.any { it.driver == driver && it.key == song.key }) lastCover(driver) else null
+        runCatching { big?.takeIf(File::exists)?.let { BitmapFactory.decodeFile(it.path) } ?: BitmapFactory.decodeFile(coverOf(song).path) }.getOrNull()
+    }
+
+    private fun swap(to: File, bytes: ByteArray) {
+        val next = File("${to.path}.new")
+        FileOutputStream(next).use { it.write(bytes); it.fd.sync() }
+        if (!next.renameTo(to)) { to.delete(); next.renameTo(to) }
+    }
+
     fun use(driver: Int) { if (driver != this.driver) { this.driver = driver; show(all) } }
 
     private fun show(next: List<Song>) { all = next; _songs.value = next.filter { it.driver == driver } }
@@ -124,6 +161,9 @@ class Plays(context: Context, private val scope: CoroutineScope, private var dri
     /** Takes a driver's songs out and closes the gap in the numbering. */
     fun removeDriver(gone: Int) {
         show(all.filter { it.driver != gone }.map { if (it.driver > gone) it.copy(driver = it.driver - 1) else it })
+        // The covers are named after the seat, so with the seats renumbered these start afresh.
+        lasts = emptyList()
+        scope.launch(Dispatchers.IO) { writing.withLock { lastFile.delete(); lastFile.parentFile?.listFiles { f -> f.name.startsWith("last-") }?.forEach(File::delete) } }
         save()
     }
 
@@ -145,9 +185,7 @@ class Plays(context: Context, private val scope: CoroutineScope, private var dri
                 runCatching {
                     // Read inside the lock, so a slow save never puts an older list over a newer one.
                     val now = all
-                    val next = File("${file.path}.new")
-                    FileOutputStream(next).use { it.write(json.encodeToString(list, now).toByteArray()); it.fd.sync() }
-                    if (!next.renameTo(file)) { file.delete(); next.renameTo(file) }
+                    swap(file, json.encodeToString(list, now).toByteArray())
                     val keep = now.mapTo(HashSet()) { coverOf(it).name }
                     covers.listFiles()?.forEach { if (it.name !in keep) it.delete() }
                 }.onFailure { Log.w("Helm", "Could not save the played songs", it) }

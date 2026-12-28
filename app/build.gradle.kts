@@ -34,9 +34,12 @@ android {
         applicationId = "com.helm.launcher"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "2.6.0"
+        versionCode = 11
+        versionName = "2.8.0"
         buildConfigField("String", "VOICE_FROM", "\"https://github.com/itripathiharsh/helm-launcher/releases/download/voice-1/\"")
+        buildConfigField("String", "UPDATE_NEWS", "\"https://api.github.com/repos/itripathiharsh/helm-launcher/releases/latest\"")
+        buildConfigField("String", "UPDATE_HOME", "\"https://github.com/\"")
+        buildConfigField("boolean", "LIGHT", "false")
     }
     if (!signing.isEmpty) signingConfigs.create("own") {
         storeFile = rootProject.file(signing.getProperty("storeFile"))
@@ -51,12 +54,21 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
-        // The release, installed next to the real Helm, with "Hey Helm" from this PC: adb reverse tcp:8099 tcp:8099
+        // Helm without notification access: no songs, calls or messages, but it installs from a file where Play Protect stops the full one.
+        create("light") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-light"
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "LIGHT", "true")
+        }
+        // The release, installed next to the real Helm, with "Hey Helm" and its updates from this PC: adb reverse tcp:8099 tcp:8099
         create("trial") {
             initWith(getByName("release"))
             applicationIdSuffix = ".trial"
             matchingFallbacks += "release"
             buildConfigField("String", "VOICE_FROM", "\"http://127.0.0.1:8099/\"")
+            buildConfigField("String", "UPDATE_NEWS", "\"http://127.0.0.1:8099/latest\"")
+            buildConfigField("String", "UPDATE_HOME", "\"http://127.0.0.1:8099/\"")
         }
     }
     compileOptions {

@@ -1,10 +1,10 @@
 # Installing Helm on your head unit
 
-You need `Helm-2.6.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Helm-2.8.0.apk` and a USB stick. It takes about five minutes with the car parked.
 
-**Coming from 2.1.0 or later?** Install 2.6.0 over it. Everything stays.
+**Coming from 2.1.0 or later?** Install 2.8.0 over it. Everything stays.
 
-**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.6.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.6.0, then tap **Load** on the same page.
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.8.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.8.0, then tap **Load** on the same page.
 
 ## 1. Install
 
@@ -55,10 +55,18 @@ Tap it to come back, hold it to talk, drag it where it doesn't bother you. Setti
 
 *Notice a crash* is new and has not been proven in real crashes. A deep pothole may set it off and it can miss a real one, so never rely on it alone.
 
+## Updates
+
+When a new Helm is out, a popup says so while the car is parked. Tap **Update**: Helm downloads it and hands it to Android. The first time, Android asks you to allow Helm to install apps: switch it on, go back, and tap **Install**. Your setup, places and songs stay.
+
+Later is fine too: Settings > Setup shows the new version until you install it. Nothing is downloaded or installed before you tap. Helm 2.6 and older open the browser instead.
+
 ## If something doesn't work
 
 | What you see | What to do |
 |---|---|
+| "App blocked to protect your device" while installing | In some countries Google Play Protect stops every app from a file that can read notifications, which Helm needs for songs, calls and messages. Install `Helm-2.8.0-light.apk` instead: it leaves those out and keeps the rest. Leave Play Protect on. With a computer you can install the full Helm, see *From a computer* below |
+| "This unit didn't install the update" | Tap **Use the browser**, or install the new APK from a USB stick like the first time |
 | The factory launcher comes back after a restart | Set Helm as home again and wait 15 seconds before switching off. Some firmwares have their own launcher setting, often under Car settings or Factory settings. If yours forces its own launcher, use command 2 below |
 | It says "No GPS signal" | Check that the GPS antenna is plugged in and has a view of the sky. The first fix can take a few minutes |
 | Speed is a little lower than the dashboard | Normal: car speedometers read high. Settings > Driving > *Match my dashboard* |
@@ -75,7 +83,7 @@ Tap it to come back, hold it to talk, drag it where it doesn't bother you. Setti
 | No speed limit is shown | The road's limit isn't on OpenStreetMap yet, which is true for many roads in India. Anyone can add it at openstreetmap.org |
 | The car reader doesn't answer | Ignition on, adapter pressed in fully, and no other app connected to it. Pair it again in Android if its light doesn't blink |
 | Buttons too small or too big | Settings > Home screen > *Button size* |
-| Anything feels slow | Settings > Home screen > *Fewer animations*, and use command 4 below |
+| Anything feels slow | Settings > Home screen > *Animations* > **Off**. *Speed check* on the same page shows how many pictures a second your unit manages and which setting suits it. Command 4 below helps too |
 | Brightness slider only dims Helm | Settings > Setup > *Screen brightness* > Allow |
 | Day and night theme don't follow the headlights | Only some units tell apps about the headlights. The others switch at sunrise and sunset, or by hand in *Quick controls* |
 | You arranged something you don't like | Press and hold the board, then **Undo** |
@@ -85,7 +93,7 @@ Tap it to come back, hold it to talk, drag it where it doesn't bother you. Setti
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Helm-2.6.0.apk
+adb install -r Helm-2.8.0.apk
 ```
 
 ```powershell

@@ -93,8 +93,8 @@ class MapDesk {
     fun close() { searching = false; tag = null; stop = false }
 }
 
-private class Nearby(val tag: String, val title: String, val icon: Icon)
-private val nearby = listOf(
+internal class Nearby(val tag: String, val title: String, val icon: Icon)
+internal val nearby = listOf(
     Nearby("amenity:fuel", "Fuel", Icon.Fuel), Nearby("amenity:parking", "Parking", Icon.Parking), Nearby("amenity:restaurant", "Food", Icon.Food),
     Nearby("amenity:charging_station", "Charging", Icon.Charge), Nearby("amenity:hospital", "Hospital", Icon.Plus),
 )

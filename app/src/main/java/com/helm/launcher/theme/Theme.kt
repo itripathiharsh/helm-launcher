@@ -29,6 +29,8 @@ import com.helm.launcher.map.Ink
 enum class GaugeStyle(val title: String) {
     Arc("Fine arc"), Needle("Chronograph"), Ring("Glow ring"), Strip("Rev strip"), HalfDisc("Half dial"), Segments("Segments"), Digits("Number only"),
     Tourer("Grand tourer"), Tube("Neon tube"), Ruler("Sliding ruler"), Meter("Meter needle"), Tape("Flight tape"), Stack("Big blocks"), Dots("LED dots"), Lcd("LCD digits"),
+    Beam("Level line"), Sweep("Broad sweep"), Road("Open road"), Crescent("Crescent"), Halo("Twin halo"), Sonar("Car with waves"), Tank("Filling tile"), Wing("Side wing"),
+    Burst("Sunburst"), Orb("Glowing orb"), Knob("Riding knob"), Diamond("Diamond needle"), Dashes("Fine dashes"), Leaves("Stepped sweep"),
 }
 
 enum class ClockStyle(val title: String) {
@@ -39,10 +41,11 @@ enum class ClockStyle(val title: String) {
 enum class BackdropStyle(val title: String) {
     Studio("Studio light"), Vignette("Warm glow"), Carbon("Carbon weave"), Mesh("Aurora"), Dunes("Dunes"), Horizon("Living horizon"), Flat("Plain"),
     Quilt("Quilted leather"), Grid("Neon grid"), Paper("Paper"), Wood("Walnut"), Radar("Radar rings"),
+    Bloom("Colour glow"), Speckle("Fine dots"), Stage("Stage light"),
 }
 
 /** What the panels are made of. */
-enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare, Lacquer, Neon, Paper, Deck, Bracket, Block, Framed }
+enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare, Lacquer, Neon, Paper, Deck, Bracket, Block, Framed, Plate, Frost, Aura, Speckle, Satin, Hairline }
 
 enum class CornerStyle { Round, Cut, Slant }
 
@@ -85,7 +88,12 @@ data class HelmTheme(
     val backdrop: BackdropStyle, val tile: TileStyle, val corner: CornerStyle, val radius: Float,
     val gauge: GaugeStyle, val clock: ClockStyle, val map: MapPalette, val iconStroke: Float = 2f, val gap: Float = 12f,
     val textScale: Float = 1f, val tileOpacity: Float = 1f, val look: Look = Look(),
+    /** Drawn flat: no shadow, shine or glow. */
+    val light: Boolean = false,
 ) {
+    /** The same theme for a unit that can't keep up. Layout, shapes, colours and instruments stay. */
+    fun plain(): HelmTheme = copy(light = true, backdrop = BackdropStyle.Flat, tileOpacity = 1f, look = look.copy(glow = 0f), map = map.copy(flat = true))
+
     val shape: Shape = HelmShape(corner, radius)
     /** Same shape language at control size. */
     val smallShape: Shape = HelmShape(corner, radius * 0.62f)
@@ -269,7 +277,7 @@ object Themes {
         ),
     )
 
-    val all: List<HelmTheme> = classic + signatureThemes() + crispThemes()
+    val all: List<HelmTheme> = classic + signatureThemes() + crispThemes() + modernThemes()
 
     /** Names from Helm 1, so an updated unit opens in the closest new look instead of a random one. */
     private val renamed = mapOf(

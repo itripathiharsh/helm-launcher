@@ -5,7 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /** Headings in the theme gallery. */
-enum class Family(val title: String) { Signature("Signature"), Crisp("Sharp on small screens"), Classic("Classic") }
+enum class Family(val title: String) { Modern("Modern"), Signature("Signature"), Crisp("Sharp on small screens"), Classic("Classic") }
 
 /** Where everything sits. Each one works on every shape of screen Helm supports. */
 enum class CabinStyle {
@@ -21,20 +21,44 @@ enum class CabinStyle {
     Deck,
     /** Speed on a tape, heading across the top, soft keys below. */
     Flight,
+    /** Player and map side by side under a status line. */
+    Split,
+    /** Dial, car and map as three equal panels. */
+    Triptych,
+    /** Your car on the road, large, with everything else beside it. */
+    Hero,
+    /** One lit ring without a frame. */
+    Halo,
+    /** The car from above on one side, cards on the other. */
+    Sonar,
+    /** Tiles of many sizes. */
+    Bento,
+    /** Everything inside one long capsule. */
+    Capsule,
+    /** Four black panels on colour. */
+    Quad,
+    /** Soft tiles around a glowing middle. */
+    Lounge,
+    /** Square tiles beside a menu with names. */
+    Tiles,
+    /** Long and low: menu on top, compass at the end. */
+    Panorama,
+    /** A named menu down the side. */
+    Sidebar,
 }
 
 /** How the menu bar looks and how it shows where you are. */
-enum class PickStyle { Fill, Lamp, Glow, Word, Key, Softkey, Block, Invert }
+enum class PickStyle { Fill, Lamp, Glow, Word, Key, Softkey, Block, Invert, Underline, Pill, Stem, Round, Tile, Rows, Hair }
 
 enum class IconStyle { Round, Square, Duo }
 
 /** What buttons are made of. */
-enum class FaceStyle { Flat, Chrome, Neon, Ink, Key, Bezel, Framed }
+enum class FaceStyle { Flat, Chrome, Neon, Ink, Key, Bezel, Framed, Gel, Raised, Frost }
 
 /** Song position, sliders and switches. */
-enum class BarStyle { Round, Tube, Hairline, Slot, Cells }
+enum class BarStyle { Round, Tube, Hairline, Slot, Cells, Pearl }
 
-enum class ArtStyle { Cover, Disc, Tape, Print, Pixel, Mono }
+enum class ArtStyle { Cover, Disc, Tape, Print, Pixel, Mono, Lift, Fan }
 
 /** How a new page arrives. */
 enum class EnterStyle { None, Rise, Zoom, Slide }
@@ -61,6 +85,8 @@ data class Look(
     val crisp: Boolean = false,
     /** One colour per item of the menu bar, for [PickStyle.Block]. */
     val blocks: List<Color> = emptyList(),
+    /** The colour of your car, where the theme shows it. */
+    val paint: Color = Color(0xFF4A505C),
 )
 
 /** False when the driver asked for less movement. */

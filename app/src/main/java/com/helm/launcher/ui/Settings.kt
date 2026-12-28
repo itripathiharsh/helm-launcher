@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.data.Words
 import com.helm.launcher.system.Health
 import com.helm.launcher.system.Update
@@ -8,7 +9,6 @@ import com.helm.launcher.map.Offline
 import com.helm.launcher.data.Drive
 import com.helm.launcher.data.Language
 import com.helm.launcher.talk.Butler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.helm.launcher.data.Motion
 import com.helm.launcher.data.Space
 import com.helm.launcher.data.DockPlace
 import com.helm.launcher.data.FormFactor
@@ -98,6 +99,7 @@ interface SettingsActions {
     fun stopArea() = Unit
     fun deleteArea() = Unit
     fun getUpdate() = Unit
+    fun checkSpeed() = Unit
     /** Whether the "Hey Helm" extra is here. Null when this unit can't run it. */
     val wakeExtra: Extra? get() = Extra(ready = true)
     fun getWake() = Unit
@@ -188,7 +190,14 @@ private fun Body(
                 fun resize(by: Int) = a.change { it.copy(uiScale = ((it.uiScale * 100).roundToInt() + by).coerceIn(80, 160) / 100f) }
                 Stepper("Button size", "Bigger is easier to hit, smaller fits more", "${(config.uiScale * 100).roundToInt()}%", { resize(-5) }) { resize(5) }
                 ToggleRow("Hide Android's bars", "Uses the whole screen. Swipe from the edge to bring them back.", config.hideSystemBars) { on -> a.change { it.copy(hideSystemBars = on) } }
-                ToggleRow("Fewer animations", "Turn on if anything feels slow on your unit", config.reduceMotion) { on -> a.change { it.copy(reduceMotion = on) } }
+                SectionTitle("Animations")
+                ChoiceRow { Motion.entries.forEach { m -> Choice(m.title, config.motion == m) { a.change { it.moving(m) } } } }
+                HText(when (config.motion) {
+                    Motion.Full -> "Everything glides and fades."
+                    Motion.Less -> "The map and the dials move once a second. Buttons still react softly."
+                    Motion.Off -> "Nothing moves by itself, and everything is drawn flat. The fastest Helm can be."
+                }, t().body(20.sp, t().colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+                SettingRow("Speed check", "Turns the map for ten seconds and counts the pictures") { PillButton("Check", icon = Icon.Gauge, onClick = a::checkSpeed) }
             }
 
             SettingsPage.Driving -> {
@@ -228,7 +237,7 @@ private fun Body(
                 SettingRow("Navigation app", appName(config.navApp) ?: Words.tr("Helm's own map, with spoken turns"), plain = true) { PillButton("Choose", onClick = a::pickNavApp) }
                 SettingRow("Saved places", config.places.filter { it.isSet }.joinToString { Words.name(it.name) }.ifEmpty { Words.tr("Add home and work to start navigating in one tap") }, plain = true) { PillButton("Edit", icon = Icon.Edit, onClick = a::editPlaces) }
                 if (config.navApp != null) ToggleRow("Stay in Helm", "The other app guides behind Helm, and Helm shows its turns. Off, it stays in front.", config.stayOnTop) { on -> a.change { it.copy(stayOnTop = on) } }
-                if (config.navApp != null && config.stayOnTop && !access.media) SettingRow("Helm can't see its turns yet", "Allow music, calls and messages first. That is how the turns reach Helm.") { PillButton("Allow", primary = true, onClick = a::requestMedia) }
+                if (config.navApp != null && config.stayOnTop && !access.media && !access.mediaBlocked) SettingRow("Helm can't see its turns yet", "Allow music, calls and messages first. That is how the turns reach Helm.") { PillButton("Allow", primary = true, onClick = a::requestMedia) }
                 ToggleRow("Spoken turns", "Uses the voice already on your unit and lowers the music for a moment", config.voice) { on -> a.change { it.copy(voice = on) } }
                 // Another navigation app has its own switch for this.
                 if (config.navApp == null) ToggleRow("Avoid tolls", "Asks valhalla1.openstreetmap.de for the route instead. It can be much longer.", config.avoidTolls) { on -> a.change { it.copy(avoidTolls = on) } }
@@ -271,13 +280,14 @@ private fun Body(
             }
 
             SettingsPage.System -> {
-                if (update != null) SettingRow("Helm ${update.version} is out", "Opens the download. Your setup and songs stay when you install it over this one.") { PillButton("Get it", icon = Icon.Save, primary = true, onClick = a::getUpdate) }
+                if (update != null) SettingRow("Helm ${update.version} is out", "Your setup, places and songs stay") { PillButton("Get it", icon = Icon.Save, primary = true, onClick = a::getUpdate) }
                 Status("Home screen", if (access.home) "Helm opens with the car" else "The factory launcher still opens first", access.home, "Set as home", a::requestHome)
                 Status("Location", if (access.location) "Speed, trip and compass are working" else "Needed for speed, trip, compass and sunset", access.location, "Allow", a::requestLocation)
-                Status(
+                if (access.mediaBlocked) SettingRow("Music, calls and messages", if (BuildConfig.LIGHT) "The light Helm leaves this out. The play buttons still work." else "This unit's Android version doesn't offer it. The play buttons still work.")
+                else Status(
                     "Music, calls and messages", when {
                         access.media -> "Songs, calls, messages and turns are shown"
-                        access.mediaBlocked -> "This unit's Android version doesn't offer it. The play buttons still work."
+
                         else -> "Lets Helm show what is playing, who is calling and new messages. All of it stays on the unit."
                     }, access.media, "Allow", a::requestMedia,
                 )

@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.CacheDrawScope
-import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -24,11 +26,12 @@ import androidx.compose.ui.unit.dp
 import com.helm.launcher.system.Sky
 import com.helm.launcher.theme.IconStyle
 import com.helm.launcher.theme.LocalHelm
+
 import com.helm.launcher.theme.Look
 import kotlin.math.roundToInt
 
 /** The other ways to draw the same icon: square ends, a tint inside, a glow around it, or fitted to whole pixels. */
-private fun CacheDrawScope.drawn(icon: Icon, line: Path, solid: Path, tint: Color, weight: Float, k: Float, look: Look): DrawResult {
+private fun DrawScope.drawn(icon: Icon, line: Path, solid: Path, tint: Color, weight: Float, k: Float, look: Look) {
     val square = look.icons == IconStyle.Square
     val cap = if (square) StrokeCap.Square else StrokeCap.Round
     val join = if (square) StrokeJoin.Miter else StrokeJoin.Round
@@ -37,22 +40,30 @@ private fun CacheDrawScope.drawn(icon: Icon, line: Path, solid: Path, tint: Colo
     val grid = if (!look.crisp) k else (if (near <= k * 1.07f) near else near - 0.5f).coerceAtLeast(0.5f)
     val wide = if (look.crisp) (weight * grid * 0.92f).roundToInt().coerceAtLeast(2) / grid else weight
     val stroke = Stroke(wide, cap = cap, join = join, miter = 3f)
-    val halo = if (look.glow > 0f) Stroke(weight * 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round) else null
+    val halo = if (look.glow > 0f && (look.icons != IconStyle.Round || look.crisp)) Stroke(weight * 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round) else null
     val slack = (size.minDimension - grid * 24f) / 2f
     val nudge = if (look.crisp) slack.toInt() + (if ((wide * grid).roundToInt() % 2 == 1) 0.5f else 0f) else 0f
     val inside = look.icons == IconStyle.Duo && icon in closed
-    return onDrawBehind {
-        translate(nudge, nudge) {
-            scale(grid, Offset.Zero) {
-                if (icon.solid.isNotEmpty()) drawPath(solid, tint)
-                if (icon.line.isNotEmpty()) {
-                    if (inside) drawPath(line, tint, alpha = 0.26f)
-                    if (halo != null) drawPath(line, tint, alpha = 0.16f, style = halo)
-                    drawPath(line, tint, style = stroke)
-                }
+    translate(nudge, nudge) {
+        scale(grid, Offset.Zero) {
+            if (icon.solid.isNotEmpty()) drawPath(solid, tint)
+            if (icon.line.isNotEmpty()) {
+                if (inside) drawPath(line, tint, alpha = 0.26f)
+                if (halo != null) drawPath(line, tint, alpha = 0.16f, style = halo)
+                drawPath(line, tint, style = stroke)
             }
         }
     }
+}
+
+private data class Stamp(val icon: Icon, val w: Int, val h: Int, val tint: Color, val weight: Float, val icons: IconStyle, val crisp: Boolean, val glow: Boolean)
+
+/**
+ * Icons are traced once and then shown as small pictures, on every page that has them. Tracing thirty of them for each picture
+ * of a moving map took a weak head unit longer than the map itself. Only the main thread draws, so there is nothing to lock.
+ */
+private val stamps = object : android.util.LruCache<Stamp, ImageBitmap>(3 * 1024 * 1024) {
+    override fun sizeOf(key: Stamp, value: ImageBitmap) = value.width * value.height * 4
 }
 
 private const val DOT = "0.01"
@@ -168,16 +179,17 @@ fun HelmIcon(icon: Icon, tint: Color, size: Dp = 32.dp, modifier: Modifier = Mod
     val named = if (description == null) modifier else modifier.semantics { contentDescription = Words.tr(description) }
     Spacer(
         named.size(size).drawWithCache {
-            val (line, solid) = icon.paths()
-            val k = this.size.minDimension / 24f
-            if (look.icons != IconStyle.Round || look.crisp) return@drawWithCache drawn(icon, line, solid, tint, weight, k, look)
-            val stroke = Stroke(weight, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            onDrawBehind {
-                scale(k, Offset.Zero) {
-                    if (icon.solid.isNotEmpty()) drawPath(solid, tint)
-                    if (icon.line.isNotEmpty()) drawPath(line, tint, style = stroke)
-                }
+            // Round line ends and a glow reach a little past the edge.
+            val room = kotlin.math.ceil(this.size.minDimension / 24f * weight * if (look.glow > 0f) 1.7f else 0.8f).toInt() + 1
+            val w = kotlin.math.ceil(this.size.width).toInt().coerceAtLeast(1); val h = kotlin.math.ceil(this.size.height).toInt().coerceAtLeast(1)
+            val key = Stamp(icon, w, h, tint, weight, look.icons, look.crisp, look.glow > 0f)
+            val picture = stamps.get(key) ?: ImageBitmap(w + 2 * room, h + 2 * room).also { out ->
+                val (line, solid) = icon.paths()
+                val area = this.size
+                CanvasDrawScope().draw(this, layoutDirection, Canvas(out).apply { translate(room.toFloat(), room.toFloat()) }, area) { drawn(icon, line, solid, tint, weight, area.minDimension / 24f, look) }
+                stamps.put(key, out)
             }
+            onDrawBehind { drawImage(picture, Offset(-room.toFloat(), -room.toFloat())) }
         }
     )
 }

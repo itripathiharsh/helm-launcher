@@ -2,6 +2,8 @@ package com.helm.launcher.data
 
 import kotlinx.serialization.Serializable
 
+enum class Motion(val title: String) { Full("All"), Less("Fewer"), Off("Off") }
+
 /** Everything the user can change. Saved as one small JSON file, which is also the backup format. */
 @Serializable
 data class HelmConfig(
@@ -31,6 +33,10 @@ data class HelmConfig(
     val simplifyWhileMoving: Boolean = true,
     val backgroundTrip: Boolean = false,
     val reduceMotion: Boolean = false,
+    /** Nothing moves by itself at all, and everything is drawn flat. For units that can't keep up. */
+    val still: Boolean = false,
+    /** Helm offers that by itself a single time. */
+    val slowAsked: Boolean = false,
     val hideSystemBars: Boolean = false,
     /** On top of the automatic scale; lets big screens with wrong density get finger-sized buttons. */
     val uiScale: Float = 1f,
@@ -77,7 +83,14 @@ data class HelmConfig(
     val breakAfter: Int = 120,
     val crashWatch: Boolean = false,
     val adapter: Adapter? = null,
+    /** Themes the driver keeps in front, in the order they were pinned. */
+    val pinnedThemes: List<String> = emptyList(),
 ) {
+    val motion: Motion get() = if (still) Motion.Off else if (reduceMotion) Motion.Less else Motion.Full
+    fun moving(m: Motion): HelmConfig = copy(reduceMotion = m != Motion.Full, still = m == Motion.Off)
+
+    fun pinTheme(id: String): HelmConfig = copy(pinnedThemes = if (id in pinnedThemes) pinnedThemes - id else pinnedThemes + id)
+
     /** Takes a driver out. With only one left there is nothing to choose between. */
     fun without(gone: Int): HelmConfig {
         if (gone !in drivers.indices) return this
@@ -86,7 +99,7 @@ data class HelmConfig(
         return if (left.size < 2) stay.copy(drivers = emptyList(), driver = 0) else stay.copy(drivers = left, driver = if (stay.driver > gone) stay.driver - 1 else stay.driver)
     }
 
-    private fun look() = DriverLook(nightTheme, dayTheme, themeMode, tweaks, openOn, places, people, recent, musicApp, uiScale)
+    private fun look() = DriverLook(nightTheme, dayTheme, themeMode, tweaks, openOn, places, people, recent, musicApp, uiScale, pinnedThemes)
 
     /** Changes places with another driver: this one's things are put away and the other's come out. */
     fun handTo(next: Int): HelmConfig {
@@ -96,7 +109,7 @@ data class HelmConfig(
         return copy(
             drivers = drivers.mapIndexed { i, d -> when (i) { driver -> d.copy(look = look()); next -> d.copy(look = null); else -> d } }, driver = next,
             nightTheme = l.nightTheme, dayTheme = l.dayTheme, themeMode = l.themeMode, tweaks = l.tweaks, openOn = l.openOn,
-            places = l.places, people = l.people, recent = l.recent, musicApp = l.musicApp, uiScale = l.uiScale,
+            places = l.places, people = l.people, recent = l.recent, musicApp = l.musicApp, uiScale = l.uiScale, pinnedThemes = l.pinnedThemes,
         )
     }
 }
@@ -112,7 +125,7 @@ private val NO_CAMERAS = setOf("Europe/Berlin", "Europe/Busingen", "Europe/Paris
 data class DriverLook(
     val nightTheme: String = "obsidian", val dayTheme: String = "porcelain", val themeMode: ThemeMode = ThemeMode.Auto, val tweaks: ThemeTweaks = ThemeTweaks(),
     val openOn: Space = Space.Map, val places: List<Place> = emptyList(), val people: List<Person> = emptyList(), val recent: List<Place> = emptyList(),
-    val musicApp: String? = null, val uiScale: Float = 1f,
+    val musicApp: String? = null, val uiScale: Float = 1f, val pinnedThemes: List<String> = emptyList(),
 )
 
 @Serializable

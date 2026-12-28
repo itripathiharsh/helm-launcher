@@ -40,25 +40,34 @@ internal fun Space.icon() = when (this) { Space.Map -> Icon.Navigate; Space.Musi
 fun CockpitScreen(
     k: Cockpit, map: MapState, space: Space, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, moving: Boolean,
     apps: List<AppInfo>, actions: HomeActions, modifier: Modifier = Modifier,
+) = CompositionLocalProvider(LocalKept provides !editing) { Spaces(k, map, space, pages, form, pager, editing, canUndo, moving, apps, actions, modifier) }
+
+@Composable
+private fun Spaces(
+    k: Cockpit, map: MapState, space: Space, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, moving: Boolean,
+    apps: List<AppInfo>, actions: HomeActions, modifier: Modifier,
 ) {
     val t = LocalHelm.current
     val gap = t.gap.dp
     if (editing) return BoardSpace(k, pages, form, pager, true, canUndo, actions, modifier.fillMaxSize().padding(gap))
     val panelled = space == Space.Map || space == Space.Music || space == Space.Phone
     val main: @Composable (Modifier) -> Unit = { m ->
-        when (space) {
-            Space.Map -> Spacer(m)
-            Space.Music -> MusicSpace(k, m)
-            Space.Phone -> PhoneSpace(k, moving, m)
-            Space.Board -> BoardSpace(k, pages, form, pager, false, canUndo, actions, m)
-            Space.Apps -> AppsSpace(k, apps, k.config.hiddenApps, moving, actions::appMenu, m)
+        // The pages themselves can hold any number of panels.
+        CompositionLocalProvider(LocalKept provides false) {
+            when (space) {
+                Space.Map -> Spacer(m)
+                Space.Music -> MusicSpace(k, m)
+                Space.Phone -> PhoneSpace(k, moving, m)
+                Space.Board -> BoardSpace(k, pages, form, pager, false, canUndo, actions, m)
+                Space.Apps -> AppsSpace(k, apps, k.config.hiddenApps, moving, actions::appMenu, m)
+            }
         }
     }
     if (t.look.cabin != CabinStyle.Console) return ThemedCabin(Cabin(k, map, space, form, moving, railItems(k, space, actions), panelled, main), t.look.cabin, modifier)
     val left = k.config.driverSide == Side.Left
     if (form == FormFactor.Portrait) return Column(modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (space == Space.Map) Box(Modifier.fillMaxSize().tileBody(t).clip(t.shape)) { MapSpace(k, map, form, 0.dp, 0.dp, moving) } else main(Modifier.fillMaxSize())
+            if (space == Space.Map) Box(Modifier.fillMaxSize().tileBody(t, live = true).clip(t.shape)) { MapSpace(k, map, form, 0.dp, 0.dp, moving) } else main(Modifier.fillMaxSize())
         }
         if (panelled) LowPanel(k, space, left, Modifier.fillMaxWidth().height(236.dp))
         Rail(k, space, false, actions, Modifier.fillMaxWidth().height(100.dp))
@@ -215,7 +224,7 @@ internal fun Shelf(k: Cockpit, space: Space, tall: Boolean, wide: Boolean = true
             Row(Modifier.weight(1f).heightIn(min = Touch).tap("Open music") { k.show(Space.Music) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 // On the narrowest panels the name of the song matters more than its cover.
                 if (tall || wide) AlbumArt(now, if (tall) 72.dp else 52.dp)
-                Column(Modifier.weight(1f)) { Plain(now.title.ifBlank { Words.tr("Music") }, t.body(if (tall) 22.sp else 19.sp)); PlainLabel(now.artist.ifBlank { Words.tr("Nothing playing") }) }
+                Column(Modifier.weight(1f)) { Plain(now.title.ifBlank { Words.tr("Music") }, t.body(if (tall) 22.sp else 19.sp)); PlainLabel(now.artist.ifBlank { Words.tr(NOTHING_ON) }) }
             }
             if (!tall) IconButton(if (now.playing) Icon.Pause else Icon.Play, if (now.playing) "Pause" else "Play", onClick = k::mediaPlayPause)
         }
@@ -253,7 +262,7 @@ internal fun Companion(k: Cockpit, space: Space, moving: Boolean, modifier: Modi
     val t = LocalHelm.current
     if (space == Space.Map) return MusicSpace(k, modifier)
     val map = rememberMapState(k)
-    Box(modifier.tileBody(t).clip(t.shape)) {
+    Box(modifier.tileBody(t, live = true).clip(t.shape)) {
         LiveMap(k, map, Offset(0.5f, 0.68f), interactive = false)
         FollowCar(k, map, 48f)
         Box(Modifier.fillMaxSize().tap("Open the map", t.shape) { k.show(Space.Map) })

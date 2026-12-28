@@ -1,27 +1,125 @@
 package com.helm.launcher.system
 
 import android.content.Context
+import android.content.pm.PackageInstaller
+import android.util.Log
 import androidx.core.content.edit
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.map.Http
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 
-data class Update(val version: String, val url: String)
+/** A newer Helm. [bytes] is known when it is a file that Helm can fetch itself; otherwise [url] is a page for the browser. */
+data class Update(val version: String, val url: String, val bytes: Long = 0L, val sha256: String? = null, val page: String = url) {
+    val direct get() = bytes > 0
+    val megabytes get() = (bytes / 1_000_000f + 0.5f).toInt().coerceAtLeast(1)
+}
 
-/** Looks for a newer Helm on GitHub, once a day at most. It only tells the driver; nothing is ever installed by itself. */
-class Updates(context: Context, private val scope: CoroutineScope, private val wanted: () -> Boolean) {
-    private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+/** How far the new Helm has come. [part] runs from 0 to 1 while it downloads. */
+data class Getting(val part: Float? = null, val ready: Boolean = false, val installing: Boolean = false, val trouble: String? = null) {
+    val busy get() = part != null
+}
+
+/** Looks for a newer Helm on GitHub, once a day at most. It tells the driver, and fetches and installs it only when they say so. */
+class Updates(
+    private val context: Context, private val scope: CoroutineScope, private val fits: (File) -> Boolean = { Installer.fits(context, it) }, private val install: (File) -> Unit = { Installer.start(context, it) },
+    private val wanted: () -> Boolean,
+) {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val home = File(context.noBackupFilesDir, "update")
     val installed: String = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
 
     private val _found = MutableStateFlow(prefs.getString("release", null)?.let { newer(it, installed) })
     val found: StateFlow<Update?> = _found.asStateFlow()
 
     @Volatile private var tried = 0L
+
+    private val _getting = MutableStateFlow(Getting())
+    val getting: StateFlow<Getting> = _getting.asStateFlow()
+    private val downloads = OneAtATime(scope, _getting)
+    /** Asked for and not shown to the driver yet as being here. */
+    @Volatile var due = false
+    /** The installation under way began before Helm was allowed to install apps. */
+    @Volatile private var asksFirst = false
+
+    init {
+        // This may be the new one's first start: its own file has done its job.
+        if (_found.value == null) downloads.between { if (_found.value == null) home.deleteRecursively() }
+    }
+
+    private fun file(u: Update) = File(home, "helm-${u.version.filter { it.isLetterOrDigit() || it == '.' }}.apk")
+
+    /** Downloads the new Helm. A broken-off download carries on where it stopped. */
+    fun get() {
+        val u = _found.value?.takeIf { it.direct } ?: return
+        due = true
+        downloads.start(Getting(part = 0f)) { tell ->
+            try {
+                val f = file(u)
+                home.mkdirs()
+                home.listFiles()?.forEach { if (it.name != f.name) it.deleteRecursively() }
+                // Android needs room for its own copy and for unpacking it.
+                if (home.usableSpace < u.bytes * 4 + SPARE) throw Trouble("This unit needs more free space for the update")
+                Fetch.into(f, u.url, u.bytes) { tell(Getting(part = it)) }
+                if (u.sha256 != null && Fetch.sum(f) != u.sha256 || !fits(f)) { f.delete(); throw Trouble("The file didn't arrive in one piece. Try again.") }
+                Getting(ready = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Trouble) {
+                Getting(trouble = e.text)
+            } catch (e: Exception) {
+                Log.i("Helm", "Update download: ${e.javaClass.simpleName}")
+                Getting(trouble = "The download stopped. Check your internet connection and try again: it carries on from here.")
+            }
+        }
+    }
+
+    fun stop() {
+        due = false
+        downloads.stop(Getting())
+    }
+
+    /** Helm closes when this works. */
+    fun install() {
+        val u = _found.value ?: return
+        if (!_getting.value.ready || _getting.value.installing) return
+        due = false
+        // An even newer one was found meanwhile: offer that one from the start.
+        if (!file(u).exists()) { _getting.value = Getting(); return }
+        _getting.value = Getting(ready = true, installing = true)
+        asksFirst = !Installer.allowed(context)
+        prefs.edit { putLong(INSTALLING, System.currentTimeMillis()) }
+        scope.launch(Dispatchers.IO) {
+            runCatching { install(file(u)) }.onFailure { Log.w("Helm", "Could not install the update", it); refused(PackageInstaller.STATUS_FAILURE) }
+        }
+    }
+
+    /** Android's own question is on the screen, or could not be put there. */
+    fun asking(shown: Boolean) { if (shown) _getting.value = Getting(ready = true) else refused(PackageInstaller.STATUS_FAILURE) }
+
+    /** [allowed]: Helm may install apps by now. */
+    fun refused(status: Int, allowed: Boolean = false) {
+        prefs.edit { remove(INSTALLING) }
+        // Android gives up when it sends the driver to its switch for this. They switched it on, so go on where it stopped.
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED && asksFirst && allowed) { _getting.value = Getting(ready = true); return install() }
+        _getting.value = Getting(
+            ready = true,
+            trouble = when (status) {
+                PackageInstaller.STATUS_FAILURE_ABORTED -> "The update wasn't installed. You can try again whenever you like."
+                PackageInstaller.STATUS_FAILURE_STORAGE -> "This unit needs more free space for the update"
+                PackageInstaller.STATUS_FAILURE_BLOCKED -> "This unit blocked the update"
+                else -> "This unit didn't install the update. The browser may still work."
+            },
+        )
+    }
 
     fun check() {
         if (!wanted()) { _found.value = null; return }
@@ -44,19 +142,33 @@ class Updates(context: Context, private val scope: CoroutineScope, private val w
     }
 
     companion object {
-        private const val LATEST = "https://api.github.com/repos/itripathiharsh/helm-launcher/releases/latest"
-        private const val HOME = "https://github.com/"
+        private const val LATEST = BuildConfig.UPDATE_NEWS
+        private const val HOME = BuildConfig.UPDATE_HOME
         private const val DAY = 86_400_000L
         private const val HOUR = 3_600_000L
         private const val WEEK = 7 * DAY
+        private const val LARGEST = 200_000_000L
 
-        fun newer(release: String, installed: String): Update? = runCatching {
+        const val PREFS = "updates"
+        const val INSTALLING = "installing"
+        private const val SPARE = 20_000_000L
+
+        /**
+         * Each kind of Helm takes only its own file. The light one's ends in "-light.bin", because Helms before 2.6 take the
+         * first .apk they see. Where there is none it goes to the release's page: the full one may be refused by its unit.
+         */
+        fun newer(release: String, installed: String, light: Boolean = BuildConfig.LIGHT): Update? = runCatching {
             val o = JSONObject(release)
             val version = o.getString("tag_name").trim().removePrefix("v")
             if (o.optBoolean("draft") || o.optBoolean("prerelease") || !isAfter(version, installed)) return null
             val files = o.optJSONArray("assets")
-            val apk = (0 until (files?.length() ?: 0)).map { files!!.getJSONObject(it).optString("browser_download_url") }.firstOrNull { it.endsWith(".apk") }
-            (apk ?: o.getString("html_url")).takeIf { it.startsWith(HOME) }?.let { Update(version, it) }
+            val apk = (0 until (files?.length() ?: 0)).map { files!!.getJSONObject(it) }.firstOrNull { a ->
+                a.optString("browser_download_url").let { if (light) it.endsWith("-light.bin") else it.endsWith(".apk") && !it.endsWith("-light.apk") }
+            }
+            val page = o.getString("html_url").takeIf { it.startsWith(HOME) } ?: return null
+            if (apk == null) return Update(version, page)
+            val sum = apk.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
+            apk.getString("browser_download_url").takeIf { it.startsWith(HOME) }?.let { Update(version, it, apk.optLong("size").takeIf { n -> n < LARGEST } ?: 0L, sum, if (light) page else it) }
         }.getOrNull()
 
         fun isAfter(a: String, b: String): Boolean {

@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.helm.launcher.system.Getting
+import com.helm.launcher.system.Update
 import com.helm.launcher.talk.Extra
 import com.helm.launcher.theme.LocalHelm
 
@@ -25,6 +27,15 @@ private fun Point(icon: Icon, text: String) {
     val t = LocalHelm.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
         HelmIcon(icon, t.colors.primary, 32.dp); HText(text, t.body(22.sp), Modifier.weight(1f), maxLines = 3)
+    }
+}
+
+@Composable
+private fun Loading(part: Float, megabytes: Int) {
+    val t = LocalHelm.current
+    HText(if (part < 1f) "${(part * 100).toInt()}% of $megabytes MB" else "Getting it ready…", t.title(28.sp), Modifier.padding(horizontal = 12.dp))
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(18.dp).clip(t.smallShape).background(t.colors.surfaceHigh).semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }) {
+        Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(t.colors.primary))
     }
 }
 
@@ -41,11 +52,7 @@ fun WakeSheet(x: Extra, again: Boolean, onGet: () -> Unit, onStop: () -> Unit, o
                 return@Sheet
             }
             x.busy -> {
-                val part = x.part ?: 0f
-                HText(if (part < 1f) "${(part * 100).toInt()}% of ${x.megabytes} MB" else "Getting it ready…", t.title(28.sp), Modifier.padding(horizontal = 12.dp))
-                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(18.dp).clip(t.smallShape).background(c.surfaceHigh).semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }) {
-                    Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(c.primary))
-                }
+                Loading(x.part ?: 0f, x.megabytes)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
                     PillButton("Keep using Helm", Modifier.weight(1f), primary = true, onClick = onClose)
                     PillButton("Stop", Modifier.weight(1f)) { onStop(); onClose() }
@@ -64,14 +71,48 @@ fun WakeSheet(x: Extra, again: Boolean, onGet: () -> Unit, onStop: () -> Unit, o
         HText("You don't need it for the microphone button. That works already.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
     }
 
-/** A newer Helm. It leads to the download; Android asks before anything is installed. */
+interface UpdateActions {
+    fun get()
+    fun install()
+    fun stop()
+    /** For a release without a file for this Helm, and when Helm's own way doesn't work on this unit. */
+    fun browse()
+}
+
+/** A newer Helm: fetched here, then handed to Android, which puts it over this one. */
 @Composable
-fun UpdateSheet(version: String, installed: String, onGet: () -> Unit, onClose: () -> Unit) = Sheet("Helm $version is out", onClose, "You have $installed", wide = true) {
+fun UpdateSheet(u: Update, installed: String, x: Getting, a: UpdateActions, onClose: () -> Unit) = Sheet("Helm ${u.version} is out", onClose, "You have $installed", wide = true) {
+    val t = LocalHelm.current
+    if (x.installing) {
+        HText("Installing…", t.title(28.sp), Modifier.padding(horizontal = 12.dp))
+        Point(Icon.Check, "Helm closes for a moment. If it doesn't come back by itself, open it again.")
+        return@Sheet
+    }
+    if (x.busy) {
+        Loading(x.part ?: 0f, u.megabytes)
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+            PillButton("Keep using Helm", Modifier.weight(1f), primary = true, onClick = onClose)
+            PillButton("Stop", Modifier.weight(1f)) { a.stop(); onClose() }
+        }
+        HText("It goes on when you close this. Helm tells you when it is ready to install.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+        return@Sheet
+    }
+    x.trouble?.let { HText(it, t.body(22.sp, t.colors.danger), Modifier.padding(horizontal = 12.dp), maxLines = 4) }
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
-        PillButton("Update", Modifier.weight(1f), Icon.Save, primary = true) { onClose(); onGet() }
+        when {
+            !u.direct -> PillButton("Update", Modifier.weight(1f), Icon.Save, primary = true) { onClose(); a.browse() }
+            x.ready -> PillButton(if (x.trouble == null) "Install" else "Try again", Modifier.weight(1f), Icon.Check, primary = true, onClick = a::install)
+            else -> PillButton(if (x.trouble == null) "Update" else "Try again", Modifier.weight(1f), Icon.Save, primary = true, onClick = a::get)
+        }
+        if (x.trouble != null) PillButton("Use the browser", Modifier.weight(1f)) { onClose(); a.browse() }
         PillButton("Later", Modifier.weight(1f), onClick = onClose)
     }
-    Point(Icon.Save, "Your browser downloads it. Open the file when it is done, and Android installs it over this one.")
+    if (x.trouble != null) return@Sheet
+    if (!u.direct) Point(Icon.Save, "Your browser downloads it. Open the file when it is done, and Android installs it over this one.")
+    else {
+        if (!x.ready) Point(Icon.Save, "Helm downloads it for you: ${u.megabytes} MB")
+        Point(Icon.Lock, "Android may ask you to allow Helm to install apps, and then to confirm")
+    }
     Point(Icon.Check, "Your setup, places and songs stay")
-    HText("You can also do it later in Settings, Setup.", LocalHelm.current.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+    if (!x.ready) HText("You can also do it later in Settings, Setup.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
 }

@@ -45,8 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.helm.launcher.theme.GaugeStyle
 import com.helm.launcher.theme.HelmTheme
 import com.helm.launcher.theme.LocalHelm
-import com.helm.launcher.theme.crispFrame
 import com.helm.launcher.theme.crispPx
+import com.helm.launcher.theme.kept
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -61,8 +61,9 @@ internal class Speed(val digits: Int?, val value: () -> Float, val fraction: () 
 internal fun NewGauge(style: GaugeStyle, s: Speed, w: Dp, h: Dp) {
     val t = LocalHelm.current
     val c = t.colors
+    if (style > GaugeStyle.Lcd) return ModernGauge(style, s, w, h)
     val side = min(w, h)
-    @Composable fun Dial(m: Modifier = Modifier.fillMaxSize(), d: CacheDrawScope.() -> DrawResult) = Spacer(m.drawWithCache(d))
+
     when (style) {
         GaugeStyle.Tourer -> { Dial { tourer(t, s) }; Readout(s.digits, s.unit, side * 0.17f, s.limit, s.over, s.resting) }
         GaugeStyle.Tube -> { Dial { tube(t, s) }; Readout(s.digits, s.unit, side * 0.34f, s.limit, s.over, s.resting) }
@@ -340,7 +341,7 @@ internal fun HeadingTape(heading: () -> Float?, modifier: Modifier) {
     val t = LocalHelm.current
     val c = t.colors
     val m = androidx.compose.ui.text.rememberTextMeasurer(24)
-    Spacer(modifier.drawWithCache {
+    Spacer(modifier.kept(2.dp).drawWithCache {
         val names = listOf("N", "3", "6", "E", "12", "15", "S", "21", "24", "W", "30", "33").mapIndexed { i, n -> m.measure(n, t.number(20.sp, if (i % 3 == 0) c.text else c.muted)) }
         val per = size.width / 130f
         onDrawBehind {
@@ -397,7 +398,7 @@ internal fun ChronoDial(hour24: Int, minute: Int, day: String, modifier: Modifie
 }
 
 @Composable
-private fun Under(s: Speed, size: Float) {
+internal fun Under(s: Speed, size: Float) {
     val t = LocalHelm.current
     HText(s.under, t.body(size.sp, if (s.over) t.colors.danger else t.colors.muted))
 }

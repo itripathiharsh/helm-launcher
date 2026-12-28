@@ -1,8 +1,14 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.Beats
+import com.helm.launcher.BuildConfig
+import com.helm.launcher.Curtain
 import com.helm.launcher.data.Words
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -25,6 +31,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -69,7 +77,9 @@ private fun Modifier.artLight(now: NowPlaying): Modifier {
     // Paper has no light behind it, and a coarse screen only shows the blur as bands.
     if (t.look.crisp || t.tile == TileStyle.Paper) return this
     return drawWithCache {
-        val shade = Brush.verticalGradient(listOf(c.bg.copy(alpha = if (c.isLight) 0.80f else 0.66f), c.bg.copy(alpha = if (c.isLight) 0.90f else 0.88f)))
+        // In the modern themes this is a card like the others, not the wall behind them.
+        val base = if (t.look.family == Family.Modern) c.surface else c.bg
+        val shade = Brush.verticalGradient(listOf(base.copy(alpha = if (c.isLight) 0.80f else 0.66f), base.copy(alpha = if (c.isLight) 0.90f else 0.88f)))
         onDrawBehind {
             if (glow != null) {
                 val s = maxOf(size.width, size.height)
@@ -111,7 +121,7 @@ fun Transport(k: Cockpit, now: NowPlaying, big: Dp, side: Dp, modifier: Modifier
     val c = t.colors
     if (t.look.face != FaceStyle.Flat || t.look.crisp) {
         // Round where the theme is round; otherwise the same keys as everywhere else in it.
-        val shape = if (t.look.face == FaceStyle.Chrome || t.look.face == FaceStyle.Ink) CircleShape else t.smallShape
+        val shape = if (t.look.face == FaceStyle.Chrome || t.look.face == FaceStyle.Ink || t.look.face >= FaceStyle.Gel) CircleShape else t.smallShape
         val back = if (t.look.face == FaceStyle.Chrome || t.look.face == FaceStyle.Ink || t.look.face == FaceStyle.Neon) Color.Transparent else c.surfaceHigh
         val keys = t.look.face == FaceStyle.Key
         IconButton(Icon.Previous, "Previous track", if (keys) Modifier.weight(1f, false) else Modifier, size = side, iconSize = if (t.look.crisp) 36.dp else side * 0.48f, fill = back, onClick = k::mediaPrevious)
@@ -150,6 +160,7 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
         val roomForList = w > 900.dp && list.isNotEmpty()
 
         @Composable fun Words(m: Modifier, size: Int) = Column(m, Arrangement.spacedBy(6.dp)) {
+            if (now.resting) Label("Last played", color = c.primary)
             Plain(now.title, t.title(size.sp), maxLines = if (fresh && h < 340.dp) 1 else 2)
             if (now.artist.isNotBlank()) Plain(now.artist, t.body((size * 0.66f).coerceAtLeast(21f).sp, c.muted))
         }
@@ -243,22 +254,47 @@ private fun FavouriteStrip(k: Cockpit, songs: List<Song>, modifier: Modifier = M
     }
 }
 
-/** Covers the cockpit while a song or another navigation app is on its way. Helm also holds a picture of this in front of the app it has to open. */
+/** Moves for as long as something is being started. */
 @Composable
-fun Starting(k: Cockpit, song: Song?, place: com.helm.launcher.data.Place? = null) {
+private fun Beating(curtain: Curtain?) {
+    val c = LocalHelm.current.colors
+    val ms by if (LocalMotion.current) produceState(0L) { while (true) withInfiniteAnimationFrameMillis { value = SystemClock.uptimeMillis() } } else remember { mutableLongStateOf(0L) }
+    DisposableEffect(curtain) { onDispose { curtain?.beat = null } }
+    Spacer(
+        Modifier.size(62.dp, 34.dp).onGloballyPositioned { p ->
+            val at = p.positionInWindow()
+            curtain?.beat = Curtain.Beat(android.graphics.Rect(at.x.toInt(), at.y.toInt(), at.x.toInt() + p.size.width, at.y.toInt() + p.size.height), c.primary.toArgb())
+        }.drawBehind {
+            if (curtain?.posing?.value == true) return@drawBehind
+            val w = size.width / (Beats.BARS * 2 - 1)
+            for (i in 0 until Beats.BARS) { val h = size.height * Beats.height(i, ms); drawRoundRect(c.primary, Offset(i * 2 * w, (size.height - h) / 2), Size(w, h), androidx.compose.ui.geometry.CornerRadius(w / 2)) }
+        },
+    )
+}
+
+/**
+ * Says that a song or another navigation app is on its way. With [opening] another app is coming to the front: then the card
+ * covers the cockpit, and Helm holds a picture of it before that app. Otherwise the cockpit can still be used around it.
+ */
+@Composable
+fun Starting(k: Cockpit, song: Song?, place: com.helm.launcher.data.Place? = null, opening: Boolean = true, curtain: Curtain? = null) {
     val t = LocalHelm.current
     val c = t.colors
     var last by remember { mutableStateOf(song to place) }
     if (song != null || place != null) last = song to place
-    AnimatedVisibility(song != null || place != null, enter = fadeIn(tween(110)), exit = fadeOut(tween(220))) {
+    AnimatedVisibility(song != null || place != null, enter = if (t.light) EnterTransition.None else fadeIn(tween(110)), exit = if (t.light) ExitTransition.None else fadeOut(tween(220))) {
         val (s, p) = last
-        Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = 0.72f)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
-            Row(Modifier.widthIn(max = 620.dp).padding(24.dp).tileBody(t).padding(24.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-                if (s != null) Cover(k, s, 132.dp) else Box(Modifier.size(132.dp).face(c.primary), Alignment.Center) { HelmIcon(Icon.Navigate, c.onPrimary, 64.dp) }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Label("Starting")
-                    Plain(s?.shortTitle ?: Words.name(p?.name.orEmpty()), t.title(34.sp), maxLines = 2)
-                    if (s != null && s.artist.isNotBlank()) Plain(s.by, t.body(21.sp, c.muted))
+        val cover = opening || s == null
+        Box(Modifier.fillMaxSize().then(if (!cover) Modifier else Modifier.background(c.bg.copy(alpha = 0.72f)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }), Alignment.Center) {
+            Row(Modifier.widthIn(max = 680.dp).padding(24.dp).tileBody(t.copy(tileOpacity = 1f), highlighted = true).padding(24.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+                if (s != null) Cover(k, s, 148.dp) else Box(Modifier.size(148.dp).face(c.primary), Alignment.Center) { HelmIcon(Icon.Navigate, c.onPrimary, 64.dp) }
+                Column(Modifier.weight(1f, false), Arrangement.spacedBy(8.dp)) {
+                    HText(if (s != null) "Please wait, your music is starting" else "Please wait, your route is starting", t.title(28.sp), maxLines = 2)
+                    Plain(if (s != null) listOf(s.shortTitle, s.by).filter(String::isNotBlank).joinToString(" · ") else Words.name(p?.name.orEmpty()), t.body(22.sp, c.muted), maxLines = 2)
+                    Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Beating(curtain)
+                        s?.let { k.appOf(it.pkg)?.label }?.let { Plain(if (opening) Words.tr("Opening $it") else it, t.body(20.sp, c.muted)) }
+                    }
                 }
             }
         }
@@ -296,13 +332,21 @@ private fun UpNext(k: Cockpit, list: List<NowPlaying.Track>, modifier: Modifier)
     }
 }
 
+/** The light Helm can't know whether something plays, so it doesn't say that nothing does. */
+internal val NOTHING_ON = if (BuildConfig.LIGHT) "Press play" else "Nothing playing"
+
 /** Nothing on yet: every music app on the unit, one tap from playing. */
 @Composable
 private fun Players(k: Cockpit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp)) {
     val t = LocalHelm.current
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { HText("Nothing playing", t.title(34.sp)); HText("Press play, or pick a player", t.body(color = t.colors.muted), maxLines = 2) }
-        IconButton(Icon.Play, "Play", size = 88.dp, iconSize = 42.dp, filled = true, onClick = k::mediaPlayPause)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { HText(if (BuildConfig.LIGHT) "Music" else "Nothing playing", t.title(34.sp)); HText("Press play, or pick a player", t.body(color = t.colors.muted), maxLines = 2) }
+        if (!BuildConfig.LIGHT) IconButton(Icon.Play, "Play", size = 88.dp, iconSize = 42.dp, filled = true, onClick = k::mediaPlayPause)
+    }
+    if (BuildConfig.LIGHT) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        IconButton(Icon.Previous, "Previous track", iconSize = 38.dp, onClick = k::mediaPrevious)
+        IconButton(Icon.Play, "Play or pause", size = 88.dp, iconSize = 42.dp, filled = true, onClick = k::mediaPlayPause)
+        IconButton(Icon.Next, "Next track", iconSize = 38.dp, onClick = k::mediaNext)
     }
     val songs = k.songs().take(Plays.TOP)
     if (songs.isNotEmpty()) FavouriteStrip(k, songs)

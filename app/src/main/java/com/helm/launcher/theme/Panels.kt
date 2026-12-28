@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
-import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,6 +24,9 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** What to paint, worked out once. */
+internal fun painting(what: DrawScope.() -> Unit) = what
+
 /** A line width that lands on whole pixels and never gets thinner than two of them. */
 fun DrawScope.crispPx(dp: Float): Float = (dp * density).roundToInt().coerceAtLeast(2).toFloat()
 
@@ -37,7 +39,7 @@ fun DrawScope.crispFrame(color: Color, w: Float) {
 }
 
 /** The panel materials of the signature and the crisp themes. */
-internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): DrawResult {
+internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): DrawScope.() -> Unit {
     val c = theme.colors
     val o = theme.shape.createOutline(size, layoutDirection, this)
     val a = theme.tileOpacity
@@ -53,7 +55,7 @@ internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): Dra
             val shine = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w, h * 0.16f); quadraticTo(w * 0.5f, h * 0.30f, 0f, h * 0.42f); close() }
             val gloss = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.03f)), endY = (h * 0.42f).coerceAtLeast(1f))
             val chrome = down(0f to lerp(c.primary, Color.White, 0.6f), 0.28f to lerp(c.primary, Color.Black, 0.45f), 0.5f to lerp(c.primary, Color.Black, 0.65f), 0.72f to lerp(c.primary, Color.Black, 0.25f), 1f to lerp(c.primary, Color.Black, 0.72f))
-            onDrawBehind {
+            painting {
                 drawOutline(o, body)
                 clipPath(shape) { drawPath(shine, gloss) }
                 drawOutline(o, Color.Black.copy(alpha = 0.7f), style = Stroke(5f * px))
@@ -66,7 +68,7 @@ internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): Dra
             val tube = Brush.linearGradient(listOf(c.primary, c.secondary), Offset.Zero, Offset(w, h))
             val body = down(0f to c.surface.copy(alpha = 0.90f * a), 1f to c.bg.copy(alpha = 0.94f * a))
             val edge = if (highlighted) 1.6f else 1f
-            onDrawBehind {
+            painting {
                 drawOutline(o, body)
                 drawOutline(o, tube, alpha = 0.10f * edge, style = Stroke(13f * px))
                 drawOutline(o, tube, alpha = 0.20f * edge, style = Stroke(6.5f * px))
@@ -74,7 +76,7 @@ internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): Dra
             }
         }
         // No box at all: a heavy rule above, a fine one below, as columns are set apart in print.
-        TileStyle.Paper -> onDrawBehind {
+        TileStyle.Paper -> painting {
             drawRect(c.surface.copy(alpha = a))
             drawRect(c.text, size = Size(w, 4f * px))
             drawRect(c.text, Offset(0f, 6.5f * px), Size(w, 1f * px))
@@ -88,7 +90,7 @@ internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): Dra
             val screws = w > 150f * px && h > 84f * px
             val rnd = kotlin.random.Random(3)
             val grain = List((h / (2.5f * px)).toInt().coerceIn(0, 420)) { rnd.nextFloat() }
-            onDrawBehind {
+            painting {
                 drawOutline(o, body)
                 clipPath(shape) {
                     grain.forEachIndexed { i, g -> drawRect((if (g > 0.5f) Color.White else Color.Black).copy(alpha = 0.035f * g + 0.01f), Offset(0f, i * 2.5f * px), Size(w, px)) }
@@ -108,13 +110,70 @@ internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): Dra
                 moveTo(i, l); lineTo(i, i); lineTo(l, i); moveTo(w - l, i); lineTo(w - i, i); lineTo(w - i, l)
                 moveTo(w - i, h - l); lineTo(w - i, h - i); lineTo(w - l, h - i); moveTo(l, h - i); lineTo(i, h - i); lineTo(i, h - l)
             }
-            onDrawBehind {
+            painting {
                 drawRect(c.surface.copy(alpha = 0.90f * a))
                 drawPath(corners, if (highlighted) c.primary else c.muted, style = Stroke((if (highlighted) 4f else 2f) * px, cap = StrokeCap.Square))
             }
         }
-        TileStyle.Block -> onDrawBehind { drawRect(c.surface.copy(alpha = a)); if (highlighted) crispFrame(c.primary, crispPx(4f)) }
-        else -> onDrawBehind { drawRect(c.surface.copy(alpha = a)); crispFrame(if (highlighted) c.primary else c.outline, crispPx(if (highlighted) 4f else 2f)) }
+        // One calm colour, a touch lighter at the top.
+        TileStyle.Plate -> {
+            val body = down(0f to lerp(c.surface, if (c.isLight) Color.White else c.surfaceHigh, 0.30f).copy(alpha = a), 1f to c.surface.copy(alpha = a))
+            val rim = Color.White.copy(alpha = if (c.isLight) 0.9f else 0.055f)
+            painting { drawOutline(o, body); drawOutline(o, if (highlighted) c.primary else rim, style = Stroke((if (highlighted) 3f else 1.2f) * px)) }
+        }
+        // Frosted glass: the light behind it comes through a little, and its top edge catches some.
+        TileStyle.Frost -> {
+            val body = if (c.isLight) down(0f to Color.White.copy(alpha = 0.96f * a), 1f to c.surface.copy(alpha = 0.90f * a))
+            else Brush.linearGradient(listOf(lerp(c.surfaceHigh, c.secondary, 0.10f).copy(alpha = 0.90f * a), c.surface.copy(alpha = 0.90f * a), lerp(c.surface, c.bg, 0.45f).copy(alpha = 0.92f * a)), Offset.Zero, Offset(w * 0.7f, h))
+            val rim = if (c.isLight) down(0f to Color.White, 1f to c.outline.copy(alpha = 0.55f)) else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f), lerp(c.primary, Color.White, 0.3f).copy(alpha = 0.22f)), Offset.Zero, Offset(w, h))
+            painting { drawOutline(o, body); drawOutline(o, rim, style = Stroke(1.4f * px)); if (highlighted) drawOutline(o, c.primary, style = Stroke(3f * px)) }
+        }
+        // Dark, with coloured light spilling in at two corners.
+        TileStyle.Aura -> {
+            val shape = Path().apply { addOutline(o) }
+            val r = max(w, h) * 0.75f
+            val one = Brush.radialGradient(listOf(c.secondary.copy(alpha = 0.22f), Color.Transparent), Offset(0f, 0f), r)
+            val two = Brush.radialGradient(listOf(c.primary.copy(alpha = 0.12f), Color.Transparent), Offset(w, h), r)
+            val rim = Brush.linearGradient(listOf(lerp(c.secondary, Color.White, 0.3f).copy(alpha = 0.42f), Color.White.copy(alpha = 0.05f), c.primary.copy(alpha = 0.30f)), Offset.Zero, Offset(w, h))
+            painting {
+                drawOutline(o, c.surface.copy(alpha = 0.95f * a))
+                clipPath(shape) { drawRect(one); drawRect(two) }
+                drawOutline(o, rim, style = Stroke(1.4f * px)); if (highlighted) drawOutline(o, c.primary, style = Stroke(3f * px))
+            }
+        }
+        // Black glass over a field of dots that fades out towards the top.
+        TileStyle.Speckle -> {
+            val step = 13f * px
+            val dots = buildList { var y = h - step * 0.8f; while (y > h * 0.45f) { val k = ((y / h) - 0.45f) / 0.55f; var x = step * 0.8f; while (x < w - step * 0.4f) { add(Offset(x, y) to 0.30f * k * k); x += step }; y -= step } }.takeIf { it.size < 1400 }.orEmpty()
+            val body = down(0f to c.surface.copy(alpha = a), 1f to lerp(c.surface, c.secondary, 0.10f).copy(alpha = a))
+            val shape = Path().apply { addOutline(o) }
+            painting {
+                drawOutline(o, body)
+                clipPath(shape) { dots.forEach { (p, k) -> drawCircle(c.secondary.copy(alpha = k), 1.2f * px, p) } }
+                if (highlighted) drawOutline(o, c.primary, style = Stroke(3f * px))
+            }
+        }
+        // Satin metal: lighter at the top, a fine bright edge there.
+        TileStyle.Satin -> {
+            val body = down(0f to lerp(c.surfaceHigh, Color.White, 0.05f).copy(alpha = a), 0.45f to c.surface.copy(alpha = a), 1f to lerp(c.surface, c.bg, 0.45f).copy(alpha = a))
+            painting {
+                drawOutline(o, body)
+                drawRect(Color.White.copy(alpha = 0.16f), Offset(3f * px, 0f), Size((w - 6f * px).coerceAtLeast(0f), 1.2f * px))
+                drawOutline(o, if (highlighted) c.primary else Color.Black.copy(alpha = 0.5f), style = Stroke((if (highlighted) 3f else 1f) * px))
+            }
+        }
+        // No frame at all, only a line of metal above and below that fades towards its ends.
+        TileStyle.Hairline -> {
+            val metal = Brush.horizontalGradient(0f to c.primary.copy(alpha = 0f), 0.18f to c.primary.copy(alpha = 0.85f), 0.5f to lerp(c.primary, Color.White, 0.55f), 0.82f to c.primary.copy(alpha = 0.85f), 1f to c.primary.copy(alpha = 0f), startX = 0f, endX = w.coerceAtLeast(1f))
+            val body = down(0f to lerp(c.surface, c.primary, 0.07f).copy(alpha = 0.96f * a), 0.4f to c.surface.copy(alpha = 0.96f * a), 1f to c.surface.copy(alpha = 0.96f * a))
+            painting {
+                drawOutline(o, body)
+                drawRect(metal, size = Size(w, 1.8f * px)); drawRect(metal, Offset(0f, h - 1.2f * px), Size(w, 1.2f * px), alpha = 0.7f)
+                if (highlighted) drawOutline(o, c.primary, style = Stroke(3f * px))
+            }
+        }
+        TileStyle.Block -> painting { drawRect(c.surface.copy(alpha = a)); if (highlighted) crispFrame(c.primary, crispPx(4f)) }
+        else -> painting { drawRect(c.surface.copy(alpha = a)); crispFrame(if (highlighted) c.primary else c.outline, crispPx(if (highlighted) 4f else 2f)) }
     }
 }
 
@@ -130,12 +189,12 @@ private fun DrawScope.screw(at: Offset, r: Float, turn: Float, c: HelmColors) {
 @Composable
 fun Modifier.face(color: Color, shape: Shape = LocalHelm.current.smallShape): Modifier {
     val t = LocalHelm.current
-    if (t.look.face == FaceStyle.Flat) return background(color, shape)
+    if (t.look.face == FaceStyle.Flat || t.light && t.look.face !in setOf(FaceStyle.Ink, FaceStyle.Bezel, FaceStyle.Framed)) return background(color, shape)
     if (color.alpha == 0f) return this
-    return then(Modifier.drawWithCache { faceOf(t, color, shape) })
+    return then(Modifier.drawWithCache { val p = faceOf(t, color, shape); onDrawBehind(p) })
 }
 
-private fun CacheDrawScope.faceOf(t: HelmTheme, color: Color, shape: Shape): DrawResult {
+private fun CacheDrawScope.faceOf(t: HelmTheme, color: Color, shape: Shape): DrawScope.() -> Unit {
     val c = t.colors
     val o = shape.createOutline(size, layoutDirection, this)
     val px = density
@@ -148,9 +207,9 @@ private fun CacheDrawScope.faceOf(t: HelmTheme, color: Color, shape: Shape): Dra
             val body = if (solid) down(0f to lerp(color, Color.White, 0.55f), 0.47f to color, 0.50f to lerp(color, Color.Black, 0.22f), 1f to lerp(color, Color.White, 0.10f))
             else down(0f to lerp(color, Color.White, 0.12f), 0.5f to color, 1f to lerp(color, Color.Black, 0.25f))
             val rim = down(0f to Color.White.copy(alpha = if (solid) 0.9f else 0.34f), 1f to Color.Black.copy(alpha = 0.5f))
-            onDrawBehind { drawOutline(o, body); drawOutline(o, rim, style = Stroke(1.5f * px)) }
+            painting { drawOutline(o, body); drawOutline(o, rim, style = Stroke(1.5f * px)) }
         }
-        FaceStyle.Neon -> onDrawBehind {
+        FaceStyle.Neon -> painting {
             if (solid) {
                 drawOutline(o, color, alpha = 0.14f, style = Stroke(15f * px)); drawOutline(o, color, alpha = 0.26f, style = Stroke(7f * px))
                 drawOutline(o, color)
@@ -159,20 +218,48 @@ private fun CacheDrawScope.faceOf(t: HelmTheme, color: Color, shape: Shape): Dra
                 drawOutline(o, c.secondary, alpha = 0.18f, style = Stroke(5f * px)); drawOutline(o, c.secondary, alpha = 0.85f, style = Stroke(1.5f * px))
             }
         }
-        FaceStyle.Ink -> onDrawBehind { if (solid) drawOutline(o, color) else drawOutline(o, c.text, style = Stroke(1.5f * px)) }
+        FaceStyle.Ink -> painting { if (solid) drawOutline(o, color) else drawOutline(o, c.text, style = Stroke(1.5f * px)) }
         // A key stands four dp proud of the deck, on a darker foot.
         FaceStyle.Key -> {
             val foot = 4f * px
             val top = shape.createOutline(Size(size.width, (h - foot).coerceAtLeast(1f)), layoutDirection, this)
             val body = Brush.verticalGradient(listOf(lerp(color, Color.White, if (solid) 0.22f else 0.11f), color, lerp(color, Color.Black, 0.10f)), endY = h)
-            onDrawBehind {
+            painting {
                 drawOutline(o, lerp(color, Color.Black, 0.62f).copy(alpha = 1f))
                 drawOutline(top, body)
                 drawOutline(top, Color.White.copy(alpha = if (solid) 0.35f else 0.13f), style = Stroke(1f * px))
             }
         }
-        FaceStyle.Bezel -> onDrawBehind { if (solid) drawOutline(o, color) else { drawOutline(o, c.bg); drawOutline(o, c.outline, style = Stroke(2f * px)) } }
-        else -> onDrawBehind { if (solid) drawRect(color) else { drawRect(color); crispFrame(c.outline, crispPx(2f)) } }
+        // Lit from inside, with a soft light around it.
+        FaceStyle.Gel -> {
+            val body = if (solid) Brush.linearGradient(listOf(lerp(color, Color.White, 0.22f), color, lerp(color, if (color == c.primary && contrast(c.secondary, readableOn(color)) >= 3f) c.secondary else color, 0.55f)), Offset.Zero, Offset(size.width, h))
+            else down(0f to lerp(color, Color.White, 0.07f), 1f to color)
+            painting {
+                if (solid) { drawOutline(o, color, alpha = 0.10f, style = Stroke(16f * px)); drawOutline(o, color, alpha = 0.18f, style = Stroke(8f * px)) }
+                drawOutline(o, body)
+                drawOutline(o, Color.White.copy(alpha = if (solid) 0.35f else 0.07f), style = Stroke(1f * px))
+            }
+        }
+        // Stands a little proud of the panel, with a soft shadow under it.
+        FaceStyle.Raised -> {
+            val body = if (solid) down(0f to lerp(color, Color.White, 0.20f), 1f to color)
+            else if (color.alpha < 0.9f) down(0f to color, 1f to color)
+            else if (c.isLight) down(0f to Color.White.copy(alpha = color.alpha), 1f to lerp(color, Color.White, 0.45f))
+            else down(0f to lerp(color, Color.White, 0.09f), 1f to lerp(color, Color.Black, 0.10f))
+            val cast = if (solid) lerp(color, Color.Black, 0.25f) else if (c.isLight) c.muted else Color.Black
+            painting {
+                if (color.alpha > 0.5f) { drawContext.canvas.save(); drawContext.transform.translate(0f, 2.5f * px); for ((k, al) in listOf(9f to 0.05f, 5f to 0.08f, 2f to 0.12f)) drawOutline(o, cast, alpha = al * (if (c.isLight) 1f else 1.6f), style = Stroke(k * px)); drawContext.canvas.restore() }
+                drawOutline(o, body)
+                drawOutline(o, Color.White.copy(alpha = if (c.isLight) 0.9f else if (solid) 0.30f else 0.08f), style = Stroke(1f * px))
+            }
+        }
+        FaceStyle.Frost -> {
+            val rim = Brush.linearGradient(listOf(Color.White.copy(alpha = if (solid) 0.75f else 0.32f), Color.White.copy(alpha = 0.05f), c.primary.copy(alpha = 0.35f)), Offset.Zero, Offset(size.width, h))
+            val body = if (solid) down(0f to lerp(color, Color.White, 0.18f), 1f to color) else down(0f to lerp(color, Color.White, 0.10f).copy(alpha = color.alpha * 0.75f), 1f to color.copy(alpha = color.alpha * 0.60f))
+            painting { drawOutline(o, body); drawOutline(o, rim, style = Stroke(1.2f * px)) }
+        }
+        FaceStyle.Bezel -> painting { if (solid) drawOutline(o, color) else { drawOutline(o, c.bg); drawOutline(o, c.outline, style = Stroke(2f * px)) } }
+        else -> painting { if (solid) drawRect(color) else { drawRect(color); crispFrame(c.outline, crispPx(2f)) } }
     }
 }
 
@@ -211,6 +298,26 @@ internal fun DrawScope.paintNewBackdrop(theme: HelmTheme, u: Float) {
             for (i in -14..14) drawLine(c.primary.copy(alpha = 0.40f), Offset(w / 2 + i * w * 0.045f, line), Offset(w / 2 + i * w * 0.24f, h), 1.6f * u)
             for (i in 1..9) { val k = i / 9f; drawLine(c.primary.copy(alpha = 0.18f + 0.35f * k), Offset(0f, line + (h - line) * k * k), Offset(w, line + (h - line) * k * k), 1.6f * u) }
             drawLine(c.primary, Offset(0f, line), Offset(w, line), 2.5f * u)
+        }
+        // Two lamps out of sight, one in each of the theme's colours.
+        BackdropStyle.Bloom -> {
+            val k = if (c.isLight) 0.20f else 0.30f
+            drawRect(Brush.verticalGradient(listOf(lerp(c.bg, if (c.isLight) Color.White else c.surfaceHigh, 0.35f), c.bg)))
+            drawRect(Brush.radialGradient(listOf(c.secondary.copy(alpha = k * 1.2f), Color.Transparent), Offset(w * 0.04f, h * 0.10f), w * 0.55f))
+            drawRect(Brush.radialGradient(listOf(c.primary.copy(alpha = k * 0.75f), Color.Transparent), Offset(w * 0.98f, h * 0.95f), w * 0.50f))
+            drawRect(Brush.radialGradient(listOf(lerp(c.secondary, c.primary, 0.5f).copy(alpha = k * 0.55f), Color.Transparent), Offset(w * 0.52f, h * 0.55f), w * 0.34f))
+        }
+        BackdropStyle.Speckle -> {
+            drawRect(Brush.linearGradient(listOf(lerp(c.bg, Color.White, if (c.isLight) 0.4f else 0.10f), c.bg, lerp(c.bg, Color.Black, 0.16f)), Offset.Zero, Offset(w, h)))
+            val s = 15f * u
+            var y = s / 2
+            while (y < h) { var x = s / 2; while (x < w) { drawCircle(c.text.copy(alpha = 0.03f + 0.13f * (y / h) * (x / w)), 1.4f * u, Offset(x, y)); x += s }; y += s }
+        }
+        // A dark hall with light on its floor.
+        BackdropStyle.Stage -> {
+            drawRect(Brush.verticalGradient(0f to lerp(c.bg, Color.Black, 0.25f), 0.62f to c.bg, 1f to lerp(c.bg, c.surfaceHigh, 0.55f)))
+            drawRect(Brush.radialGradient(listOf(lerp(c.primary, c.secondary, 0.4f).copy(alpha = 0.22f), Color.Transparent), Offset(w * 0.5f, h * 1.05f), w * 0.55f))
+            drawRect(Brush.radialGradient(listOf(c.text.copy(alpha = 0.05f), Color.Transparent), Offset(w * 0.5f, -h * 0.1f), w * 0.5f))
         }
         BackdropStyle.Paper -> {
             val rnd = kotlin.random.Random(11)

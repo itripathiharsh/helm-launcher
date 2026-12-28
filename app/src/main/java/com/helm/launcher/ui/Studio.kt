@@ -18,7 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.draw
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -42,6 +52,7 @@ import com.helm.launcher.data.ThemeTweaks
 import com.helm.launcher.theme.face
 import com.helm.launcher.theme.BackdropStyle
 import com.helm.launcher.theme.CabinStyle
+import com.helm.launcher.theme.paintBackdrop
 import com.helm.launcher.theme.ClockStyle
 import com.helm.launcher.theme.Family
 import com.helm.launcher.theme.PickStyle
@@ -57,7 +68,8 @@ import com.helm.launcher.theme.tileBody
 @Composable
 fun ThemePreview(theme: HelmTheme, modifier: Modifier = Modifier) {
     val real = LocalDensity.current
-    CompositionLocalProvider(LocalHelm provides theme, LocalDensity provides Density(real.density * 0.40f, 1f)) {
+    // Still pictures: a page full of moving roads would only cost battery.
+    CompositionLocalProvider(LocalHelm provides theme, LocalDensity provides Density(real.density * 0.40f, 1f), com.helm.launcher.theme.LocalMotion provides false) {
         val c = theme.colors
         if (theme.look.cabin != CabinStyle.Console || theme.look.pick != PickStyle.Fill) return@CompositionLocalProvider ThemedPreview(theme, modifier)
         Box(modifier.drawBehind { mapSketch(theme.map, androidx.compose.ui.geometry.Offset(0.74f, 0.70f)) }.padding(14.dp)) {
@@ -92,6 +104,10 @@ private fun ThemedPreview(theme: HelmTheme, modifier: Modifier) = BoxWithConstra
     val rail = @Composable { m: Modifier, v: Boolean -> ThemedRail(previewItems, v, m, live = false) }
     val clock = @Composable { size: Float -> BigFigures("14:29", size, theme.clock.figures) }
     val speed = @Composable { m: Modifier -> Box(m) { SpeedGauge({ 72f }, 180, "km/h", 0, false) } }
+    if (cabin >= CabinStyle.Split) {
+        androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize().drawBehind { paintBackdrop(theme, 0f) })
+        return@BoxWithConstraints ModernSketch(theme, w, speed, sketch, rail)
+    }
     if (full) sketch(Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
         if (cabin == CabinStyle.Columns) rail(Modifier.fillMaxWidth().height(62.dp), false)
@@ -102,42 +118,69 @@ private fun ThemedPreview(theme: HelmTheme, modifier: Modifier) = BoxWithConstra
                 CabinStyle.Flight -> { speed(Modifier.width(150.dp).fillMaxHeight().tileBody(theme).padding(8.dp)); HeadingTape({ 24f }, Modifier.weight(1f).height(50.dp)); Box(Modifier.width(170.dp).fillMaxHeight().tileBody(theme).padding(12.dp)) { clock(44f) } }
                 CabinStyle.Deck -> { Column(Modifier.width(w * 0.40f).fillMaxHeight(), Arrangement.spacedBy(gap)) { Box(Modifier.fillMaxWidth().height(100.dp).tileBody(theme), Alignment.Center) { clock(62f) }; speed(Modifier.weight(1f).fillMaxWidth().tileBody(theme).padding(14.dp)) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
                 CabinStyle.Columns -> { Column(Modifier.width(w * 0.38f).fillMaxHeight().tileBody(theme).padding(top = 16.dp, start = 10.dp, end = 10.dp, bottom = 8.dp)) { clock(58f); speed(Modifier.weight(1f).fillMaxWidth()) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
-                CabinStyle.Console -> { rail(Modifier.width(96.dp).fillMaxHeight(), true); Column(Modifier.width(w * 0.34f).fillMaxHeight().tileBody(theme).padding(12.dp)) { clock(58f); speed(Modifier.weight(1f).fillMaxWidth()) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
+                else -> { rail(Modifier.width(96.dp).fillMaxHeight(), true); Column(Modifier.width(w * 0.34f).fillMaxHeight().tileBody(theme).padding(12.dp)) { clock(58f); speed(Modifier.weight(1f).fillMaxWidth()) }; sketch(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
         if (cabin != CabinStyle.Columns && cabin != CabinStyle.Console) rail(Modifier.fillMaxWidth().height(74.dp), false)
     }
 }
 
+/** The previews already painted. The day and the night list show many of the same themes. */
+private val painted = object : android.util.LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 16).coerceIn(4L shl 20, 12L shl 20).toInt()) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+
+/** [ThemePreview] painted once by the processor and shown as a picture from then on, so the list scrolls like a page of album covers. */
 @Composable
-fun ThemeCard(theme: HelmTheme, isSelected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PreviewPicture(theme: HelmTheme, modifier: Modifier) = BoxWithConstraints(modifier) {
+    // The same theme is shown on cards of different widths, in Settings and in the first setup.
+    val key = "${theme.id} ${constraints.maxWidth} ${constraints.maxHeight} ${LocalDensity.current.density}"
+    var picture by remember(key) { mutableStateOf(painted.get(key)) }
+    val ready = picture
+    if (ready != null) Spacer(Modifier.fillMaxSize().drawBehind { drawImage(ready) })
+    else Box(Modifier.fillMaxSize().drawWithContent {
+        val out = ImageBitmap(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
+        draw(this, layoutDirection, Canvas(out), size) { this@drawWithContent.drawContent() }
+        drawImage(out)
+        painted.put(key, out); picture = out
+    }) { ThemePreview(theme, Modifier.fillMaxSize()) }
+}
+
+@Composable
+fun ThemeCard(theme: HelmTheme, isSelected: Boolean, modifier: Modifier = Modifier, pinned: Boolean = false, onPin: (() -> Unit)? = null, onClick: () -> Unit) {
     val t = LocalHelm.current
     val c = t.colors
     val edge = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-    Column(modifier.tap("Use ${theme.name}", edge, onClick = onClick).semantics { selected = isSelected }.padding(6.dp), Arrangement.spacedBy(6.dp)) {
+    // Settings holds some fifty of these. Painting them all at once held a weak unit for seconds, so each waits until it is nearly in sight.
+    var near by remember(theme.id) { mutableStateOf(false) }
+    val screen = LocalWindowInfo.current.containerSize.height
+    val watch = Modifier.onGloballyPositioned { val y = it.positionInWindow().y; near = y < screen * 1.5f && y + it.size.height > -screen * 0.5f }
+    Column(modifier.then(watch).tap("Use ${theme.name}", edge, onClick = onClick).semantics { selected = isSelected }.padding(6.dp), Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth().height(178.dp).clip(edge).border(if (isSelected) 4.dp else 1.dp, if (isSelected) c.primary else c.outline, edge)) {
-            ThemePreview(theme, Modifier.fillMaxSize())
+            if (near) PreviewPicture(theme, Modifier.fillMaxSize()) else Spacer(Modifier.fillMaxSize().background(theme.colors.bg))
             if (isSelected) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(38.dp).background(c.primary, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { HelmIcon(Icon.Check, c.onPrimary, 26.dp) }
         }
-        Plain(theme.name, t.body(22.sp))
-        HText(theme.mood, t.label(18.sp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { Plain(theme.name, t.body(22.sp)); HText(theme.mood, t.label(18.sp)) }
+            if (onPin != null) IconButton(Icon.Bookmark, if (pinned) "Unpin ${theme.name}" else "Pin ${theme.name}", tint = if (pinned) c.onPrimary else c.muted, filled = pinned, iconSize = 30.dp, onClick = onPin)
+        }
     }
 }
 
-/** Plain rows instead of a nested lazy list, so the whole settings page scrolls as one. */
+/** Plain rows instead of a nested lazy list, so the whole settings page scrolls as one. Pinned themes come before all others. */
 @Composable
-fun ThemeGallery(chosen: String, themes: List<HelmTheme>, onPick: (HelmTheme) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+fun ThemeGallery(chosen: String, themes: List<HelmTheme>, pins: List<String> = emptyList(), onPin: ((HelmTheme) -> Unit)? = null, onPick: (HelmTheme) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val cols = (maxWidth / 270.dp).toInt().coerceIn(1, 4)
     // On a unit with few pixels the themes made for it come first.
     val small = LocalConfiguration.current.let { minOf(it.screenWidthDp, it.screenHeightDp) * it.densityDpi / 160 } < 540
-    val order = if (small) listOf(Family.Crisp, Family.Signature, Family.Classic) else listOf(Family.Signature, Family.Crisp, Family.Classic)
+    val order = if (small) listOf(Family.Crisp, Family.Modern, Family.Signature, Family.Classic) else listOf(Family.Modern, Family.Signature, Family.Crisp, Family.Classic)
+    val groups = listOf("Pinned" to pins.mapNotNull { id -> themes.firstOrNull { it.id == id } }) + order.map { f -> f.title to themes.filter { it.look.family == f && it.id !in pins } }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-        order.forEach { family ->
-            val some = themes.filter { it.look.family == family }
-            if (some.isNotEmpty()) Label(family.title, Modifier.padding(start = 12.dp, top = 6.dp))
+        groups.forEach { (title, some) ->
+            if (some.isNotEmpty()) Label(title, Modifier.padding(start = 12.dp, top = 6.dp))
             some.chunked(cols).forEach { line ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    line.forEach { ThemeCard(it, it.id == chosen, Modifier.weight(1f)) { onPick(it) } }
+                    line.forEach { theme -> ThemeCard(theme, theme.id == chosen, Modifier.weight(1f), theme.id in pins, onPin?.let { pin -> { pin(theme) } }) { onPick(theme) } }
                     repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -166,10 +209,12 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
     }
     HText("Auto follows sunrise and sunset where you are, and your headlights if the unit reports them.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
 
+    val pin = { p: HelmTheme -> change { it.pinTheme(p.id) } }
     SectionTitle(if (night) "Night theme (in use now)" else "Night theme")
-    ThemeGallery(Themes.current(config.nightTheme), remember { Themes.all.filter { !it.colors.isLight } }) { p -> change { it.copy(nightTheme = p.id) } }
+    HText("Pin the themes you like best and they stay at the top.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+    ThemeGallery(Themes.current(config.nightTheme), remember { Themes.all.filter { !it.colors.isLight } }, config.pinnedThemes, pin) { p -> change { it.copy(nightTheme = p.id) } }
     SectionTitle(if (night) "Day theme" else "Day theme (in use now)")
-    ThemeGallery(Themes.current(config.dayTheme), remember { Themes.all.sortedByDescending { it.colors.isLight } }) { p -> change { it.copy(dayTheme = p.id) } }
+    ThemeGallery(Themes.current(config.dayTheme), remember { Themes.all.sortedByDescending { it.colors.isLight } }, config.pinnedThemes, pin) { p -> change { it.copy(dayTheme = p.id) } }
 
     SectionTitle("Make it yours")
     HText("These sit on top of whichever theme is active.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)

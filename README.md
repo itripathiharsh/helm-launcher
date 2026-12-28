@@ -2,9 +2,11 @@
 
 One cockpit for Android car head units. Map with spoken turns, music, calls, messages and your dashboard share one screen, so there is nothing to switch between while driving.
 
-**[Download the APK (Helm 2.6.0, 3 MB)](dist/Helm-2.6.0.apk)**
+**[Download the APK (Helm 2.8.0, 3 MB)](dist/Helm-2.8.0.apk)**
 
-![The 8 new themes, each with its own layout](docs/themes-new.png)
+![The 14 modern themes](docs/themes-modern.jpg)
+
+![The 8 signature and small-screen themes](docs/themes-new.png)
 
 ![The 8 classic themes](docs/themes.png)
 
@@ -18,7 +20,7 @@ One cockpit for Android car head units. Map with spoken turns, music, calls, mes
 | **Phone** | Answer from any screen, dial your people in two taps, have messages read aloud, send quick replies, share your arrival time. SOS shows where you are and gets 112 ready to call |
 | **My car** | Trips, km, fuel, mileage and service reminders. Tells you before insurance, PUC or licence run out and when the FASTag gets low. With a plug-in OBD2 adapter: engine warnings in plain words, real fuel use and the battery. For more, it opens [CarReadout](https://carreadout.pages.dev), its sister app. Remembers where you parked by itself. Up to four drivers, each with their own themes, songs, places and people |
 | **Board** | Your own pages of widgets, moved and resized by hand |
-| **Themes** | 16. Eight change the whole cockpit: where things are, the dials, the clock, buttons, icons, menu bar, map and album art. Three of those are drawn for 480-pixel screens. Eight classics |
+| **Themes** | 30. Fourteen modern ones with cards, light and your own car in the picture, and eight more, each with its own layout, dial, buttons, menu bar, map and album art. Three are drawn for 480-pixel screens. Eight classics |
 | **Languages** | English and हिन्दी, on screen and in the spoken turns |
 
 - [Install it on your unit](docs/INSTALL.md)
@@ -49,11 +51,11 @@ Add `"-Proborazzi.test.record=true"` to the test command to save a picture of ev
 | `theme` | Colours, map colours, fonts, materials and backgrounds |
 | `ui` | The cockpit and its spaces, widgets, gauges, clocks, settings and first-time setup |
 
-**Adding a theme:** add one `HelmTheme(...)` entry in `theme/Signature.kt`. Its `Look` picks the layout, menu bar, icons, buttons, bars, album art and movement; `theme/Look.kt` lists what there is. The gallery, the screenshots and the contrast test pick it up by themselves.
+**Adding a theme:** add one `HelmTheme(...)` entry in `theme/Modern.kt` or `theme/Signature.kt`. Its `Look` picks the layout, menu bar, icons, buttons, bars, album art and movement; `theme/Look.kt` lists what there is. The gallery, the screenshots and the contrast test pick it up by themselves.
 
 **Adding a text:** write it in English where it is shown, then add its line to `data/Hindi.kt`. A test fails while one is missing.
 
-**Releasing a new version:** raise `versionCode` and `versionName`, build it with the key in `signing.properties`, and attach the APK to a GitHub release tagged like `v2.6.0`. Helm looks there once a day and tells the driver.
+**Releasing a new version:** raise `versionCode` and `versionName`, build it with the key in `signing.properties`, and attach the APK to a GitHub release tagged like `v2.8.0`. Helm looks there once a day, tells the driver, downloads it when they tap Update and hands it to Android to install. Attach the light Helm too, renamed to end in `-light.bin`: only the light Helm looks for that name, and older versions would take a second `.apk` by mistake. Pre-releases are never offered.
 
 **"Hey Helm"** lives in a release of its own, `voice-1`, marked as a pre-release so nobody is told to update to it. `voice/pack.sh` makes its files. Helm only accepts the exact files listed in `WakePack.kt`, so don't replace them: a changed one needs a new number.
 

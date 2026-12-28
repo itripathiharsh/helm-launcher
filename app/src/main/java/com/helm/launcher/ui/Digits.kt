@@ -35,6 +35,7 @@ import com.helm.launcher.theme.ClockStyle
 import com.helm.launcher.theme.GaugeStyle
 import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.LocalMotion
+import com.helm.launcher.theme.kept
 import kotlin.math.roundToInt
 
 /** How a theme writes its biggest numbers. */
@@ -79,7 +80,7 @@ private fun DotFigures(text: String, size: Dp, color: Color, modifier: Modifier)
     val shapes = text.map { glyphs[it] ?: glyphs.getValue('-') }
     val cols = shapes.sumOf { it[0].length + 1 } - 1
     val gap = (cell / 6).coerceAtLeast(1)
-    Spacer(with(d) { modifier.size((cell * cols).toDp(), (cell * 7).toDp()) }.semantics { contentDescription = text }.drawBehind {
+    Spacer(with(d) { modifier.size((cell * cols).toDp(), (cell * 7).toDp()) }.semantics { contentDescription = text }.kept().drawBehind {
         var x0 = 0
         shapes.forEach { g ->
             g.forEachIndexed { y, row -> row.forEachIndexed { x, on ->

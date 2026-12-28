@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,12 +120,12 @@ fun PlainLabel(text: String, modifier: Modifier = Modifier, color: Color = Local
 }
 
 /** Press feedback happens purely while drawing; a visible ring covers units with a rotary knob or remote. */
-private data class PressFeedback(val color: Color, val focus: Color, val shape: Shape, val sinks: Boolean) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, color, focus, shape, sinks)
+private data class PressFeedback(val color: Color, val focus: Color, val shape: Shape, val sinks: Boolean, val still: Boolean) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, color, focus, shape, sinks, still)
 }
 
-/** [sinks]: a real key goes down under the finger instead of shrinking. */
-private class PressNode(val source: InteractionSource, val color: Color, val focus: Color, val shape: Shape, val sinks: Boolean) : Modifier.Node(), DrawModifierNode {
+/** [sinks]: a real key goes down under the finger instead of shrinking. [still]: it only lights up, at once. */
+private class PressNode(val source: InteractionSource, val color: Color, val focus: Color, val shape: Shape, val sinks: Boolean, val still: Boolean) : Modifier.Node(), DrawModifierNode {
     private val press = Animatable(0f)
     private var focused by mutableStateOf(false)
 
@@ -132,8 +133,8 @@ private class PressNode(val source: InteractionSource, val color: Color, val foc
         coroutineScope.launch {
             source.interactions.collect {
                 when (it) {
-                    is PressInteraction.Press -> launch { press.animateTo(1f, tween(70)) }
-                    is PressInteraction.Release, is PressInteraction.Cancel -> launch { press.animateTo(0f, tween(180)) }
+                    is PressInteraction.Press -> launch { if (still) press.snapTo(1f) else press.animateTo(1f, tween(70)) }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> launch { if (still) press.snapTo(0f) else press.animateTo(0f, tween(180)) }
                     is FocusInteraction.Focus -> focused = true
                     is FocusInteraction.Unfocus -> focused = false
                 }
@@ -143,7 +144,7 @@ private class PressNode(val source: InteractionSource, val color: Color, val foc
 
     override fun ContentDrawScope.draw() {
         val p = press.value
-        if (p == 0f) drawContent() else if (sinks) translate(top = 3.dp.toPx() * p) { this@draw.drawContent() } else scale(1f - 0.035f * p) { this@draw.drawContent() }
+        if (p == 0f || still) drawContent() else if (sinks) translate(top = 3.dp.toPx() * p) { this@draw.drawContent() } else scale(1f - 0.035f * p) { this@draw.drawContent() }
         if (p > 0f || focused) {
             val o = shape.createOutline(size, layoutDirection, this)
             if (p > 0f) drawOutline(o, color.copy(alpha = 0.10f * p))
@@ -158,7 +159,8 @@ fun Modifier.tap(
 ): Modifier {
     val c = LocalHelm.current.colors
     val sinks = LocalHelm.current.look.face == FaceStyle.Key
-    val feedback = remember(c, shape, sinks) { PressFeedback(c.text, c.primary, shape, sinks) }
+    val still = LocalHelm.current.light
+    val feedback = remember(c, shape, sinks, still) { PressFeedback(c.text, c.primary, shape, sinks, still) }
     return combinedClickable(
         interactionSource = null, indication = feedback, enabled = enabled, onClickLabel = label?.let(Words::tr), role = Role.Button, onLongClick = onLong, onClick = onClick,
     )
@@ -173,7 +175,9 @@ fun IconButton(
     val back = fill ?: if (filled) t.colors.primary else Color.Transparent
     val front = tint ?: if (filled) t.colors.onPrimary else t.colors.text
     Box(
-        modifier.size(size).tap(description, onLong = onLong, enabled = enabled, onClick = onClick).face(back)
+        modifier.size(size).tap(description, onLong = onLong, enabled = enabled, onClick = onClick)
+            // The main button of a modern theme is round, as on its music page.
+            .then(if (filled && t.look.face >= FaceStyle.Gel) Modifier.padding(3.dp).face(back, CircleShape) else Modifier.face(back))
             .semantics { contentDescription = Words.tr(description) },
         Alignment.Center,
     ) { HelmIcon(icon, if (enabled) front else front.copy(alpha = 0.4f), iconSize) }

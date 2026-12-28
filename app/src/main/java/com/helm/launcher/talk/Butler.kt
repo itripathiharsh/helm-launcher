@@ -1,5 +1,6 @@
 package com.helm.launcher.talk
 
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.data.CarBook
 import com.helm.launcher.data.Fill
 import com.helm.launcher.data.Papers
@@ -171,7 +172,7 @@ class Butler(private val k: Cockpit) {
 
     private fun read(): Answer {
         val list = k.messages().take(3)
-        if (list.isEmpty()) return Answer("No new messages", aloud = true)
+        if (list.isEmpty()) return Answer(if (BuildConfig.LIGHT) "The light Helm can't show messages" else "No new messages", aloud = true)
         k.show(Space.Phone)
         return Answer(list.map { "${it.from} says: ${it.text}" }, aloud = true)
     }

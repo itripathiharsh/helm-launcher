@@ -63,34 +63,35 @@ internal fun ThemedCabin(c: Cabin, style: CabinStyle, modifier: Modifier) = BoxW
         CabinStyle.Islands -> Islands(c, maxWidth, maxHeight, bar)
         CabinStyle.Deck -> Deck(c, maxWidth, maxHeight, bar)
         CabinStyle.Flight -> Flight(c, maxWidth, maxHeight, bar)
+        in CabinStyle.Split..CabinStyle.Sidebar -> ModernCabin(c, style, maxWidth, maxHeight, bar)
         else -> Columns(c, maxWidth, maxHeight, if (maxHeight < 560.dp || LocalHelm.current.look.pick == PickStyle.Word) Touch else 86.dp)
     }
 }
 
 /** The driver's side first, whichever side that is. */
 @Composable
-private fun Sides(left: Boolean, modifier: Modifier, gap: Dp, vararg parts: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)?) = Row(modifier, Arrangement.spacedBy(gap)) {
+internal fun Sides(left: Boolean, modifier: Modifier, gap: Dp, vararg parts: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)?) = Row(modifier, Arrangement.spacedBy(gap)) {
     val shown = parts.filterNotNull()
     (if (left) shown else shown.asReversed()).forEach { it() }
 }
 
 @Composable
-private fun Speed(c: Cabin, modifier: Modifier) = PanelSpeed(c.k, modifier, rests = true)
+internal fun Speed(c: Cabin, modifier: Modifier) = PanelSpeed(c.k, modifier, rests = true)
 
 /** The map as a picture inside the theme's own frame. */
 @Composable
-private fun FramedMap(c: Cabin, modifier: Modifier) {
+internal fun FramedMap(c: Cabin, modifier: Modifier) {
     val t = LocalHelm.current
-    val inset = when (t.tile) { TileStyle.Deck -> PaddingValues(11.dp); TileStyle.Paper -> PaddingValues(top = 9.dp, bottom = 2.dp); else -> PaddingValues(3.dp) }
-    Box(modifier.tileBody(t).padding(inset).then(if (t.tile == TileStyle.Deck) Modifier.clip(t.smallShape) else Modifier.clipToBounds())) { MapSpace(c.k, c.map, c.form, 0.dp, 0.dp, c.moving) }
+    val inset = when (t.tile) { TileStyle.Deck -> PaddingValues(11.dp); TileStyle.Paper -> PaddingValues(top = 9.dp, bottom = 2.dp); TileStyle.Hairline -> PaddingValues(vertical = 2.dp); else -> PaddingValues(if (t.tile > TileStyle.Framed) 0.dp else 3.dp) }
+    Box(modifier.tileBody(t, live = true).padding(inset).then(if (t.tile == TileStyle.Deck) Modifier.clip(t.smallShape) else if (t.tile > TileStyle.Framed) Modifier.clip(t.shape) else Modifier.clipToBounds())) { MapSpace(c.k, c.map, c.form, 0.dp, 0.dp, c.moving) }
 }
 
 @Composable
-private fun Centre(c: Cabin, modifier: Modifier) = if (c.onMap) FramedMap(c, modifier) else c.main(modifier.enter(c.space))
+internal fun Centre(c: Cabin, modifier: Modifier) = if (c.onMap) FramedMap(c, modifier) else c.main(modifier.enter(c.space))
 
 /** A quiet clock for the end of a menu bar, where no panel has room for one. */
 @Composable
-private fun BarClock(c: Cabin) {
+internal fun BarClock(c: Cabin) {
     val t = LocalHelm.current
     val text = time(c.k).first
     val f = t.clock.figures
@@ -213,7 +214,7 @@ private fun StripSong(c: Cabin, roomy: Boolean) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         Row(Modifier.weight(1f, fill = false).height(Touch).tap("Open music") { c.k.show(Space.Music) }.padding(horizontal = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (roomy) AlbumArt(now, 58.dp)
-            Column(Modifier.weight(1f, fill = false)) { Plain(now.title.ifBlank { Words.tr("Music") }, t.body(21.sp)); PlainLabel(now.artist.ifBlank { Words.tr("Nothing playing") }) }
+            Column(Modifier.weight(1f, fill = false)) { Plain(now.title.ifBlank { Words.tr("Music") }, t.body(21.sp)); PlainLabel(now.artist.ifBlank { Words.tr(NOTHING_ON) }) }
         }
         if (roomy) IconButton(Icon.Previous, "Previous track", iconSize = 30.dp, onClick = c.k::mediaPrevious)
         IconButton(if (now.playing) Icon.Pause else Icon.Play, if (now.playing) "Pause" else "Play", tint = t.colors.primary, onClick = c.k::mediaPlayPause)
@@ -346,7 +347,7 @@ private fun DriveCard(c: Cabin) = BoxWithConstraints(Modifier.fillMaxWidth()) {
 
 /** Heading, height, trip and average, set out like the data block of a flight display. */
 @Composable
-private fun FlightData(c: Cabin, which: List<Int> = listOf(0, 1, 2, 3)) {
+internal fun FlightData(c: Cabin, which: List<Int> = listOf(0, 1, 2, 3)) {
     val t = LocalHelm.current
     val drive = c.k.drive()
     val trip = c.k.trip()

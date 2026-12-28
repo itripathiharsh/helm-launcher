@@ -36,7 +36,7 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 | Main text / secondary text | 32 / 24, never below 18 for labels |
 | Speed and other glance text | 40 or larger |
 | Contrast | text 7:1 or better, muted text 4.5:1 or better, checked by a unit test for every theme |
-| Motion | 150–250 ms, no looping animation, no scrolling text |
+| Motion | 150–250 ms, no looping animation, no scrolling text. Three steps: All, Fewer, Off. With Off nothing moves by itself and everything is drawn flat |
 | While moving | editing, theme design, search keyboard, phone keypad and setup are locked, and messages are read aloud instead of shown |
 
 ## One cockpit
@@ -63,6 +63,7 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 | The link that was shared | open.spotify.com | When the driver pins something from Spotify |
 | Destination | The chosen navigation app | When the driver sets one in Settings and starts a trip |
 | Nothing but the question itself | api.github.com | Once a day, to see if a newer Helm is out. Can be switched off |
+| Nothing but the download itself | github.com | When the driver taps Update, or gets the "Hey Helm" extra |
 | Nothing but the question itself | api.github.com | When the driver taps *Get it* for CarReadout. The browser then downloads it from github.com |
 | Nothing but the question itself | github.com | When the driver taps *Download* for "Hey Helm". The file is only used if it is exactly the one this Helm was built for |
 | Position rounded to about 1 km | open-meteo.com | Only with weather switched on |
@@ -98,7 +99,7 @@ Run your own copies or use a paid provider. The addresses are constants in `map/
 ## Scope of 2.6
 
 **In:** home role, live map with search, routes and spoken turns, music with queue and player switching, calls and messages from any app,
-16 themes that also colour the map, 8 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
+30 themes that also colour the map, 22 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
 12 widgets including Android widgets, menu bar on either side, app drawer, driver side, media control, next-turn card,
 GPS speed and trip, weather, parked-car saver, backup and restore, start apps on boot, setup assistant,
 most played songs, route choice, stops, toll-free routes, saved map areas, update notice, English and Hindi,

@@ -311,7 +311,7 @@ private fun MusicWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize())
         val title = when {
             now.title.isNotBlank() -> now.title
             !now.connected -> tr("Music")
-            else -> tr("Nothing playing")
+            else -> tr(NOTHING_ON)
         }
         Plain(title, t.title(size.sp), maxLines = lines)
         if (now.artist.isNotBlank()) Plain(now.artist, t.body(22.sp, c.muted)) else if (!now.hasTrack) HText("Tap to open your player", t.label(20.sp), maxLines = lines)

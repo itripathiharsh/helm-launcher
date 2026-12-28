@@ -6,24 +6,21 @@ import android.os.Build
 import android.os.Process
 import android.util.Log
 import com.helm.launcher.BuildConfig
+import com.helm.launcher.system.Fetch
+import com.helm.launcher.system.OneAtATime
+import com.helm.launcher.system.Trouble
 import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+
 import org.tukaani.xz.XZInputStream
 import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /** One download: what it is called, and exactly what it must be. */
@@ -38,14 +35,14 @@ data class Extra(val ready: Boolean = false, val part: Float? = null, val troubl
  * What "Hey Helm" needs to hear its name: an engine and a model, far larger than the rest of Helm together. Only drivers
  * who want it download it, once. It holds program code, so a file is only used when it is exactly the one this Helm was built for.
  */
-class WakePack(context: Context, private val scope: CoroutineScope, private val from: String = BuildConfig.VOICE_FROM, private val pack: Pack? = forThisUnit()) {
+class WakePack(context: Context, scope: CoroutineScope, private val from: String = BuildConfig.VOICE_FROM, private val pack: Pack? = forThisUnit()) {
     private val home = File(context.noBackupFilesDir, "voice")
     private val folder = File(home, "pack-$NUMBER")
     private val prefs = context.getSharedPreferences("wake", Context.MODE_PRIVATE)
     private val size = ((pack?.bytes ?: 0) / 1_000_000f + 0.5f).toInt()
     private val _state = MutableStateFlow(Extra(folder.isDirectory, megabytes = size))
     val state: StateFlow<Extra> = _state.asStateFlow()
-    private var job: Job? = null
+    private val downloads = OneAtATime(scope, _state)
 
     /** False on a unit the engine isn't made for. */
     val fits get() = pack != null
@@ -65,13 +62,12 @@ class WakePack(context: Context, private val scope: CoroutineScope, private val 
 
     fun get() {
         val p = pack ?: return
-        if (_state.value.ready || job?.isActive == true) return
+        if (_state.value.ready) return
         wanted = true
-        _state.value = Extra(part = 0f, megabytes = size)
-        job = scope.launch(Dispatchers.IO) {
-            val end = try {
-                fetch(p)
-                unpack(p)
+        downloads.start(Extra(part = 0f, megabytes = size)) { tell ->
+            try {
+                // Stop may have come just after it was in place.
+                if (!folder.isDirectory) { fetch(p) { tell(Extra(part = it, megabytes = size)) }; unpack(p) }
                 Extra(ready = true, megabytes = size)
             } catch (e: CancellationException) {
                 throw e
@@ -81,53 +77,24 @@ class WakePack(context: Context, private val scope: CoroutineScope, private val 
                 Log.i("Helm", "Voice download: ${e.javaClass.simpleName}")
                 Extra(trouble = "The download stopped. Check your internet connection and try again: it carries on from here.", megabytes = size)
             }
-            _state.value = end
         }
     }
 
     fun stop() {
         wanted = false
-        job?.cancel()
-        if (!_state.value.ready) _state.value = Extra(megabytes = size)
+        if (!_state.value.ready) downloads.stop(Extra(megabytes = size))
     }
 
-    private suspend fun fetch(p: Pack) {
+    private suspend fun fetch(p: Pack, tell: (Float) -> Unit) {
         home.mkdirs()
         // Whatever an older or broken-off download left behind.
         home.listFiles()?.forEach { if (it.name != p.file && it != folder) it.deleteRecursively() }
         val f = File(home, p.file)
-        if (f.length() > p.bytes) f.delete()
         if (home.usableSpace < p.bytes - f.length() + p.unpacked + SPARE) throw Trouble("This unit needs more free space for it, about 60 MB")
-        if (f.length() < p.bytes) {
-            val c = URL(from + p.file).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 15_000
-                c.readTimeout = 20_000
-                c.setRequestProperty("Accept-Encoding", "identity")
-                if (f.length() > 0) c.setRequestProperty("Range", "bytes=${f.length()}-")
-                val more = when (c.responseCode) { 206 -> true; 200 -> false; else -> throw IOException("Answer ${c.responseCode}") }
-                var got = if (more) f.length() else 0L
-                c.inputStream.use { s ->
-                    FileOutputStream(f, more).use { out ->
-                        val b = ByteArray(64 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val n = s.read(b)
-                            if (n < 0) break
-                            got += n
-                            if (got > p.bytes) break
-                            out.write(b, 0, n)
-                            val part = got.toFloat() / p.bytes
-                            if (part - (_state.value.part ?: 0f) >= 0.01f) _state.value = Extra(part = part, megabytes = size)
-                        }
-                    }
-                }
-                if (got < p.bytes) throw IOException("Cut short")
-            } finally { c.disconnect() }
-        }
+        Fetch.into(f, from + p.file, p.bytes, tell)
         currentCoroutineContext().ensureActive()
-        _state.value = Extra(part = 1f, megabytes = size)
-        if (sum(f) != p.sha256) { f.delete(); throw Trouble("The file didn't arrive in one piece. Try again.") }
+        tell(1f)
+        if (Fetch.sum(f) != p.sha256) { f.delete(); throw Trouble("The file didn't arrive in one piece. Try again.") }
     }
 
     /** Appears under its real name only when everything is in place, so a power cut can't leave half of it behind. */
@@ -160,7 +127,6 @@ class WakePack(context: Context, private val scope: CoroutineScope, private val 
         return folder
     }
 
-    private class Trouble(val text: String) : Exception(text)
 
     companion object {
         private const val NUMBER = 1
@@ -170,7 +136,6 @@ class WakePack(context: Context, private val scope: CoroutineScope, private val 
         private val LOCK = Any()
         private var loaded = false
 
-
         /** Written by voice/pack.sh. */
         val PACKS = mapOf(
             "arm64-v8a" to Pack("hey-helm-1-arm64-v8a.zip.xz", 10_120_432, 31_772_046, "57714d70c1433adf0c0553ae8ba5ecd35059dc06c6ac3ace304404d80382728d"),
@@ -179,11 +144,5 @@ class WakePack(context: Context, private val scope: CoroutineScope, private val 
 
         /** Some units have a 64-bit chip and still run apps as 32-bit. The engine has to match the app, not the chip. */
         fun forThisUnit(): Pack? = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).firstNotNullOfOrNull { PACKS[it] }
-
-        fun sum(f: File): String {
-            val d = MessageDigest.getInstance("SHA-256")
-            f.inputStream().use { s -> val b = ByteArray(64 * 1024); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
-            return d.digest().joinToString("") { "%02x".format(it) }
-        }
     }
 }

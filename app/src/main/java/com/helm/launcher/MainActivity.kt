@@ -164,11 +164,12 @@ class MainActivity : ComponentActivity(), Host {
         val lowRam = (getSystemService(ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
         return Access(
             home = HomeRole.isDefault(this), location = g.drive.hasPermission(), media = g.media.hasAccess(),
-            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mic = granted(Manifest.permission.RECORD_AUDIO), mediaBlocked = lowRam && Build.VERSION.SDK_INT in 27..29, feels = g.pilot.canFeel,
+            brightness = g.controls.canSetSystemBrightness(), onTop = curtain.allowed(), mic = granted(Manifest.permission.RECORD_AUDIO), mediaBlocked = BuildConfig.LIGHT || lowRam && Build.VERSION.SDK_INT in 27..29, feels = g.pilot.canFeel,
         )
     }
 
     override val curtain by lazy { Curtain(this) }
+    override val frames by lazy { com.helm.launcher.system.Frames(window) }
 
     override fun requestOnTop() {
         if (!g.apps.start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))) g.apps.toast("This unit doesn't offer that setting")

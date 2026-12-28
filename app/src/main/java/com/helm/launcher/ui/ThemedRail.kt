@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.helm.launcher.data.Words
 import com.helm.launcher.theme.HelmTheme
 import com.helm.launcher.theme.LocalHelm
+import com.helm.launcher.theme.CornerStyle
+import com.helm.launcher.theme.HelmShape
 import com.helm.launcher.theme.PickStyle
 import com.helm.launcher.theme.face
 import com.helm.launcher.theme.tileBody
@@ -51,17 +53,26 @@ internal fun ThemedRail(items: List<RailItem>, vertical: Boolean, modifier: Modi
     val pick = t.look.pick
     val body = when (pick) {
         PickStyle.Word -> modifier.drawBehind { drawRect(c.text, Offset(0f, size.height - 1.5f * density), Size(size.width, 1.5f * density)) }
-        PickStyle.Block, PickStyle.Softkey -> modifier
+        PickStyle.Block, PickStyle.Softkey, PickStyle.Round, PickStyle.Tile -> modifier
+        PickStyle.Pill -> modifier.tileBody(t.copy(radius = 99f)).padding(if (vertical) 8.dp else 7.dp)
+        PickStyle.Stem, PickStyle.Rows, PickStyle.Underline -> modifier.tileBody(t).then(if (vertical) Modifier.padding(horizontal = 6.dp) else Modifier.padding(6.dp))
+        // Only a line of metal under it.
+        PickStyle.Hair -> modifier.drawBehind {
+            if (vertical) drawRect(Brush.verticalGradient(listOf(Color.Transparent, c.primary.copy(alpha = 0.6f), Color.Transparent)), Offset(size.width - density, 0f), Size(density, size.height))
+            else drawRect(Brush.horizontalGradient(listOf(Color.Transparent, c.primary.copy(alpha = 0.6f), Color.Transparent)), Offset(0f, size.height - density), Size(size.width, density))
+        }
         PickStyle.Key -> modifier.tileBody(t).padding(7.dp)
         PickStyle.Invert -> modifier.tileBody(t).padding(4.dp)
         else -> modifier.tileBody(t).padding(horizontal = 10.dp)
     }
-    val space = when (pick) { PickStyle.Block -> 4.dp; PickStyle.Softkey -> 6.dp; PickStyle.Key -> 5.dp; else -> 0.dp }
+    val space = when (pick) { PickStyle.Block -> 4.dp; PickStyle.Softkey -> 6.dp; PickStyle.Key -> 5.dp; PickStyle.Tile, PickStyle.Round -> 8.dp; PickStyle.Pill, PickStyle.Underline -> 2.dp; else -> 0.dp }
     BoxWithConstraints(body) {
         val room = if (vertical) maxHeight / items.size else (maxWidth - if (lead != null) 118.dp else 0.dp) / items.size
         val high = maxHeight
-        val named = if (vertical) room >= 84.dp else room >= 84.dp && maxHeight >= 74.dp
-        val cells: @Composable (Modifier) -> Unit = { m -> items.forEachIndexed { i, it -> Cell(t, it, i, named, room, live, m) } }
+        val named = if (vertical) room >= 84.dp && maxWidth >= 84.dp else room >= 84.dp && maxHeight >= (if (pick == PickStyle.Pill || pick == PickStyle.Underline) 62.dp else 74.dp)
+        // Wide enough down the side for the name to stand next to its picture.
+        val rows = vertical && pick == PickStyle.Rows && maxWidth >= 130.dp
+        val cells: @Composable (Modifier) -> Unit = { m -> items.forEachIndexed { i, it -> Cell(t, it, i, named, room, live, m, rows, vertical) } }
         if (vertical) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(space)) { cells(Modifier.weight(1f).fillMaxWidth()) }
         else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(space), Alignment.CenterVertically) {
             if (lead != null) Box(Modifier.size(118.dp, high), Alignment.Center) { lead() }
@@ -71,7 +82,7 @@ internal fun ThemedRail(items: List<RailItem>, vertical: Boolean, modifier: Modi
 }
 
 @Composable
-private fun Cell(t: HelmTheme, item: RailItem, index: Int, named: Boolean, room: Dp, live: Boolean, modifier: Modifier) {
+private fun Cell(t: HelmTheme, item: RailItem, index: Int, named: Boolean, room: Dp, live: Boolean, modifier: Modifier, rows: Boolean = false, vertical: Boolean = false) {
     val c = t.colors
     val on = item.on
     val base = (if (live) modifier.tap(item.title, onClick = item.onClick) else modifier).semantics { selected = on; contentDescription = Words.tr(item.title) }
@@ -103,6 +114,40 @@ private fun Cell(t: HelmTheme, item: RailItem, index: Int, named: Boolean, room:
                 drawRoundRect(if (on) c.primary else Color.Black.copy(alpha = 0.55f), at, Size(w, 4 * density), CornerRadius(2 * density))
             }
             PickStyle.Softkey -> base.face(if (on) c.primary else c.surfaceHigh)
+            // A raised card with a line of light under the picture.
+            PickStyle.Underline -> base.then(if (on) Modifier.face(c.surfaceHigh) else Modifier).drawBehind {
+                if (!on) return@drawBehind
+                drawRect(Brush.radialGradient(listOf(c.primary.copy(alpha = 0.14f), Color.Transparent), Offset(size.width / 2, size.height * 0.4f), size.width * 0.5f))
+                drawRoundRect(c.primary, Offset(size.width / 2 - 20 * density, size.height - 6 * density), Size(40 * density, 4 * density), CornerRadius(2 * density))
+            }
+            PickStyle.Pill -> base.then(if (on) Modifier.face(c.primary, HelmShape(CornerStyle.Round, 99f)) else Modifier)
+            // A lamp behind the picture, and a stem of light at the edge.
+            PickStyle.Stem -> base.drawBehind {
+                if (!on) return@drawBehind
+                val o = Offset(size.width / 2, size.height / 2)
+                val r = size.minDimension * 0.62f
+                drawCircle(Brush.radialGradient(listOf(c.primary.copy(alpha = 0.34f), Color.Transparent), o, r), r, o)
+                if (vertical) drawRoundRect(c.primary, Offset(-2 * density, size.height * 0.26f), Size(4 * density, size.height * 0.48f), CornerRadius(2 * density))
+                else drawRoundRect(c.primary, Offset(size.width * 0.32f, size.height - 3 * density), Size(size.width * 0.36f, 4 * density), CornerRadius(2 * density))
+            }
+            PickStyle.Round -> base
+            PickStyle.Tile -> base.tileBody(t).then(if (on) Modifier.background(c.text, t.shape) else Modifier)
+            PickStyle.Rows -> base.drawBehind {
+                if (!on) drawRect(c.text.copy(alpha = 0.07f), Offset(8 * density, size.height - density), Size((size.width - 16 * density).coerceAtLeast(0f), density))
+                else {
+                    val way = listOf(c.primary.copy(alpha = 0.34f), c.primary.copy(alpha = 0.03f))
+                    drawRoundRect(if (vertical) Brush.horizontalGradient(way) else Brush.verticalGradient(way.reversed()), cornerRadius = CornerRadius(t.radius.coerceAtMost(12f) * density))
+                    if (vertical) drawRoundRect(c.primary, Offset(0f, size.height * 0.20f), Size(4 * density, size.height * 0.60f), CornerRadius(2 * density))
+                    else drawRoundRect(c.primary, Offset(size.width * 0.25f, size.height - 4 * density), Size(size.width * 0.50f, 4 * density), CornerRadius(2 * density))
+                }
+            }
+            PickStyle.Hair -> base.drawBehind {
+                if (!on) return@drawBehind
+                val fade = listOf(Color.Transparent, c.primary, lerp(c.primary, Color.White, 0.6f), c.primary, Color.Transparent)
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, c.primary.copy(alpha = 0.26f))))
+                drawRect(Brush.horizontalGradient(fade), Offset(0f, size.height - 3 * density), Size(size.width, 3 * density))
+                drawRect(Brush.horizontalGradient(fade), Offset(0f, 0f), Size(size.width, density), alpha = 0.6f)
+            }
             PickStyle.Block -> base.background(if (on) Color.White else t.look.blocks.getOrElse(index) { c.surfaceHigh })
             else -> base.background(if (on) c.text else Color.Transparent)
         },
@@ -114,9 +159,23 @@ private fun Cell(t: HelmTheme, item: RailItem, index: Int, named: Boolean, room:
             PickStyle.Word -> HText(item.title, t.title(if (room < 100.dp) 20.sp else 25.sp, if (on) c.primary else c.text), align = TextAlign.Center)
             PickStyle.Key -> Face(if (on) c.primary else c.text, if (on) c.primary else c.text, Modifier.padding(top = 8.dp), 32.dp)
             PickStyle.Softkey -> Face(if (on) c.onPrimary else c.text, if (on) c.onPrimary else c.text, size = 30.dp)
+            PickStyle.Underline -> Face(if (on) c.primary else c.text, if (on) c.primary else c.muted, Modifier.padding(bottom = 3.dp))
+            PickStyle.Pill -> Face(if (on) c.onPrimary else c.text, if (on) c.onPrimary else c.muted, size = 30.dp)
+            PickStyle.Stem, PickStyle.Hair -> Face(if (on) c.primary else c.text, if (on) c.primary else c.muted)
+            PickStyle.Tile -> Face(if (on) c.bg else c.text, if (on) c.bg else c.muted, size = 32.dp)
+            PickStyle.Round -> BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                val d = minOf(maxWidth, maxHeight) - 4.dp
+                Box(Modifier.size(d).face(if (on) c.primary else c.surfaceHigh, CircleShape), Alignment.Center) { HelmIcon(item.icon, if (on) c.onPrimary else c.text, d * 0.46f) }
+            }
+            PickStyle.Rows -> if (rows) Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                HelmIcon(item.icon, if (on) c.primary else c.muted, 30.dp)
+                val name = Words.tr(item.title)
+                Plain(if (t.type.capsLabels) name.uppercase() else name, t.body(20.sp, if (on) c.text else c.muted), Modifier.weight(1f))
+            } else Face(if (on) c.primary else c.text, if (on) c.text else c.muted)
             PickStyle.Block -> Face(if (on) Color.Black else Color.White, if (on) Color.Black else Color.White, size = 36.dp)
             else -> Face(if (on) c.bg else c.text, if (on) c.bg else c.text)
         }
-        if (item.badge) Spacer(Modifier.align(Alignment.TopCenter).padding(top = 9.dp).offset(x = if (t.look.pick == PickStyle.Word) 48.dp else 25.dp).size(14.dp).background(c.danger, CircleShape))
+        if (item.badge && rows) Spacer(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(14.dp).background(c.danger, CircleShape))
+        else if (item.badge) Spacer(Modifier.align(Alignment.TopCenter).padding(top = 9.dp).offset(x = if (t.look.pick == PickStyle.Word) 48.dp else 25.dp).size(14.dp).background(c.danger, CircleShape))
     }
 }
