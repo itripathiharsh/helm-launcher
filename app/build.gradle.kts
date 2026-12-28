@@ -13,9 +13,16 @@ val signing = Properties().apply { rootProject.file("signing.properties").takeIf
 // One configuration each: Gradle would otherwise keep only the newer of two versions of the same library.
 val robolectric8: Configuration by configurations.creating
 val robolectric15: Configuration by configurations.creating
+val voiceEngine: Configuration by configurations.creating
 val robolectricJars by tasks.registering(Copy::class) {
     from(robolectric8, robolectric15)
     into(layout.buildDirectory.dir("robolectric"))
+}
+
+/** Lays out the "Hey Helm" engine for voice/pack.sh. It is a download of its own and not part of the app. */
+tasks.register<Sync>("voiceEngine") {
+    from({ voiceEngine.map(::zipTree) }) { include("jni/**") }
+    into(layout.buildDirectory.dir("voice"))
 }
 
 android {
@@ -27,8 +34,9 @@ android {
         applicationId = "com.helm.launcher"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.5.0"
+        versionCode = 8
+        versionName = "2.6.0"
+        buildConfigField("String", "VOICE_FROM", "\"https://github.com/itripathiharsh/helm-launcher/releases/download/voice-1/\"")
     }
     if (!signing.isEmpty) signingConfigs.create("own") {
         storeFile = rootProject.file(signing.getProperty("storeFile"))
@@ -43,14 +51,19 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // The release, installed next to the real Helm, with "Hey Helm" from this PC: adb reverse tcp:8099 tcp:8099
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".trial"
+            matchingFallbacks += "release"
+            buildConfigField("String", "VOICE_FROM", "\"http://127.0.0.1:8099/\"")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
-    // The wake-word engine is large, so it travels compressed and is unpacked when Helm is installed.
-    packaging.jniLibs.useLegacyPackaging = true
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -80,8 +93,9 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.xz)
     // Finds "Hey Helm" in sound, on the unit itself. Comes from its makers' own release page: see settings.gradle.kts.
-    implementation("k2-fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
+    voiceEngine("k2-fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
 
     // Android 8.1 is what most head units really run; Android 15 is the newest we target closely.
     robolectric8("org.robolectric:android-all-instrumented:8.1.0-robolectric-4611349-i7") { isTransitive = false }
@@ -95,5 +109,5 @@ dependencies {
     debugImplementation(libs.compose.ui.test.manifest)
 }
 
-// Head units are all ARM. The emulator's versions of the wake-word engine would only make the download bigger.
-androidComponents { onVariants(selector().withBuildType("release")) { it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**") } }
+// Head units are all ARM.
+androidComponents { onVariants(selector().all()) { it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**") } }

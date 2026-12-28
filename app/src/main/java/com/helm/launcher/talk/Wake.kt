@@ -33,6 +33,7 @@ import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import java.io.File
 import kotlin.concurrent.thread
 
 /** Who may use the microphone right now. "Hey Helm" always steps aside for everything else. */
@@ -49,12 +50,12 @@ class Mic {
 }
 
 /** Finds "Hey Helm" in sound, on the unit itself. No recording is kept or sent. */
-class WakeWord(context: Context) {
-    private val spotter = KeywordSpotter(context.assets, KeywordSpotterConfig(
+class WakeWord(files: File) {
+    private val spotter = KeywordSpotter(KeywordSpotterConfig(
         FeatureConfig(RATE, 80, 0f),
-        OnlineModelConfig(transducer = OnlineTransducerModelConfig("wake/encoder.onnx", "wake/decoder.onnx", "wake/joiner.onnx"), tokens = "wake/tokens.txt", numThreads = 1, modelType = "zipformer2"),
+        OnlineModelConfig(transducer = OnlineTransducerModelConfig("$files/encoder.onnx", "$files/decoder.onnx", "$files/joiner.onnx"), tokens = "$files/tokens.txt", numThreads = 1, modelType = "zipformer2"),
         // How much it leans towards the words, and how sure it must be. Tried with 45 recordings in 5 voices and 12 minutes of other speech.
-        4, "wake/keywords.txt", 2f, 0.15f, 1,
+        4, "$files/keywords.txt", 2f, 0.15f, 1,
     ))
     private var stream = spotter.createStream("")
 
@@ -101,7 +102,7 @@ class WakeService : Service() {
         val prefs = getSharedPreferences("wake", MODE_PRIVATE)
         val tries = prefs.getInt("tries", 0)
         prefs.edit(commit = true) { putInt("tries", if (tries >= 3) 0 else tries + 1) }
-        val word = if (tries >= 3) null else runCatching { WakeWord(this).also { it.heard(FloatArray(WakeWord.RATE)); it.forget() } }.onFailure { Log.w("Helm", "Hey Helm could not start", it) }.getOrNull()
+        val word = if (tries >= 3) null else runCatching { WakeWord(graph.wakePack.open()).also { it.heard(FloatArray(WakeWord.RATE)); it.forget() } }.onFailure { Log.w("Helm", "Hey Helm could not start", it) }.getOrNull()
         prefs.edit { putInt("tries", 0) }
         if (word == null) return android.os.Handler(mainLooper).post { graph.store.update { it.copy(wake = false) }; graph.apps.toast("Hey Helm doesn't work on this unit") }.let { stopSelf() }
         while (alive) {
@@ -156,7 +157,7 @@ class WakeService : Service() {
         private const val CHANNEL = "wake"
 
         fun sync(context: Context) {
-            val on = context.graph.store.config.value.wake && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val on = context.graph.store.config.value.wake && context.graph.wakePack.state.value.ready && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             val i = Intent(context, WakeService::class.java)
             if (on) runCatching { ContextCompat.startForegroundService(context, i) } else context.stopService(i)
         }

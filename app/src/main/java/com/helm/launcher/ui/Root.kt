@@ -287,6 +287,8 @@ private sealed interface Popup {
     data object Tag : Popup
     data object Adapters : Popup
     data object Readout : Popup
+    data class Wake(val again: Boolean = false) : Popup
+    data object Update : Popup
     data class PickApp(val title: String, val only: List<AppInfo>?, val none: String?, val chosen: (HelmConfig) -> Set<String>, val multi: Boolean, val onPick: (String?) -> Unit) : Popup
 }
 
@@ -313,6 +315,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
     val apps by graph.apps.apps.collectAsStateWithLifecycle()
     val canUndo by graph.store.canUndo.collectAsStateWithLifecycle()
     val update = graph.updates.found.collectAsStateWithLifecycle()
+    val extra by graph.wakePack.state.collectAsStateWithLifecycle()
     val offline by graph.offline.state.collectAsStateWithLifecycle()
     val road = graph.roads.road.collectAsStateWithLifecycle()
     val health = graph.car.health.collectAsStateWithLifecycle()
@@ -378,17 +381,31 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
     LaunchedEffect(moving, config.onboarded, config.papers, config.tag, CarBook.startOfDay(minute.value)) {
         if (!moving && config.onboarded && (config.papers.isNotEmpty() || config.tag != null)) { delay(6000); graph.pilot.remind(System.currentTimeMillis()) }
     }
-    LaunchedEffect(update.value, moving) { update.value?.let { if (!moving && config.onboarded && graph.updates.firstSight(it)) graph.apps.toast("Helm ${it.version} is out. Get it in Settings, Setup.") } }
-    // Told about once, while parked with nothing else going on. It goes away by itself when the car moves.
+
+    // News waits until the car is parked and nothing else is going on, and comes one at a time. It goes away by itself when the car moves.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(talk != null) { if (talk != null) graph.wakePack.talked = true }
+    LaunchedEffect(extra.ready) { if (extra.ready && graph.wakePack.wanted) { graph.wakePack.wanted = false; host.withMic { graph.store.update { it.copy(wake = true) } } } }
     LaunchedEffect(moving, config.onboarded) {
-        if (moving && popup is Popup.Readout) popup = null
+        if (moving && (popup is Popup.Readout || popup is Popup.Wake || popup is Popup.Update)) popup = null
         if (moving || !config.onboarded) return@LaunchedEffect
         delay(10_000)
-        while (graph.readout.installed == false) {
+        while (true) {
             val quiet = screen == Screen.Home && popup == null && !editing && !desk.searching && graph.pilot.notice.value == null && !graph.pilot.crash.value && call.value == null &&
                 assistant.talk.value == null && trek.value is Trek.Idle && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-            if (quiet) { if (graph.readout.offerOnce(System.currentTimeMillis())) popup = Popup.Readout; return@LaunchedEffect }
+            if (quiet) {
+                val now = System.currentTimeMillis()
+                val pack = graph.wakePack
+                popup = when {
+                    update.value?.let { graph.updates.tell(it, now) } == true -> Popup.Update
+                    // Switched on, but the extra isn't here: Helm came from a version that still had it inside, or the setup from a backup.
+                    graph.store.config.value.wake && !pack.state.value.ready -> { graph.store.update { it.copy(wake = false) }; if (pack.fits) { pack.seen(); Popup.Wake(true) } else null }
+                    pack.offerOnce() -> Popup.Wake()
+                    graph.readout.offerOnce(now) -> Popup.Readout
+                    else -> null
+                }
+                if (popup != null) return@LaunchedEffect
+            }
             delay(20_000)
         }
     }
@@ -525,6 +542,8 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
                 }
                 override fun stopArea() = graph.offline.cancel()
                 override fun deleteArea() = graph.offline.delete()
+                override val wakeExtra get() = extra.takeIf { graph.wakePack.fits }
+                override fun getWake() { graph.wakePack.seen(); popup = Popup.Wake() }
                 override fun getUpdate() { update.value?.let { if (!graph.apps.start(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it.url)))) graph.apps.toast("This unit has no browser to download it with") } }
             }
 
@@ -571,7 +590,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
             }
             // Over everything else, because a ringing phone can't wait for the right screen.
             call.value?.takeIf { it.ringing || space != Space.Phone || covered }?.let { CallCard(cockpit, it, Modifier.align(androidx.compose.ui.Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) }
-            popup?.let { Popups(it, graph, host, cockpit, config, apps, editing, ::addTile, { popup = it }) }
+            popup?.let { if (it == Popup.Update) update.value?.let { u -> UpdateSheet(u.version, graph.updates.installed, settings::getUpdate) { popup = null } } else Popups(it, graph, host, cockpit, config, apps, editing, ::addTile, { popup = it }) }
             talk?.let {
                 BackHandler(onBack = assistant::close)
                 Box(inset) { TalkCard(it, { assistant.level.value }, !config.reduceMotion, assistant::enough, { cockpit.talk() }, assistant::pick, assistant::close) }
@@ -676,6 +695,8 @@ private fun Popups(
         Popup.Tag -> TagSheet(config.tag, { n -> graph.store.update { it.copy(tag = n) } }, close)
         Popup.Adapters -> AdapterSheet(remember { graph.car.paired() }, config.adapter, { a -> graph.store.update { it.copy(adapter = a) } }, host::openBluetooth, close)
         Popup.Readout -> ReadoutSheet(graph.readout::get, close)
+        is Popup.Wake -> WakeSheet(graph.wakePack.state.collectAsStateWithLifecycle().value, p.again, graph.wakePack::get, graph.wakePack::stop, close)
+        Popup.Update -> Unit
         Popup.Odometer -> OdoSheet(CarBook.odometer(config.odo, graph.trips.all()), { o -> graph.store.update { it.copy(odo = o) } }, close)
     }
 }

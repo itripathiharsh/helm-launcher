@@ -36,14 +36,19 @@ class Updates(context: Context, private val scope: CoroutineScope, private val w
         }
     }
 
-    /** True once for each new version, so the driver hears about it a single time. */
-    fun firstSight(u: Update): Boolean = (prefs.getString("told", null) != u.version).also { if (it) prefs.edit { putString("told", u.version) } }
+    /** True the first time a new version is seen, and after "Later" again once a week. */
+    fun tell(u: Update, now: Long): Boolean {
+        if (prefs.getString("told", null) == u.version && now - prefs.getLong("toldAt", 0L) in 0 until WEEK) return false
+        prefs.edit { putString("told", u.version); putLong("toldAt", now) }
+        return true
+    }
 
     companion object {
         private const val LATEST = "https://api.github.com/repos/itripathiharsh/helm-launcher/releases/latest"
         private const val HOME = "https://github.com/"
         private const val DAY = 86_400_000L
         private const val HOUR = 3_600_000L
+        private const val WEEK = 7 * DAY
 
         fun newer(release: String, installed: String): Update? = runCatching {
             val o = JSONObject(release)

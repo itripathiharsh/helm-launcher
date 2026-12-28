@@ -88,6 +88,7 @@ class WordsTest {
             "Asia/Kolkata", "Asia/Calcutta", "Track", "Could not save the trips",
             "Europe/Berlin", "Europe/Busingen", "Europe/Paris", "Europe/Zurich", "HelmButton", "ClickableViewAccessibility", "Could not show the Helm button",
             "Car adapter: 7", "Could not keep the speed limits", "Hey Helm could not start", "Hey Helm lost the microphone",
+            "Voice download: 7", "Answer 7", "Cut short", "Not downloaded", "Range", "Accept-Encoding", "UnsafeDynamicallyLoadedCode",
         )
     }
 }

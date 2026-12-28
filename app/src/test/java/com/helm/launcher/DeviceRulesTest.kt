@@ -41,12 +41,12 @@ class DeviceRulesTest {
      * This fails when somebody puts the original file back. See licenses/NOTICE-hey-helm.txt.
      */
     @Test fun wakeModelIsTheRepairedOne() {
-        val assets = org.robolectric.RuntimeEnvironment.getApplication().assets
-        val file = assets.open("wake/encoder.onnx").use { it.readBytes() }
+        val model = File("../voice/model").takeIf { it.isDirectory } ?: File("voice/model")
+        val file = File(model, "encoder.onnx").readBytes()
         assertEquals("687a86869e34ad1e828868354fa42830a71be713da93873b52cc254dc2a35c73", java.security.MessageDigest.getInstance("SHA-256").digest(file).joinToString("") { "%02x".format(it) })
         // The words to wait for are made of parts the model knows.
-        val known = assets.open("wake/tokens.txt").bufferedReader().readLines().map { it.substringBeforeLast(' ') }.toSet()
-        val words = assets.open("wake/keywords.txt").bufferedReader().readLines().filter { it.isNotBlank() }
+        val known = File(model, "tokens.txt").bufferedReader().readLines().map { it.substringBeforeLast(' ') }.toSet()
+        val words = File(model, "keywords.txt").bufferedReader().readLines().filter { it.isNotBlank() }
         assertTrue(words.isNotEmpty())
         words.forEach { l -> l.split(' ').filter { p -> p.first() !in "@:#" }.forEach { assertTrue(it, it in known) } }
     }

@@ -1,0 +1,181 @@
+package com.helm.launcher
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.helm.launcher.data.Language
+import com.helm.launcher.data.Words
+import com.helm.launcher.data.FormFactor
+import com.helm.launcher.system.Update
+import com.helm.launcher.system.Updates
+import com.helm.launcher.talk.Extra
+import com.helm.launcher.talk.Pack
+import com.helm.launcher.talk.WakePack
+import com.helm.launcher.theme.Themes
+import com.helm.launcher.ui.Access
+import com.helm.launcher.ui.SettingsActions
+import com.helm.launcher.ui.SettingsPage
+import com.helm.launcher.ui.SettingsScreen
+import com.helm.launcher.ui.UpdateSheet
+import com.helm.launcher.ui.WakeSheet
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
+
+/** The extra holds program code, so nothing but the exact file may ever be used, and a bad connection must not spoil it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [27], application = android.app.Application::class)
+class WakePackTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private val home = File(context.noBackupFilesDir, "voice")
+    private val names = listOf("libsherpa-onnx-jni.so", "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "keywords.txt")
+    private val inside = names.associateWith { Random(it.hashCode()).nextBytes(60_000) }
+
+    private fun packed(files: Map<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { o ->
+        ZipOutputStream(XZOutputStream(o, LZMA2Options(1))).use { z -> files.forEach { (n, b) -> z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } }
+    }.toByteArray()
+    private val good = packed(inside)
+    private fun pack(of: ByteArray = good) = Pack("p.zip.xz", of.size.toLong(), 400_000, MessageDigest.getInstance("SHA-256").digest(of).joinToString("") { "%02x".format(it) })
+
+    private val asked = java.util.Collections.synchronizedList(mutableListOf<String?>())
+    private var serve = good
+    /** Hangs up after this many bytes, like a hotspot that drops out. */
+    private var cutAfter = Int.MAX_VALUE
+    private var answer = 200
+    private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        createContext("/") { x ->
+            val range = x.requestHeaders.getFirst("Range"); asked += range
+            val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+            if (answer != 200) { x.sendResponseHeaders(answer, -1); x.close(); return@createContext }
+            val body = serve.copyOfRange(from, serve.size)
+            x.sendResponseHeaders(if (range == null) 200 else 206, body.size.toLong())
+            runCatching { x.responseBody.write(body, 0, minOf(body.size, cutAfter)); x.responseBody.flush() }
+            x.close()
+        }
+        start()
+    }
+    @After fun stop() { scope.cancel(); server.stop(0); home.deleteRecursively() }
+
+    private fun wake(p: Pack? = pack()) = WakePack(context, scope, "http://127.0.0.1:${server.address.port}/", p)
+    private fun WakePack.finish(): Extra { get(); repeat(1000) { if (!state.value.busy) return state.value; Thread.sleep(10) }; error("never ended") }
+    private fun there() = home.listFiles().orEmpty().map { it.name }
+
+    @Test fun itArrivesWholeAndStays() {
+        val w = wake()
+        assertFalse(w.state.value.ready)
+        assertEquals(true, w.finish().ready); assertTrue(w.wanted)
+        inside.forEach { (n, b) -> assertArrayEquals(n, b, File(home, "pack-1/$n").readBytes()) }
+        assertFalse("nobody may change the engine", File(home, "pack-1/${names[0]}").canWrite())
+        assertEquals("the download itself is cleaned up", listOf("pack-1"), there())
+        assertTrue("after a restart", wake().state.value.ready)
+        w.get(); assertEquals("never twice", 1, asked.size)
+    }
+
+    @Test fun aLostConnectionCarriesOnWhereItStopped() {
+        val w = wake(); cutAfter = 100_000
+        assertTrue(w.finish().trouble!!.startsWith("The download stopped")); assertFalse(w.state.value.ready)
+        cutAfter = Int.MAX_VALUE
+        assertTrue(wake().finish().ready)
+        assertEquals(listOf(null, "bytes=100000-"), asked.toList())
+    }
+
+    @Test fun anotherFileIsNeverUsed() {
+        serve = good.clone().also { it[good.size / 2] = (it[good.size / 2] + 1).toByte() }
+        val x = wake().finish()
+        assertFalse(x.ready); assertTrue(x.trouble!!.contains("one piece")); assertEquals(emptyList<String>(), there())
+        serve = good + ByteArray(5_000)
+        assertFalse("a longer one", wake().finish().ready || File(home, "p.zip.xz").length() > good.size)
+        serve = good
+        assertTrue("and it can be tried again", wake().finish().ready)
+    }
+
+    @Test fun oddThingsInThePackStayOut() {
+        serve = packed(inside + ("../evil.txt" to ByteArray(9)) + ("evil.txt" to ByteArray(9)))
+        assertTrue(wake(pack(serve)).finish().ready)
+        assertEquals(names.toSet(), File(home, "pack-1").list()!!.toSet()); assertFalse(File(home, "evil.txt").exists())
+        home.deleteRecursively()
+        serve = packed(inside - "joiner.onnx")
+        assertFalse(wake(pack(serve)).finish().ready); assertFalse(File(home, "pack-1").exists())
+    }
+
+    @Test fun troubleIsToldAndStopStops() {
+        answer = 404; assertTrue(wake().finish().trouble!!.startsWith("The download stopped"))
+        answer = 200
+        assertTrue(wake(Pack("p.zip.xz", good.size.toLong(), Long.MAX_VALUE / 2, "")).finish().trouble!!.contains("free space"))
+        val w = wake(); w.get(); w.stop(); Thread.sleep(200)
+        assertFalse(w.wanted); assertNull(w.state.value.part); assertNull(w.state.value.trouble)
+        wake(null).let { it.get(); assertFalse(it.fits); assertFalse(it.state.value.busy) }
+    }
+
+    @Test fun itIsOfferedOnceAfterTheMicrophoneWasUsed() {
+        val w = wake()
+        assertFalse(w.offerOnce()); w.talked = true
+        assertTrue(w.offerOnce()); assertFalse(w.offerOnce()); assertFalse(wake().also { it.talked = true }.offerOnce())
+    }
+
+    @Test fun thePublishedPacksAreTheOnesHelmKnows() {
+        assertEquals("https://github.com/itripathiharsh/helm-launcher/releases/download/voice-1/", BuildConfig.VOICE_FROM)
+        val dist = File("../dist/voice").takeIf { it.isDirectory } ?: File("dist/voice")
+        WakePack.PACKS.forEach { (abi, p) -> File(dist, p.file).takeIf { it.exists() }?.let { assertEquals(abi, p.bytes, it.length()); assertEquals(abi, p.sha256, WakePack.sum(it)) } }
+    }
+
+    @Test fun aNewHelmIsToldNowAndThenOnceAWeek() {
+        val day = 86_400_000L
+        val u = Updates(context, scope) { true }
+        val v = Update("9.0.0", "https://github.com/a")
+        assertTrue(u.tell(v, day)); assertFalse(u.tell(v, 2 * day)); assertFalse(u.tell(v, 7 * day)); assertTrue(u.tell(v, 8 * day)); assertFalse(u.tell(v, 9 * day))
+        assertTrue("another version", u.tell(Update("9.1.0", v.url), 9 * day))
+    }
+}
+
+class ExtraShots : Shots() {
+    @After fun english() = Words.use(Language.English)
+    private val access = Access(home = false, location = true, media = false, brightness = false, onTop = false, mediaBlocked = false)
+    private val stopped = Extra(trouble = "The download stopped. Check your internet connection and try again: it carries on from here.")
+
+    @Test @Config(qualifiers = "w800dp-h480dp-land-mdpi") fun small() {
+        Themes.all.forEachIndexed { i, t ->
+            if (i % 2 == 0) shot("extra-tiny-${t.id}", t) { WakeSheet(Extra(), false, {}, {}, {}) } else shot("extra-tiny-${t.id}", t) { UpdateSheet("2.7.0", "2.6.0", {}, {}) }
+        }
+        Words.use(Language.Hindi)
+        val a = Themes.byId("aurora")
+        shot("extra-hindi-offer", a) { WakeSheet(Extra(), false, {}, {}, {}) }
+        shot("extra-hindi-busy", a) { WakeSheet(Extra(part = 0.37f), false, {}, {}, {}) }
+        shot("extra-hindi-stopped", a) { WakeSheet(stopped, true, {}, {}, {}) }
+        shot("extra-hindi-update", a) { UpdateSheet("2.7.0", "2.6.0", {}, {}) }
+    }
+    @Test fun usual() {
+        val a = Themes.byId("aurora")
+        shot("extra-offer", a) { WakeSheet(Extra(), false, {}, {}, {}) }
+        shot("extra-busy", Themes.byId("monaco")) { WakeSheet(Extra(part = 0.37f), false, {}, {}, {}) }
+        shot("extra-unpacking", a) { WakeSheet(Extra(part = 1f), false, {}, {}, {}) }
+        shot("extra-stopped", Themes.byId("gazette")) { WakeSheet(stopped, true, {}, {}, {}) }
+        shot("extra-ready", a) { WakeSheet(Extra(ready = true), false, {}, {}, {}) }
+        shot("extra-update", a) { UpdateSheet("2.7.0", "2.6.0", {}, {}) }
+        listOf(Extra(), Extra(part = 0.37f), Extra(ready = true)).forEachIndexed { i, x ->
+            val s = object : SettingsActions by NoSettings { override val wakeExtra = x }
+            shot("extra-page-$i", a) { SettingsScreen(SettingsPage.Talk, {}, FakeCockpit.sample, FormFactor.Landscape, true, false, access, { it }, s) {} }
+        }
+    }
+}

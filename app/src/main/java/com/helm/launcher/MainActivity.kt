@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity(), Host {
         // A drive that has begun is counted to its end, or the parking spot would be wrong whenever another app is in front.
         lifecycleScope.launch { combine(g.store.config, g.nav.trek, g.trips.driving) { c, t, d -> c.backgroundTrip || t is Trek.Going || d != null && (c.autoPark || c.keepTrips) }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
         // Android only lets the microphone be switched on while Helm is on the screen. After that it may stay on.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { g.store.config.map { it.wake }.distinctUntilChanged().collect { WakeService.sync(this@MainActivity) } } }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { combine(g.store.config, g.wakePack.state) { c, x -> c.wake && x.ready }.distinctUntilChanged().collect { WakeService.sync(this@MainActivity) } } }
         startCarApps()
     }
 

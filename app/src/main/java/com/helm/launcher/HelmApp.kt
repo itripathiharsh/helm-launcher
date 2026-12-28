@@ -40,6 +40,7 @@ import com.helm.launcher.system.TripLog
 import com.helm.launcher.system.Updates
 import com.helm.launcher.system.WeatherRepo
 import com.helm.launcher.talk.Mic
+import com.helm.launcher.talk.WakePack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,6 +71,7 @@ class AppGraph(val app: Context) {
     val outside = OutsideNav(context, scope, apps, nextTurn)
     val trips = TripLog(context, scope, drive, store)
     val mic = Mic()
+    val wakePack = WakePack(context, scope)
     val roads = Roads(context, scope, store.config)
     val car = CarLink(context, scope, store.config, drive.awake).also { c -> apps.opening = { if (it == Readout.PKG) c.lent.value = true } }
     val readout = Readout(context, scope, apps)

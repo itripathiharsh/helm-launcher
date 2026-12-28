@@ -3,6 +3,7 @@ package com.helm.launcher.ui
 import com.helm.launcher.data.Words
 import com.helm.launcher.system.Health
 import com.helm.launcher.system.Update
+import com.helm.launcher.talk.Extra
 import com.helm.launcher.map.Offline
 import com.helm.launcher.data.Drive
 import com.helm.launcher.data.Language
@@ -97,6 +98,9 @@ interface SettingsActions {
     fun stopArea() = Unit
     fun deleteArea() = Unit
     fun getUpdate() = Unit
+    /** Whether the "Hey Helm" extra is here. Null when this unit can't run it. */
+    val wakeExtra: Extra? get() = Extra(ready = true)
+    fun getWake() = Unit
     /** Whether CarReadout is installed. Null when this unit can't run it. */
     val hasReadout: Boolean? get() = null
     /** Opens it, or tells about it when it isn't there yet. */
@@ -236,10 +240,15 @@ private fun Body(
             }
 
             SettingsPage.Talk -> {
-                Status("Microphone", if (!access.mic) "Needed so Helm can hear you" else if (config.wake) "Helm waits for \"Hey Helm\"" else "Helm listens only after you tap the microphone", access.mic, "Allow", a::requestMic)
-                ToggleRow("Hey Helm", "Say it in any app: Helm comes back to the front and listens. Say it in English, a little slowly.", config.wake && access.mic, onChange = a::wake)
-                if (config.wake) HText("The microphone stays on, and Android shows its sign for that. The sound never leaves this unit and nothing is kept.", t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
-                if (config.wake && !access.onTop) SettingRow("Helm can't come to the front yet", "Allow it to appear on top, or \"Hey Helm\" only works while Helm is on the screen.") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
+                val extra = a.wakeExtra
+                val wake = config.wake && extra?.ready == true
+                Status("Microphone", if (!access.mic) "Needed so Helm can hear you" else if (wake) "Helm waits for \"Hey Helm\"" else "Helm listens only after you tap the microphone", access.mic, "Allow", a::requestMic)
+                if (extra?.ready == true) ToggleRow("Hey Helm", "Say it in any app: Helm comes back to the front and listens. Say it in English, a little slowly.", wake && access.mic, onChange = a::wake)
+                else if (extra != null) SettingRow("Hey Helm", "Say it in any app: Helm comes back to the front and listens. Needs an extra download of ${extra.megabytes} MB, once.") {
+                    if (extra.busy) PillButton("${((extra.part ?: 0f) * 100).toInt()}%", onClick = a::getWake) else PillButton("Download", icon = Icon.Save, primary = true, onClick = a::getWake)
+                }
+                if (wake) HText("The microphone stays on, and Android shows its sign for that. The sound never leaves this unit and nothing is kept.", t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+                if (wake && !access.onTop) SettingRow("Helm can't come to the front yet", "Allow it to appear on top, or \"Hey Helm\" only works while Helm is on the screen.") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
                 SettingRow("Try it", "Tap the microphone in the menu bar on any screen, then say what you want") { PillButton("Talk", icon = Icon.Mic, primary = true, onClick = a::talk) }
                 SectionTitle("I speak")
                 ChoiceRow { Language.entries.forEach { l -> Choice(if (l == Language.Auto) "Same as the screen" else l.label, config.talkIn == l) { a.change { it.copy(talkIn = l) } } } }

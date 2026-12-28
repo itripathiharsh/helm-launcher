@@ -1,10 +1,10 @@
 # Installing Helm on your head unit
 
-You need `Helm-2.5.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Helm-2.6.0.apk` and a USB stick. It takes about five minutes with the car parked.
 
-**Coming from 2.1.0 or later?** Install 2.5.0 over it. Everything stays.
+**Coming from 2.1.0 or later?** Install 2.6.0 over it. Everything stays.
 
-**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.5.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.5.0, then tap **Load** on the same page.
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.6.0 over it, because Helm now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.6.0, then tap **Load** on the same page.
 
 ## 1. Install
 
@@ -34,7 +34,9 @@ Without this, the previous, play and next buttons still work, but Helm can't sho
 
 Tap **Turn on** next to *Voice*, then use the microphone in the menu bar. Settings > Voice lists what you can say and lets you choose Hindi or English.
 
-Helm listens only after you tap, unless you switch on **Hey Helm** on the same page. Then you can say "Hey Helm" in any app: Helm comes to the front and listens. It needs *Appear on top* to come forward.
+Helm listens only after you tap, unless you add **Hey Helm** on the same page. It is an extra download of 10 MB, so it needs the internet once, from a phone's hotspot for example. After that it works without. Then you can say "Hey Helm" in any app: Helm comes to the front and listens. It needs *Appear on top* to come forward.
+
+Did you use "Hey Helm" in 2.5.0 or older? It was part of the app then. After updating, Helm asks once if you want to download it again.
 The microphone stays on for that, and Android shows its sign. The sound is only checked on the unit and never kept.
 
 Helm can do everything Helm has a button for, and open any app, but it can't press buttons inside other apps.
@@ -83,7 +85,7 @@ Tap it to come back, hold it to talk, drag it where it doesn't bother you. Setti
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Helm-2.5.0.apk
+adb install -r Helm-2.6.0.apk
 ```
 
 ```powershell

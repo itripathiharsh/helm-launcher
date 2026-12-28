@@ -64,6 +64,7 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 | Destination | The chosen navigation app | When the driver sets one in Settings and starts a trip |
 | Nothing but the question itself | api.github.com | Once a day, to see if a newer Helm is out. Can be switched off |
 | Nothing but the question itself | api.github.com | When the driver taps *Get it* for CarReadout. The browser then downloads it from github.com |
+| Nothing but the question itself | github.com | When the driver taps *Download* for "Hey Helm". The file is only used if it is exactly the one this Helm was built for |
 | Position rounded to about 1 km | open-meteo.com | Only with weather switched on |
 
 Calls, messages, people, trips, car papers, the FASTag balance, car readings and recent places stay on the unit. The sound that "Hey Helm" listens to is checked on the unit and never kept. Trips and the parked car are also left out of Android's cloud backup. Messages are never written to storage.
@@ -94,7 +95,7 @@ Run your own copies or use a paid provider. The addresses are constants in `map/
 | The car reader only ever sends questions | Nothing in the car can be changed by mistake |
 | The volume the driver picks is the starting point. Muted stays muted | Helm only adds and takes away its own steps |
 
-## Scope of 2.5
+## Scope of 2.6
 
 **In:** home role, live map with search, routes and spoken turns, music with queue and player switching, calls and messages from any app,
 16 themes that also colour the map, 8 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
