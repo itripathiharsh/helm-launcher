@@ -63,7 +63,7 @@ internal fun ThemedCabin(c: Cabin, style: CabinStyle, modifier: Modifier) = BoxW
         CabinStyle.Islands -> Islands(c, maxWidth, maxHeight, bar)
         CabinStyle.Deck -> Deck(c, maxWidth, maxHeight, bar)
         CabinStyle.Flight -> Flight(c, maxWidth, maxHeight, bar)
-        in CabinStyle.Split..CabinStyle.Sidebar -> ModernCabin(c, style, maxWidth, maxHeight, bar)
+        in CabinStyle.Split..CabinStyle.Track -> ModernCabin(c, style, maxWidth, maxHeight, bar)
         else -> Columns(c, maxWidth, maxHeight, if (maxHeight < 560.dp || LocalHelm.current.look.pick == PickStyle.Word) Touch else 86.dp)
     }
 }
@@ -80,10 +80,10 @@ internal fun Speed(c: Cabin, modifier: Modifier) = PanelSpeed(c.k, modifier, res
 
 /** The map as a picture inside the theme's own frame. */
 @Composable
-internal fun FramedMap(c: Cabin, modifier: Modifier) {
+internal fun FramedMap(c: Cabin, modifier: Modifier, footEnd: Dp = 0.dp) {
     val t = LocalHelm.current
     val inset = when (t.tile) { TileStyle.Deck -> PaddingValues(11.dp); TileStyle.Paper -> PaddingValues(top = 9.dp, bottom = 2.dp); TileStyle.Hairline -> PaddingValues(vertical = 2.dp); else -> PaddingValues(if (t.tile > TileStyle.Framed) 0.dp else 3.dp) }
-    Box(modifier.tileBody(t, live = true).padding(inset).then(if (t.tile == TileStyle.Deck) Modifier.clip(t.smallShape) else if (t.tile > TileStyle.Framed) Modifier.clip(t.shape) else Modifier.clipToBounds())) { MapSpace(c.k, c.map, c.form, 0.dp, 0.dp, c.moving) }
+    Box(modifier.tileBody(t, live = true).padding(inset).then(if (t.tile == TileStyle.Deck) Modifier.clip(t.smallShape) else if (t.tile > TileStyle.Framed) Modifier.clip(t.shape) else Modifier.clipToBounds())) { MapSpace(c.k, c.map, c.form, 0.dp, 0.dp, c.moving, footEnd = footEnd) }
 }
 
 @Composable

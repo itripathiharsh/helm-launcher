@@ -37,14 +37,18 @@ internal class CarTop(val at: Offset, val high: Float, paint: Color) {
         moveTo(x(0.80f * s), y(0.345f)); cubicTo(x(0.76f * s), y(0.375f), x(0.70f * s), y(0.40f), x(0.67f * s), y(0.43f)); cubicTo(x(0.71f * s), y(0.52f), x(0.71f * s), y(0.62f), x(0.66f * s), y(0.71f))
         cubicTo(x(0.70f * s), y(0.75f), x(0.74f * s), y(0.78f), x(0.79f * s), y(0.805f)); cubicTo(x(0.86f * s), y(0.66f), x(0.86f * s), y(0.48f), x(0.80f * s), y(0.345f)); close()
     }
-    private val sides = listOf(side(1f), side(-1f))
+    internal val sides = listOf(side(1f), side(-1f))
     private fun mirror(s: Float) = Path().apply { moveTo(x(0.88f * s), y(0.345f)); cubicTo(x(0.98f * s), y(0.325f), x(1.13f * s), y(0.33f), x(1.15f * s), y(0.35f)); cubicTo(x(1.14f * s), y(0.368f), x(1.0f * s), y(0.372f), x(0.89f * s), y(0.372f)); close() }
-    private val mirrors = listOf(mirror(1f), mirror(-1f))
+    internal val mirrors = listOf(mirror(1f), mirror(-1f))
     private fun lamp(s: Float) = Path().apply { moveTo(x(0.42f * s), y(0.018f)); cubicTo(x(0.62f * s), y(0.028f), x(0.76f * s), y(0.055f), x(0.83f * s), y(0.105f)); cubicTo(x(0.72f * s), y(0.085f), x(0.56f * s), y(0.055f), x(0.42f * s), y(0.040f)); close() }
-    private val lamps = listOf(lamp(1f), lamp(-1f))
+    internal val lamps = listOf(lamp(1f), lamp(-1f))
     private fun tail(s: Float) = Path().apply { moveTo(x(0.40f * s), y(0.988f)); cubicTo(x(0.62f * s), y(0.985f), x(0.80f * s), y(0.965f), x(0.88f * s), y(0.915f)); cubicTo(x(0.78f * s), y(0.945f), x(0.60f * s), y(0.962f), x(0.40f * s), y(0.966f)); close() }
-    private val tails = listOf(tail(1f), tail(-1f))
-    private val creases = Path().apply { for (s in listOf(1f, -1f)) { moveTo(x(0.50f * s), y(0.05f)); cubicTo(x(0.58f * s), y(0.12f), x(0.62f * s), y(0.19f), x(0.66f * s), y(0.27f)) }; moveTo(x(-0.62f), y(0.905f)); cubicTo(x(-0.3f), y(0.925f), x(0.3f), y(0.925f), x(0.62f), y(0.905f)) }
+    internal val tails = listOf(tail(1f), tail(-1f))
+    internal val creases = Path().apply { for (s in listOf(1f, -1f)) { moveTo(x(0.50f * s), y(0.05f)); cubicTo(x(0.58f * s), y(0.12f), x(0.62f * s), y(0.19f), x(0.66f * s), y(0.27f)) }; moveTo(x(-0.62f), y(0.905f)); cubicTo(x(-0.3f), y(0.925f), x(0.3f), y(0.925f), x(0.62f), y(0.905f)) }
+
+    internal fun front() = front
+    internal fun roofLine() = roof
+    internal fun rearGlass() = rear
 
     private val bright = paint.luminance() > 0.35f
     private val dark = lerp(paint, Color.Black, if (bright) 0.42f else 0.55f)
@@ -78,6 +82,20 @@ internal class CarTop(val at: Offset, val high: Float, paint: Color) {
         lamps.forEach { drawPath(it, Color(0xFFF4FAFF)) }
         tails.forEach { drawPath(it, Color(0xFFFF3347)) }
     }
+}
+
+/** Only the lines of the same car, with its lamps lit. */
+internal fun CarTop.outline(d: DrawScope, line: Color, fill: Color, front: Color, back: Color) = with(d) {
+    val s = Stroke(high * 0.0075f, cap = StrokeCap.Round)
+    mirrors.forEach { drawPath(it, line.copy(alpha = 0.55f), style = s) }
+    drawPath(body, fill); drawPath(body, line, style = s)
+    drawPath(front(), line.copy(alpha = 0.10f)); drawPath(rearGlass(), line.copy(alpha = 0.10f))
+    for (p in listOf(front(), roofLine(), rearGlass())) drawPath(p, line.copy(alpha = 0.75f), style = s)
+    sides.forEach { drawPath(it, line.copy(alpha = 0.45f), style = Stroke(high * 0.005f)) }
+    drawPath(creases, line.copy(alpha = 0.35f), style = Stroke(high * 0.004f))
+    for ((k, a) in listOf(0.05f to 0.18f, 0.026f to 0.30f)) { lamps.forEach { drawPath(it, front.copy(alpha = a), style = Stroke(high * k, cap = StrokeCap.Round)) }; tails.forEach { drawPath(it, back.copy(alpha = a), style = Stroke(high * k, cap = StrokeCap.Round)) } }
+    lamps.forEach { drawPath(it, front); drawPath(it, front, style = Stroke(high * 0.012f, cap = StrokeCap.Round)) }
+    tails.forEach { drawPath(it, back); drawPath(it, back, style = Stroke(high * 0.012f, cap = StrokeCap.Round)) }
 }
 
 /** The same car seen from behind, for the dials that look down the road. [at] is the middle of the ground under it. */

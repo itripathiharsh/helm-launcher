@@ -6,7 +6,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.helm.launcher.theme.Themes.c
 
 /** A map in the theme's own dark tones. Only the route, the water and the parks need a colour of their own. */
-private fun HelmColors.night(id: String, route: Long, water: Long, park: Long, marker: Marker = Marker.Arrow): MapPalette {
+internal fun HelmColors.night(id: String, route: Long, water: Long, park: Long, marker: Marker = Marker.Arrow): MapPalette {
     val land = lerp(surface, Color.Black, 0.22f)
     fun up(k: Float) = lerp(land, lerp(surfaceHigh, muted, 0.55f), k)
     return MapPalette(
@@ -15,7 +15,7 @@ private fun HelmColors.night(id: String, route: Long, water: Long, park: Long, m
     )
 }
 
-private fun HelmColors.day(id: String, land: Long, route: Long, water: Long, park: Long, marker: Marker = Marker.Arrow): MapPalette {
+internal fun HelmColors.day(id: String, land: Long, route: Long, water: Long, park: Long, marker: Marker = Marker.Arrow): MapPalette {
     val l = Color(land)
     return MapPalette(
         id, l, Color(water), Color(park), lerp(l, outline, 0.30f), lerp(l, outline, 0.85f), Color.White, Color.White, lerp(Color.White, outline, 0.22f), lerp(Color.White, outline, 0.50f), lerp(l, muted, 0.28f),

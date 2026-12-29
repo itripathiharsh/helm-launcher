@@ -232,7 +232,7 @@ private fun DrawScope.paintHorizon(sun: Float, u: Float) {
 @Composable
 fun Modifier.tileBody(theme: HelmTheme, highlighted: Boolean = false, lift: Float = 1f, live: Boolean = false): Modifier {
     val deep = when (theme.tile) {
-        TileStyle.Bare, TileStyle.Neon, TileStyle.Paper, TileStyle.Bracket, TileStyle.Block, TileStyle.Framed, TileStyle.Plate, TileStyle.Aura, TileStyle.Speckle, TileStyle.Hairline -> 0f
+        TileStyle.Bare, TileStyle.Neon, TileStyle.Paper, TileStyle.Bracket, TileStyle.Block, TileStyle.Framed, TileStyle.Plate, TileStyle.Aura, TileStyle.Speckle, TileStyle.Hairline, TileStyle.Contour -> 0f
         // Seen through, a shadow would show as a grey edge inside the panel.
         TileStyle.Frost -> if (theme.colors.isLight) 6f else 0f
         TileStyle.Soft -> 10f

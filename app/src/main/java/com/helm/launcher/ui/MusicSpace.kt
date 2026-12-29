@@ -78,7 +78,7 @@ private fun Modifier.artLight(now: NowPlaying): Modifier {
     if (t.look.crisp || t.tile == TileStyle.Paper) return this
     return drawWithCache {
         // In the modern themes this is a card like the others, not the wall behind them.
-        val base = if (t.look.family == Family.Modern) c.surface else c.bg
+        val base = if (t.look.family == Family.Modern || t.look.family == Family.Premium) c.surface else c.bg
         val shade = Brush.verticalGradient(listOf(base.copy(alpha = if (c.isLight) 0.80f else 0.66f), base.copy(alpha = if (c.isLight) 0.90f else 0.88f)))
         onDrawBehind {
             if (glow != null) {

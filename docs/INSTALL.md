@@ -1,12 +1,12 @@
 # Installing Dashscape on your head unit
 
-You need `Dashscape-2.9.0.apk` and a USB stick. It takes about five minutes with the car parked.
+You need `Dashscape-2.10.0.apk` and a USB stick. It takes about five minutes with the car parked.
 
 **Looking for Helm?** Dashscape is Helm with a new name, since 2.9.0. It installs over Helm 2.1.0 or later as a normal update.
 
-**Coming from 2.1.0 or later?** Install 2.9.0 over it. Everything stays.
+**Coming from 2.1.0 or later?** Install 2.10.0 over it. Everything stays.
 
-**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.9.0 over it, because Dashscape now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.9.0, then tap **Load** on the same page.
+**Coming from Helm 1.0.0 or 2.0.0?** Android won't install 2.10.0 over it, because Dashscape now has its own signing key. In the old Helm open **Settings > Backup** and tap **Save**, uninstall it, install 2.10.0, then tap **Load** on the same page.
 
 ## 1. Install
 
@@ -67,7 +67,7 @@ Later is fine too: Settings > Setup shows the new version until you install it. 
 
 | What you see | What to do |
 |---|---|
-| "App blocked to protect your device" while installing | In some countries Google Play Protect stops every app from a file that can read notifications, which Dashscape needs for songs, calls and messages. Install `Dashscape-2.9.0-light.apk` instead: it leaves those out and keeps the rest. Leave Play Protect on. With a computer you can install the full Dashscape, see *From a computer* below |
+| "App blocked to protect your device" while installing | In some countries Google Play Protect stops every app from a file that can read notifications, which Dashscape needs for songs, calls and messages. Install `Dashscape-2.10.0-light.apk` instead: it leaves those out and keeps the rest. Leave Play Protect on. With a computer you can install the full Dashscape, see *From a computer* below |
 | "This unit didn't install the update" | Tap **Use the browser**, or install the new APK from a USB stick like the first time |
 | The factory launcher comes back after a restart | Set Dashscape as home again and wait 15 seconds before switching off. Some firmwares have their own launcher setting, often under Car settings or Factory settings. If yours forces its own launcher, use command 2 below |
 | It says "No GPS signal" | Check that the GPS antenna is plugged in and has a view of the sky. The first fix can take a few minutes |
@@ -95,7 +95,7 @@ Later is fine too: Settings > Setup shows the new version until you install it. 
 Some firmwares hide the screens above. If yours allows USB or Wi-Fi debugging, these do the same job:
 
 ```powershell
-adb install -r Dashscape-2.9.0.apk
+adb install -r Dashscape-2.10.0.apk
 ```
 
 ```powershell

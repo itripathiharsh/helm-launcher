@@ -76,7 +76,8 @@ internal fun ModernCabin(c: Cabin, style: CabinStyle, w: Dp, h: Dp, bar: Dp) {
         CabinStyle.Lounge -> Lounge(c, w, h, bar)
         CabinStyle.Tiles -> Tiles(c, w, h)
         CabinStyle.Panorama -> Panorama(c, w, h, bar)
-        else -> Sidebar(c, w, h)
+        CabinStyle.Sidebar -> Sidebar(c, w, h)
+        else -> ShowCabin(c, style, w, h, bar)
     }
 }
 
@@ -84,7 +85,7 @@ internal fun ModernCabin(c: Cabin, style: CabinStyle, w: Dp, h: Dp, bar: Dp) {
 
 /** Time on the left, weather on the right, on one line. */
 @Composable
-private fun TopLine(c: Cabin, modifier: Modifier = Modifier, size: Float = 30f) {
+internal fun TopLine(c: Cabin, modifier: Modifier = Modifier, size: Float = 30f) {
     val t = LocalHelm.current
     val sky = c.k.weather()?.takeIf { c.k.config.weatherEnabled }
     Row(modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -95,7 +96,7 @@ private fun TopLine(c: Cabin, modifier: Modifier = Modifier, size: Float = 30f) 
 
 /** A line of status across the whole screen: day and weather, the time in the middle, the journey at the end. */
 @Composable
-private fun Status(c: Cabin, high: Dp, modifier: Modifier = Modifier) {
+internal fun Status(c: Cabin, high: Dp, modifier: Modifier = Modifier) {
     val t = LocalHelm.current
     val sky = c.k.weather()?.takeIf { c.k.config.weatherEnabled }
     val (clock, date) = time(c.k)
@@ -116,7 +117,7 @@ private fun Status(c: Cabin, high: Dp, modifier: Modifier = Modifier) {
 
 /** The day at a glance: a large clock, the date, and the sky if it is known. */
 @Composable
-private fun TimeCard(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier, Alignment.CenterStart) {
+internal fun TimeCard(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier, Alignment.CenterStart) {
     val t = LocalHelm.current
     val sky = c.k.weather()?.takeIf { c.k.config.weatherEnabled }
     val (clock, date) = time(c.k)
@@ -134,23 +135,23 @@ private fun TimeCard(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier
 }
 
 @Composable
-private fun Stat(name: String, value: String, modifier: Modifier = Modifier, size: Int = 23) {
+internal fun Stat(name: String, value: String, modifier: Modifier = Modifier, size: Int = 23) {
     val t = LocalHelm.current
     Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Plain(value, t.title(size.sp), align = TextAlign.Center); HText(name, t.label(17.sp), align = TextAlign.Center) }
 }
 
-private fun Cabin.tripText(): String { val (d, u) = k.config.distance(k.trip().meters); return "$d ${Words.tr(u)}" }
-private fun Cabin.averageText() = "${Math.round(k.trip().averageMps * k.config.speedUnit.perMps)} ${Words.tr(k.config.speedUnit.label)}"
+internal fun Cabin.tripText(): String { val (d, u) = k.config.distance(k.trip().meters); return "$d ${Words.tr(u)}" }
+internal fun Cabin.averageText() = "${Math.round(k.trip().averageMps * k.config.speedUnit.perMps)} ${Words.tr(k.config.speedUnit.label)}"
 
 @Composable
-private fun Stats(c: Cabin, modifier: Modifier, height: Boolean = false, size: Int = 23) = Row(modifier, Arrangement.SpaceEvenly) {
+internal fun Stats(c: Cabin, modifier: Modifier, height: Boolean = false, size: Int = 23) = Row(modifier, Arrangement.SpaceEvenly) {
     Stat("Trip", c.tripText(), Modifier.weight(1f), size); Stat("Average", c.averageText(), Modifier.weight(1f), size)
     val up = c.k.drive().altitudeM
     if (height && up != null) Stat("Altitude", "${Math.round(up)} m", Modifier.weight(1f))
 }
 
 @Composable
-private fun Position(now: NowPlaying, modifier: Modifier = Modifier) {
+internal fun Position(now: NowPlaying, modifier: Modifier = Modifier) {
     val t = LocalHelm.current
     if (now.durationMs <= 0) return Spacer(modifier.height(10.dp))
     val tick = rememberTick(now)
@@ -211,7 +212,7 @@ internal fun Player(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier,
 
 /** What isn't on the page now: the song beside the map, the map beside the song. */
 @Composable
-private fun Second(c: Cabin, modifier: Modifier, pad: Dp = 16.dp) {
+internal fun Second(c: Cabin, modifier: Modifier, pad: Dp = 16.dp) {
     val t = LocalHelm.current
     val going by remember(c.k) { derivedStateOf { c.k.trek() is Trek.Going } }
     if (c.onMap || c.space != Space.Music && !going) return Player(c, modifier.tileBody(t).padding(pad))
@@ -231,7 +232,7 @@ private fun Second(c: Cabin, modifier: Modifier, pad: Dp = 16.dp) {
 
 /** Your car from above with the drive beside it. */
 @Composable
-private fun CarCard(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier, Alignment.Center) {
+internal fun CarCard(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier, Alignment.Center) {
     val t = LocalHelm.current
     val wide = maxWidth >= 300.dp
     val high = if (wide) maxHeight else maxHeight - 56.dp
@@ -254,7 +255,7 @@ internal object SpeedTrail {
 }
 
 @Composable
-private fun TrailCard(c: Cabin, modifier: Modifier) {
+internal fun TrailCard(c: Cabin, modifier: Modifier) {
     val t = LocalHelm.current
     val col = t.colors
     LaunchedEffect(c.k) { snapshotFlow { c.k.drive() }.collect { d -> d.speedMps?.let(SpeedTrail::add) } }
@@ -276,7 +277,7 @@ private fun TrailCard(c: Cabin, modifier: Modifier) {
 
 /** One tap to a place: home, work, and what a driver looks for on the way. */
 @Composable
-private fun GoTiles(c: Cabin, modifier: Modifier, count: Int, round: Boolean = false) = Row(modifier, Arrangement.spacedBy(if (round) 6.dp else LocalHelm.current.gap.dp), Alignment.CenterVertically) {
+internal fun GoTiles(c: Cabin, modifier: Modifier, count: Int, round: Boolean = false) = Row(modifier, Arrangement.spacedBy(if (round) 6.dp else LocalHelm.current.gap.dp), Alignment.CenterVertically) {
     val t = LocalHelm.current
     val places = c.k.config.places
     @Composable fun Go(icon: Icon, name: String, onClick: () -> Unit) {
@@ -293,7 +294,7 @@ private fun GoTiles(c: Cabin, modifier: Modifier, count: Int, round: Boolean = f
 
 /** Dial, time and song in one tall panel: what every arrangement comes down to on the lowest screens. */
 @Composable
-private fun Tall(c: Cabin, modifier: Modifier, framed: Boolean = true, clock: Boolean = true) {
+internal fun Tall(c: Cabin, modifier: Modifier, framed: Boolean = true, clock: Boolean = true) {
     val t = LocalHelm.current
     Column((if (framed) modifier.tileBody(t) else modifier).padding(if (framed) 12.dp else 0.dp), Arrangement.spacedBy(8.dp)) {
         if (clock) TopLine(c, Modifier.padding(horizontal = 4.dp))
@@ -302,7 +303,7 @@ private fun Tall(c: Cabin, modifier: Modifier, framed: Boolean = true, clock: Bo
     }
 }
 
-private val Cabin.allowed get() = k.drive().hasPermission
+internal val Cabin.allowed get() = k.drive().hasPermission
 
 // The arrangements.
 
@@ -310,10 +311,10 @@ private val Cabin.allowed get() = k.drive().hasPermission
 @Composable
 private fun Upright(c: Cabin, w: Dp, bar: Dp, style: CabinStyle) {
     val gap = LocalHelm.current.gap.dp
-    val open = style == CabinStyle.Halo || style == CabinStyle.Lounge
+    val open = style == CabinStyle.Halo || style == CabinStyle.Lounge || style == CabinStyle.Visor || style == CabinStyle.Track || style == CabinStyle.Atelier
     val t = LocalHelm.current
     Column(Modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
-        if (style == CabinStyle.Split || style == CabinStyle.Tiles) Status(c, 52.dp)
+        if (style == CabinStyle.Split || style == CabinStyle.Tiles || style == CabinStyle.Showroom || style == CabinStyle.Quarters || style == CabinStyle.Atelier) Status(c, 52.dp)
         if (style == CabinStyle.Panorama) ThemedRail(c.items, false, Modifier.fillMaxWidth().height(bar))
         Centre(c, Modifier.weight(1f).fillMaxWidth())
         if (c.panelled) Sides(c.left, Modifier.fillMaxWidth().height((w * 0.41f).coerceIn(230.dp, 350.dp)), gap,
@@ -346,7 +347,7 @@ private fun Split(c: Cabin, w: Dp, h: Dp, bar: Dp) {
 
 /** Fuel from the car's own computer, or the way still to go: the bar shows whichever is known. */
 @Composable
-private fun WayBar(c: Cabin) {
+internal fun WayBar(c: Cabin) {
     val t = LocalHelm.current
     val trek = c.k.trek() as? Trek.Going
     val fuel = c.k.health().fuelPercent
@@ -490,10 +491,10 @@ private fun Sonar(c: Cabin, w: Dp, h: Dp, bar: Dp) {
 }
 
 /** For text on a panel in the theme's second colour. */
-private fun HelmTheme.lit(): HelmTheme { val ink = readableOn(colors.secondary); return copy(colors = colors.copy(text = ink, muted = ink.copy(alpha = 0.86f), primary = ink)) }
+internal fun HelmTheme.lit(): HelmTheme { val ink = readableOn(colors.secondary); return copy(colors = colors.copy(text = ink, muted = ink.copy(alpha = 0.86f), primary = ink)) }
 
 /** For the one tile that is white among dark ones. */
-private fun HelmTheme.white() = copy(colors = colors.copy(bg = Color.White, surface = Color.White, surfaceHigh = Color(0xFFE9EAF1), primary = colors.secondary, text = Color(0xFF0D111C), muted = Color(0xFF4A5062)))
+internal fun HelmTheme.white() = copy(colors = colors.copy(bg = Color.White, surface = Color.White, surfaceHigh = Color(0xFFE9EAF1), primary = colors.secondary, text = Color(0xFF0D111C), muted = Color(0xFF4A5062)))
 
 @Composable
 private fun Bento(c: Cabin, w: Dp, h: Dp, bar: Dp) {
@@ -698,7 +699,7 @@ private fun Panorama(c: Cabin, w: Dp, h: Dp, bar: Dp) {
 
 /** A compass: the card turns, the car stays. Without a heading it rests on north, greyed out. */
 @Composable
-private fun Rose(heading: () -> Float?, modifier: Modifier) {
+internal fun Rose(heading: () -> Float?, modifier: Modifier) {
     val t = LocalHelm.current
     val c = t.colors
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(8)
@@ -755,7 +756,7 @@ private fun Sidebar(c: Cabin, w: Dp, h: Dp) {
 // The small picture in the gallery.
 
 @Composable
-private fun SketchPlayer(t: HelmTheme, modifier: Modifier, tall: Boolean) {
+internal fun SketchPlayer(t: HelmTheme, modifier: Modifier, tall: Boolean) {
     val c = t.colors
     val art = @Composable { m: Modifier -> Box(m.clip(t.smallShape).background(Brush.linearGradient(listOf(c.secondary, c.primary)))) }
     val play = @Composable { d: Dp -> Box(Modifier.size(d).face(c.primary, CircleShape), Alignment.Center) { HelmIcon(Icon.Pause, c.onPrimary, d * 0.5f) } }
@@ -796,7 +797,7 @@ internal fun ModernSketch(t: HelmTheme, w: Dp, speed: @Composable (Modifier) -> 
 }
 
 @Composable
-private fun SketchCar(t: HelmTheme, modifier: Modifier) = Spacer(modifier.drawWithCache {
+internal fun SketchCar(t: HelmTheme, modifier: Modifier) = Spacer(modifier.drawWithCache {
     val o = Offset(size.width / 2, size.height / 2)
     val car = CarTop(o, minOf(size.height * 0.94f, size.width * 1.9f), t.look.paint)
     onDrawBehind { pool(o, car.high * 0.5f, t.colors.secondary.copy(alpha = 0.6f), 1f); car.draw(this, false) }

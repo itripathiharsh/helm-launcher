@@ -106,7 +106,7 @@ private fun ThemedPreview(theme: HelmTheme, modifier: Modifier) = BoxWithConstra
     val speed = @Composable { m: Modifier -> Box(m) { SpeedGauge({ 72f }, 180, "km/h", 0, false) } }
     if (cabin >= CabinStyle.Split) {
         androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize().drawBehind { paintBackdrop(theme, 0f) })
-        return@BoxWithConstraints ModernSketch(theme, w, speed, sketch, rail)
+        return@BoxWithConstraints if (cabin >= CabinStyle.Visor) ShowSketch(theme, w, speed, sketch, rail) else ModernSketch(theme, w, speed, sketch, rail)
     }
     if (full) sketch(Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
@@ -173,7 +173,7 @@ fun ThemeGallery(chosen: String, themes: List<HelmTheme>, pins: List<String> = e
     val cols = (maxWidth / 270.dp).toInt().coerceIn(1, 4)
     // On a unit with few pixels the themes made for it come first.
     val small = LocalConfiguration.current.let { minOf(it.screenWidthDp, it.screenHeightDp) * it.densityDpi / 160 } < 540
-    val order = if (small) listOf(Family.Crisp, Family.Modern, Family.Signature, Family.Classic) else listOf(Family.Modern, Family.Signature, Family.Crisp, Family.Classic)
+    val order = if (small) listOf(Family.Crisp, Family.Premium, Family.Modern, Family.Signature, Family.Classic) else listOf(Family.Premium, Family.Modern, Family.Signature, Family.Crisp, Family.Classic)
     val groups = listOf("Pinned" to pins.mapNotNull { id -> themes.firstOrNull { it.id == id } }) + order.map { f -> f.title to themes.filter { it.look.family == f && it.id !in pins } }
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         groups.forEach { (title, some) ->

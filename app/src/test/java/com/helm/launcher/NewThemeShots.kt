@@ -65,6 +65,8 @@ class SignatureShots : NewThemeShots(Family.Signature)
 class CrispShots : NewThemeShots(Family.Crisp)
 class ModernShots : NewThemeShots(Family.Modern, 0, 2)
 class ModernShotsToo : NewThemeShots(Family.Modern, 1, 2)
+class PremiumShots : NewThemeShots(Family.Premium, 0, 2)
+class PremiumShotsToo : NewThemeShots(Family.Premium, 1, 2)
 
 class GalleryShots : Shots() {
     @Test @Config(qualifiers = "w1280dp-h2800dp-port-mdpi") fun gallery() = shot("new-gallery", Themes.byId("obsidian")) { Box(Modifier.fillMaxSize().padding(24.dp)) { ThemeGallery("monaco", Themes.all) {} } }

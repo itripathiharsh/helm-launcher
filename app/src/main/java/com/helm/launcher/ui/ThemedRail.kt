@@ -53,7 +53,13 @@ internal fun ThemedRail(items: List<RailItem>, vertical: Boolean, modifier: Modi
     val pick = t.look.pick
     val body = when (pick) {
         PickStyle.Word -> modifier.drawBehind { drawRect(c.text, Offset(0f, size.height - 1.5f * density), Size(size.width, 1.5f * density)) }
-        PickStyle.Block, PickStyle.Softkey, PickStyle.Round, PickStyle.Tile -> modifier
+        PickStyle.Block, PickStyle.Softkey, PickStyle.Round, PickStyle.Tile, PickStyle.Gear, PickStyle.Bare, PickStyle.Tab -> modifier
+        // Black from edge to edge.
+        PickStyle.Flush -> modifier.drawBehind { drawRect(Color(0xFF050506)); if (!vertical) drawRect(Color.White.copy(alpha = 0.08f), size = Size(size.width, density)) }
+        PickStyle.Float, PickStyle.Tint -> modifier.tileBody(t.copy(radius = 99f)).padding(horizontal = if (vertical) 4.dp else 18.dp, vertical = if (vertical) 18.dp else 2.dp)
+        PickStyle.Dock -> modifier.tileBody(t.copy(radius = 34f)).padding(horizontal = 14.dp, vertical = 4.dp)
+        PickStyle.Soft -> modifier.tileBody(t.copy(radius = 28f)).padding(horizontal = 8.dp, vertical = 6.dp)
+        PickStyle.Ring -> modifier.tileBody(t).padding(4.dp)
         PickStyle.Pill -> modifier.tileBody(t.copy(radius = 99f)).padding(if (vertical) 8.dp else 7.dp)
         PickStyle.Stem, PickStyle.Rows, PickStyle.Underline -> modifier.tileBody(t).then(if (vertical) Modifier.padding(horizontal = 6.dp) else Modifier.padding(6.dp))
         // Only a line of metal under it.
@@ -65,14 +71,15 @@ internal fun ThemedRail(items: List<RailItem>, vertical: Boolean, modifier: Modi
         PickStyle.Invert -> modifier.tileBody(t).padding(4.dp)
         else -> modifier.tileBody(t).padding(horizontal = 10.dp)
     }
-    val space = when (pick) { PickStyle.Block -> 4.dp; PickStyle.Softkey -> 6.dp; PickStyle.Key -> 5.dp; PickStyle.Tile, PickStyle.Round -> 8.dp; PickStyle.Pill, PickStyle.Underline -> 2.dp; else -> 0.dp }
+    val space = when (pick) { PickStyle.Block -> 4.dp; PickStyle.Softkey -> 6.dp; PickStyle.Key -> 5.dp; PickStyle.Tile, PickStyle.Round -> 8.dp; PickStyle.Pill, PickStyle.Underline, PickStyle.Soft -> 2.dp; PickStyle.Tab -> 6.dp; else -> 0.dp }
     BoxWithConstraints(body) {
         val room = if (vertical) maxHeight / items.size else (maxWidth - if (lead != null) 118.dp else 0.dp) / items.size
         val high = maxHeight
-        val named = if (vertical) room >= 84.dp && maxWidth >= 84.dp else room >= 84.dp && maxHeight >= (if (pick == PickStyle.Pill || pick == PickStyle.Underline) 62.dp else 74.dp)
+        val named = if (vertical) room >= 84.dp && maxWidth >= 84.dp else room >= 84.dp && maxHeight >= (if (pick == PickStyle.Pill || pick == PickStyle.Underline || pick == PickStyle.Soft) 62.dp else 74.dp)
         // Wide enough down the side for the name to stand next to its picture.
+        val words = named && pick != PickStyle.Gear && pick != PickStyle.Ring
         val rows = vertical && pick == PickStyle.Rows && maxWidth >= 130.dp
-        val cells: @Composable (Modifier) -> Unit = { m -> items.forEachIndexed { i, it -> Cell(t, it, i, named, room, live, m, rows, vertical) } }
+        val cells: @Composable (Modifier) -> Unit = { m -> items.forEachIndexed { i, it -> Cell(t, it, i, words, room, live, m, rows, vertical) } }
         if (vertical) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(space)) { cells(Modifier.weight(1f).fillMaxWidth()) }
         else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(space), Alignment.CenterVertically) {
             if (lead != null) Box(Modifier.size(118.dp, high), Alignment.Center) { lead() }
@@ -148,6 +155,35 @@ private fun Cell(t: HelmTheme, item: RailItem, index: Int, named: Boolean, room:
                 drawRect(Brush.horizontalGradient(fade), Offset(0f, size.height - 3 * density), Size(size.width, 3 * density))
                 drawRect(Brush.horizontalGradient(fade), Offset(0f, 0f), Size(size.width, density), alpha = 0.6f)
             }
+            // The chosen place sits in a dark square, as the gear does on an instrument panel.
+            PickStyle.Gear -> base.drawBehind {
+                if (!on) return@drawBehind
+                val d = minOf(size.width, size.height) * 0.80f
+                drawRoundRect(lerp(c.surfaceHigh, Color.White, 0.05f), Offset((size.width - d) / 2, (size.height - d) / 2), Size(d, d), CornerRadius(d * 0.26f))
+            }
+            PickStyle.Bare -> base
+            // Cut into the edge of the panel next to it.
+            PickStyle.Tab -> base.drawBehind {
+                if (!on) return@drawBehind
+                val r = CornerRadius(16 * density)
+                if (vertical) { drawRoundRect(c.surfaceHigh, Offset(8 * density, 0f), Size(size.width - 8 * density, size.height), r); drawRect(c.surfaceHigh, Offset(size.width / 2, 0f), Size(size.width / 2, size.height)) }
+                else drawRoundRect(c.surfaceHigh, Offset(4 * density, 2 * density), Size(size.width - 8 * density, size.height - 4 * density), r)
+            }
+            PickStyle.Flush -> base.drawBehind {
+                if (!on) return@drawBehind
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, c.primary.copy(alpha = 0.20f))))
+                if (vertical) drawRect(c.primary, Offset(0f, size.height * 0.2f), Size(4 * density, size.height * 0.6f))
+                else drawRoundRect(c.primary, Offset(size.width / 2 - 30 * density, size.height - 5 * density), Size(60 * density, 5 * density), CornerRadius(2 * density))
+            }
+            PickStyle.Dock, PickStyle.Float -> base
+            PickStyle.Tint -> base.drawBehind {
+                if (!on) return@drawBehind
+                val own = t.look.blocks.getOrElse(index) { c.primary }
+                val d = minOf(size.width, size.height) * 0.84f
+                drawRoundRect(own.copy(alpha = 0.20f), Offset((size.width - d * 1.25f) / 2, (size.height - d) / 2), Size(d * 1.25f, d), CornerRadius(d / 2))
+            }
+            PickStyle.Soft -> base.then(if (on) Modifier.background(lerp(c.surface, c.primary, if (c.isLight) 0.11f else 0.22f), HelmShape(CornerStyle.Round, 20f)) else Modifier)
+            PickStyle.Ring -> base
             PickStyle.Block -> base.background(if (on) Color.White else t.look.blocks.getOrElse(index) { c.surfaceHigh })
             else -> base.background(if (on) c.text else Color.Transparent)
         },
@@ -166,6 +202,23 @@ private fun Cell(t: HelmTheme, item: RailItem, index: Int, named: Boolean, room:
             PickStyle.Round -> BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
                 val d = minOf(maxWidth, maxHeight) - 4.dp
                 Box(Modifier.size(d).face(if (on) c.primary else c.surfaceHigh, CircleShape), Alignment.Center) { HelmIcon(item.icon, if (on) c.onPrimary else c.text, d * 0.46f) }
+            }
+            PickStyle.Gear -> Face(if (on) c.text else c.muted, c.text, size = 32.dp)
+            PickStyle.Bare -> Face(if (on) c.primary else c.muted, if (on) c.primary else c.muted, size = if (on) 38.dp else 34.dp)
+            PickStyle.Tab -> Face(c.text, if (on) c.text else c.muted)
+            PickStyle.Flush -> Face(if (on) c.primary else Color.White, if (on) c.primary else Color(0xFFB9BCC4))
+            PickStyle.Dock -> Face(if (on) c.primary else c.text, if (on) c.primary else c.text, size = 32.dp)
+            // In the colour of the route, the one warm thing on the screen.
+            PickStyle.Float -> Face(if (on) t.map.route else c.text, if (on) t.map.route else c.muted, size = 32.dp)
+            PickStyle.Tint -> { val own = t.look.blocks.getOrElse(index) { c.primary }; Face(own, if (on) own else c.muted, size = 32.dp) }
+            PickStyle.Soft -> Face(if (on) c.primary else c.text, if (on) c.primary else c.muted, size = 31.dp)
+            PickStyle.Ring -> BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                val d = minOf(maxWidth, maxHeight) - 14.dp
+                Box(Modifier.size(d).drawBehind {
+                    val r = size.minDimension / 2 - 1.5f * density
+                    if (on) { drawCircle(c.primary.copy(alpha = 0.16f), r); drawCircle(c.primary.copy(alpha = 0.25f), r, style = Stroke(7 * density)) }
+                    drawCircle(if (on) c.primary else lerp(c.outline, c.text, 0.10f), r, style = Stroke((if (on) 2.6f else 1.6f) * density))
+                }, Alignment.Center) { HelmIcon(item.icon, if (on) c.primary else c.text, d * 0.44f) }
             }
             PickStyle.Rows -> if (rows) Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 HelmIcon(item.icon, if (on) c.primary else c.muted, 30.dp)

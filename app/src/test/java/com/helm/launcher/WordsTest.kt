@@ -79,8 +79,8 @@ class WordsTest {
     private companion object {
         /** Theme names, date patterns, log lines and notes to the compiler. */
         val NOT_SHOWN = setOf(
-            "Apex", "Altitude", "CarReadout", "Cassette", "Gazette", "Matrix", "Monaco", "Neon City", "Quartz", "Signal", "Dune", "Heritage", "Nocturne", "Obsidian", "Porcelain", "Titanium", "Afterglow", "Capsule", "Cobalt", "Copperline", "Eclipse", "Graphite", "Harbour", "Meadow", "Midnight", "Mosaic", "Orchid", "Skyline", "Sonar", "Voltage", "Dashscape", "Dashscape 7",
-            "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Dashscape-launcher/2.9 (Android)", "HelmCurtain", "HelmSpeed", "NewApi", "MissingPermission", "Deprecated in Java",
+            "Apex", "Altitude", "CarReadout", "Cassette", "Gazette", "Matrix", "Monaco", "Neon City", "Quartz", "Signal", "Dune", "Heritage", "Nocturne", "Obsidian", "Porcelain", "Titanium", "Afterglow", "Capsule", "Cobalt", "Copperline", "Eclipse", "Graphite", "Harbour", "Meadow", "Midnight", "Mosaic", "Orchid", "Skyline", "Sonar", "Voltage", "Viridian", "Riviera", "Alabaster", "Bullion", "Fjord", "Parade", "Pulse", "Vector", "Lagoon", "Breeze", "Corsa", "Dashscape", "Dashscape 7",
+            "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Dashscape-launcher/2.10 (Android)", "HelmCurtain", "HelmSpeed", "NewApi", "MissingPermission", "Deprecated in Java",
             "Widget setup has no result contract", "Could not replace 7", "Could not save settings", "Could not cover the player", "Could not save the played songs", "Could not note the last song",
             "Request failed: 7", "Weather unavailable: 7", "Bad length", "Bad varint", "Bad wire type",
             // Said, not shown, and Navigator holds both languages.

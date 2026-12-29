@@ -172,6 +172,11 @@ internal fun CacheDrawScope.newTile(theme: HelmTheme, highlighted: Boolean): Dra
                 if (highlighted) drawOutline(o, c.primary, style = Stroke(3f * px))
             }
         }
+        // Flat, with one clear thin line around it.
+        TileStyle.Contour -> {
+            val rim = lerp(c.outline, c.text, 0.12f)
+            painting { drawOutline(o, c.surface.copy(alpha = a)); drawOutline(o, if (highlighted) c.primary else rim, style = Stroke((if (highlighted) 3f else 1.3f) * px)) }
+        }
         TileStyle.Block -> painting { drawRect(c.surface.copy(alpha = a)); if (highlighted) crispFrame(c.primary, crispPx(4f)) }
         else -> painting { drawRect(c.surface.copy(alpha = a)); crispFrame(if (highlighted) c.primary else c.outline, crispPx(if (highlighted) 4f else 2f)) }
     }
@@ -318,6 +323,49 @@ internal fun DrawScope.paintNewBackdrop(theme: HelmTheme, u: Float) {
             drawRect(Brush.verticalGradient(0f to lerp(c.bg, Color.Black, 0.25f), 0.62f to c.bg, 1f to lerp(c.bg, c.surfaceHigh, 0.55f)))
             drawRect(Brush.radialGradient(listOf(lerp(c.primary, c.secondary, 0.4f).copy(alpha = 0.22f), Color.Transparent), Offset(w * 0.5f, h * 1.05f), w * 0.55f))
             drawRect(Brush.radialGradient(listOf(c.text.copy(alpha = 0.05f), Color.Transparent), Offset(w * 0.5f, -h * 0.1f), w * 0.5f))
+        }
+        // Broad ribs that fan out from one corner, each lit along one edge.
+        BackdropStyle.Fins -> {
+            val o = Offset(-w * 0.10f, h * 1.55f)
+            val step = 46f * u
+            var r = h * 0.55f
+            while (r < w * 1.6f) {
+                drawCircle(lerp(c.bg, Color.Black, 0.40f), r, o, style = Stroke(step * 0.5f))
+                drawCircle(lerp(c.bg, c.surfaceHigh, 0.75f), r - step * 0.42f, o, style = Stroke(step * 0.30f))
+                drawCircle(lerp(c.surfaceHigh, c.text, 0.10f), r - step * 0.56f, o, style = Stroke(1.4f * u))
+                r += step
+            }
+            drawRect(Brush.radialGradient(listOf(c.bg.copy(alpha = 0.05f), c.bg.copy(alpha = 0.80f)), Offset(w * 0.75f, h * 0.15f), max(w, h) * 0.75f))
+        }
+        // Sheets of thin cloth, one over the other.
+        BackdropStyle.Silk -> {
+            drawRect(Brush.linearGradient(listOf(lerp(c.bg, Color.White, if (c.isLight) 0.75f else 0.05f), c.bg), Offset.Zero, Offset(w, h)))
+            for (i in 0..6) {
+                val y = h * (0.02f + i * 0.13f)
+                val p = Path().apply {
+                    moveTo(0f, y + h * 0.10f)
+                    cubicTo(w * 0.18f, y - h * (0.16f - i * 0.02f), w * 0.34f, y + h * 0.34f, w * 0.55f, y + h * 0.06f)
+                    cubicTo(w * 0.72f, y - h * 0.16f, w * 0.86f, y + h * (0.30f + i * 0.02f), w, y - h * 0.02f)
+                    lineTo(w, y + h * 0.30f); cubicTo(w * 0.80f, y + h * 0.52f, w * 0.62f, y + h * 0.10f, w * 0.42f, y + h * 0.36f); cubicTo(w * 0.26f, y + h * 0.54f, w * 0.12f, y + h * 0.18f, 0f, y + h * 0.34f); close()
+                }
+                val deep = lerp(c.secondary, c.bg, 0.35f)
+                drawPath(p, Brush.linearGradient(listOf(deep.copy(alpha = 0.26f), Color.White.copy(alpha = if (c.isLight) 0.34f else 0.04f), deep.copy(alpha = 0.16f)), Offset(0f, y), Offset(w, y + h * 0.4f)))
+                drawPath(p, Color.White.copy(alpha = if (c.isLight) 0.55f else 0.06f), style = Stroke(1.2f * u))
+            }
+        }
+        BackdropStyle.Peaks -> {
+            drawRect(Brush.verticalGradient(0f to lerp(c.bg, Color.White, if (c.isLight) 0.85f else 0.06f), 1f to c.bg))
+            val rnd = kotlin.random.Random(9)
+            for (i in 0..2) {
+                val base = h * (0.80f + i * 0.08f)
+                val p = Path().apply {
+                    moveTo(0f, h); lineTo(0f, base)
+                    var x = 0f
+                    while (x < w) { val s = w * (0.05f + rnd.nextFloat() * 0.07f); val up = h * (0.05f + rnd.nextFloat() * 0.13f) * (1f - i * 0.22f); lineTo(x + s, base - up); lineTo(x + s * 1.35f, base - up * 0.72f); x += s * 2f; lineTo(x, base - h * 0.01f) }
+                    lineTo(w, h); close()
+                }
+                drawPath(p, Brush.verticalGradient(listOf(lerp(c.bg, c.muted, 0.10f + i * 0.05f), lerp(c.bg, Color.White, if (c.isLight) 0.5f else 0f)), base - h * 0.18f, base + h * 0.12f))
+            }
         }
         BackdropStyle.Paper -> {
             val rnd = kotlin.random.Random(11)

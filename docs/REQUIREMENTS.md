@@ -99,7 +99,7 @@ Run your own copies or use a paid provider. The addresses are constants in `map/
 ## Scope of 2.6
 
 **In:** home role, live map with search, routes and spoken turns, music with queue and player switching, calls and messages from any app,
-30 themes that also colour the map, 22 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
+41 themes that also colour the map, 33 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
 12 widgets including Android widgets, menu bar on either side, app drawer, driver side, media control, next-turn card,
 GPS speed and trip, weather, parked-car saver, backup and restore, start apps on boot, setup assistant,
 most played songs, route choice, stops, toll-free routes, saved map areas, update notice, English and Hindi,

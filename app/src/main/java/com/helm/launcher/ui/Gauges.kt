@@ -130,15 +130,15 @@ fun SpeedLater(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun Readout(digits: Int?, unit: String, size: Dp, limit: Int, over: Boolean, resting: Boolean = false) {
+internal fun Readout(digits: Int?, unit: String, size: Dp, limit: Int, over: Boolean, resting: Boolean = false, ink: Brush? = null, note: Color? = null) {
     val t = LocalHelm.current
     Column(verticalArrangement = Arrangement.spacedBy(size * 0.05f), horizontalAlignment = Alignment.CenterHorizontally) {
-        HText(digits?.toString() ?: "–", t.number(size.value.coerceAtLeast(28f).sp, if (over) t.colors.danger else t.colors.text))
+        HText(digits?.toString() ?: "–", t.number(size.value.coerceAtLeast(28f).sp, if (over) t.colors.danger else t.colors.text).let { if (ink != null && !over) it.copy(brush = ink) else it })
         when {
             digits == null && !resting -> Label("No GPS signal")
             // A filled badge as well as a colour change, so the warning doesn't rely on seeing red.
             over -> Box(Modifier.background(t.colors.danger, t.smallShape).padding(horizontal = 14.dp, vertical = 3.dp)) { HText("Limit $limit", t.body(19.sp, readableOn(t.colors.danger))) }
-            else -> HText(unit, t.body((size.value * 0.19f).coerceIn(18f, 26f).sp, t.colors.muted))
+            else -> HText(unit, t.body((size.value * 0.19f).coerceIn(18f, 26f).sp, note ?: t.colors.muted))
         }
     }
 }

@@ -54,11 +54,12 @@ internal val LocalFlip = staticCompositionLocalOf { false }
 /** These are round, so they need as much height as width. */
 internal val roundDials = setOf(
     GaugeStyle.Sweep, GaugeStyle.Road, GaugeStyle.Crescent, GaugeStyle.Halo, GaugeStyle.Sonar, GaugeStyle.Wing, GaugeStyle.Burst, GaugeStyle.Orb, GaugeStyle.Knob, GaugeStyle.Diamond, GaugeStyle.Dashes, GaugeStyle.Leaves,
+    GaugeStyle.Cockpit, GaugeStyle.Pulse, GaugeStyle.Smile, GaugeStyle.Corsa,
 )
 
 /** Goes round and round, faster with speed, and only while the car moves. About 25 pictures a second: enough for a road, easy on a weak unit. */
 @Composable
-private fun roll(on: Boolean, rate: () -> Float): State<Float> {
+internal fun roll(on: Boolean, rate: () -> Float): State<Float> {
     val now by rememberUpdatedState(rate)
     if (!on || !LocalMotion.current) return remember { mutableFloatStateOf(0f) }
     return produceState(0f) {
@@ -70,6 +71,7 @@ private fun roll(on: Boolean, rate: () -> Float): State<Float> {
 /** The instruments of the modern themes. */
 @Composable
 internal fun ModernGauge(style: GaugeStyle, s: Speed, w: Dp, h: Dp) {
+    if (style >= GaugeStyle.Cockpit) return ShowGauge(style, s, w, h)
     val t = LocalHelm.current
     val c = t.colors
     val side = min(w, h)
@@ -110,10 +112,10 @@ internal fun ModernGauge(style: GaugeStyle, s: Speed, w: Dp, h: Dp) {
     }
 }
 
-private fun HelmTheme.groove() = if (colors.isLight) lerp(colors.surfaceHigh, colors.outline, 0.6f) else lerp(colors.surfaceHigh, colors.outline, 0.30f)
+internal fun HelmTheme.groove() = if (colors.isLight) lerp(colors.surfaceHigh, colors.outline, 0.6f) else lerp(colors.surfaceHigh, colors.outline, 0.30f)
 
 /** From the second colour to the first, along an arc that starts at zero degrees. */
-private fun along(s: Speed, t: HelmTheme, o: Offset, sweep: Float) =
+internal fun along(s: Speed, t: HelmTheme, o: Offset, sweep: Float) =
     if (s.over) Brush.sweepGradient(0f to s.accent, 1f to s.accent, center = o) else Brush.sweepGradient(0f to t.colors.secondary, (sweep / 360f).coerceAtMost(0.98f) to s.accent, 0.99f to s.accent, 1f to t.colors.secondary, center = o)
 
 private fun CacheDrawScope.beam(t: HelmTheme, s: Speed): DrawResult {

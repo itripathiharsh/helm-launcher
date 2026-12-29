@@ -31,6 +31,8 @@ enum class GaugeStyle(val title: String) {
     Tourer("Grand tourer"), Tube("Neon tube"), Ruler("Sliding ruler"), Meter("Meter needle"), Tape("Flight tape"), Stack("Big blocks"), Dots("LED dots"), Lcd("LCD digits"),
     Beam("Level line"), Sweep("Broad sweep"), Road("Open road"), Crescent("Crescent"), Halo("Twin halo"), Sonar("Car with waves"), Tank("Filling tile"), Wing("Side wing"),
     Burst("Sunburst"), Orb("Glowing orb"), Knob("Riding knob"), Diamond("Diamond needle"), Dashes("Fine dashes"), Leaves("Stepped sweep"),
+    Cockpit("Open arc with car"), Nose("Car and fine marks"), Bonnet("Car and slim line"), Garage("Car and light bar"), Flank("Car from the side"), Marquee("Big number and car"),
+    Pulse("Thick ring, outlined car"), Smile("Low arc"), Lane("Road ahead"), Breeze("Car in blue arcs"), Corsa("Racing bezel"),
 }
 
 enum class ClockStyle(val title: String) {
@@ -42,10 +44,11 @@ enum class BackdropStyle(val title: String) {
     Studio("Studio light"), Vignette("Warm glow"), Carbon("Carbon weave"), Mesh("Aurora"), Dunes("Dunes"), Horizon("Living horizon"), Flat("Plain"),
     Quilt("Quilted leather"), Grid("Neon grid"), Paper("Paper"), Wood("Walnut"), Radar("Radar rings"),
     Bloom("Colour glow"), Speckle("Fine dots"), Stage("Stage light"),
+    Fins("Curved ribs"), Silk("Silk waves"), Peaks("Pale mountains"),
 }
 
 /** What the panels are made of. */
-enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare, Lacquer, Neon, Paper, Deck, Bracket, Block, Framed, Plate, Frost, Aura, Speckle, Satin, Hairline }
+enum class TileStyle { Glass, Soft, Leather, Carbon, Metal, Bare, Lacquer, Neon, Paper, Deck, Bracket, Block, Framed, Plate, Frost, Aura, Speckle, Satin, Hairline, Contour }
 
 enum class CornerStyle { Round, Cut, Slant }
 
@@ -277,7 +280,7 @@ object Themes {
         ),
     )
 
-    val all: List<HelmTheme> = classic + signatureThemes() + crispThemes() + modernThemes()
+    val all: List<HelmTheme> = classic + signatureThemes() + crispThemes() + modernThemes() + premiumThemes()
 
     /** Names from Dashscape 1, so an updated unit opens in the closest new look instead of a random one. */
     private val renamed = mapOf(

@@ -71,6 +71,14 @@ import com.helm.launcher.map.route
 import com.helm.launcher.map.zoomFor
 import com.helm.launcher.system.NextTurn
 import com.helm.launcher.theme.face
+import com.helm.launcher.theme.FaceStyle
+import com.helm.launcher.theme.HelmTheme
+import com.helm.launcher.theme.kept
+import com.helm.launcher.theme.readableOn
+import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.Color
 import com.helm.launcher.theme.CabinStyle
 import com.helm.launcher.theme.Family
 import com.helm.launcher.theme.LocalHelm
@@ -138,7 +146,9 @@ fun LiveMap(k: Cockpit, map: MapState, focus: Offset, modifier: Modifier = Modif
 /** [start], [end], [top] and [bottom] are what other panels cover; [footStart] and [footEnd] cover only the row of cards at the bottom. */
 @Composable
 fun MapSpace(
-    k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, moving: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, footStart: Dp = 0.dp, footEnd: Dp = 0.dp, buttons: Boolean = true,
+    k: Cockpit, map: MapState, form: FormFactor, start: Dp, end: Dp, moving: Boolean, modifier: Modifier = Modifier, top: Dp = 0.dp, bottom: Dp = 0.dp, footStart: Dp = 0.dp, footEnd: Dp = 0.dp, buttons: Boolean = true, quiet: Boolean = false,
+    /** Drawn over the streets and under the cards. */
+    veil: (@Composable () -> Unit)? = null,
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val free = maxWidth - start - end
@@ -149,13 +159,15 @@ fun MapSpace(
     val framed = t().look.cabin != CabinStyle.Console
     val short = framed && high < 430.dp
     val foot = when (trek) { is Trek.Ready -> if (short) 212.dp else 338.dp; is Trek.Failed -> 250.dp; else -> 136.dp }
+    // [quiet]: the next turn and the way left stand somewhere else already, so the map keeps only its keys.
     val focus = Offset((start + free / 2) / maxWidth, if (!framed) 0.66f else (top + min(high * 0.66f, if (foot == 136.dp) high - 150.dp else high)) / maxHeight)
-    val head = when { trek is Trek.Going || trek is Trek.Idle && k.nextTurn() != null -> 162.dp; trek is Trek.Idle -> 98.dp; else -> 0.dp }
+    val head = when { quiet && trek is Trek.Going -> 0.dp; trek is Trek.Going || trek is Trek.Idle && k.nextTurn() != null -> 162.dp; trek is Trek.Idle -> 98.dp; else -> 0.dp }
     // With no card at the top, the zoom buttons move up there, clear of the taller card at the bottom.
     val buttonsUp = trek is Trek.Ready || trek is Trek.Failed
     val zoomTall = if (map.following) 184.dp else 272.dp
     val zoomTop = if (buttonsUp) 0.dp else (high - zoomTall) / 2
-    val roomForZoom = buttons && when {
+    // Without a location the card at the foot is taller, so the buttons need more room.
+    val roomForZoom = buttons && (k.drive().hasPermission || zoomTop + zoomTall <= high - foot - 28.dp) && when {
         buttonsUp -> high > foot + zoomTall + 28.dp
         !framed -> zoomTop >= head || free > 700.dp
         else -> zoomTop >= head || free > 700.dp && (zoomTop >= 114.dp || free - footStart - footEnd > 880.dp && footEnd == 0.dp)
@@ -164,6 +176,7 @@ fun MapSpace(
         Rect(start / maxWidth, 0f, (start + min(free, 588.dp)) / maxWidth, (top + head) / maxHeight),
         Rect((maxWidth - end - 98.dp) / maxWidth, (top + zoomTop) / maxHeight, (maxWidth - end) / maxWidth, (top + zoomTop + zoomTall) / maxHeight),
     ))
+    veil?.invoke()
     FollowCar(k, map, 48f)
     val ready = trek as? Trek.Ready
     LaunchedEffect(ready?.route, maxWidth, maxHeight) {
@@ -177,7 +190,7 @@ fun MapSpace(
         val outside = k.nextTurn()
         val first = Modifier.align(Alignment.TopStart)
         when {
-            trek is Trek.Going -> TurnCard(k, trek, first)
+            trek is Trek.Going -> if (!quiet) TurnCard(k, trek, first)
             trek is Trek.Idle && outside != null -> OutsideTurn(k, outside, first)
             trek is Trek.Idle -> SearchPill(k, first)
             else -> Unit
@@ -196,7 +209,7 @@ fun MapSpace(
                 }
                 is Trek.Finding -> Note(Icon.Route, "Finding the way to ${Words.name(trek.dest.name)}", "Cancel", k::stopTrek)
                 is Trek.Ready -> RouteCard(k, trek, short)
-                is Trek.Going -> TripBar(k, trek)
+                is Trek.Going -> if (quiet) TripKeys(k) else TripBar(k, trek)
                 is Trek.Arrived -> Note(Icon.Flag, "You have arrived at ${Words.name(trek.dest.name)}", "Done", k::stopTrek)
                 is Trek.Failed -> FailedCard(k, trek)
             }
@@ -282,7 +295,7 @@ private fun FailedCard(k: Cockpit, f: Trek.Failed) {
 @Composable
 private fun arrival(k: Cockpit, seconds: Double): String = k.clockTime(k.minute() + (seconds * 1000).toLong())
 
-private fun minutes(seconds: Double): Pair<String, String> {
+internal fun minutes(seconds: Double): Pair<String, String> {
     val m = (seconds / 60).roundToInt().coerceAtLeast(1)
     return if (m < 60) "$m" to "min" else "${m / 60}:${(m % 60).toString().padStart(2, '0')}" to "h"
 }
@@ -368,7 +381,7 @@ fun Turn.icon(): Pair<Icon, Boolean> = when (this) {
 }
 
 @Composable
-private fun Arrow(k: Cockpit, turn: Turn, size: Dp, tint: androidx.compose.ui.graphics.Color) {
+internal fun Arrow(k: Cockpit, turn: Turn, size: Dp, tint: androidx.compose.ui.graphics.Color) {
     val (icon, turned) = turn.icon()
     // Where people sit on the right, traffic runs clockwise around a roundabout.
     val flip = if (turn == Turn.Roundabout) k.config.driverSide == Side.Right else turned
@@ -395,10 +408,27 @@ fun TurnLine(k: Cockpit, g: Trek.Going, height: Dp, modifier: Modifier = Modifie
     }
 }
 
+/** Only what has to be a key while a trip runs. */
 @Composable
-private fun TurnCard(k: Cockpit, g: Trek.Going, modifier: Modifier) {
+private fun TripKeys(k: Cockpit) = Row(Modifier.padding(bottom = 2.dp), Arrangement.spacedBy(10.dp)) {
     val t = t()
-    Column(modifier.widthIn(max = 560.dp).fillMaxWidth().tileBody(t).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+    IconButton(Icon.Share, "Share my arrival time", Modifier.tileBody(t, lift = 0.6f)) { k.shareArrival() }
+    IconButton(Icon.Close, "End", Modifier.tileBody(t, lift = 0.6f), tint = t.colors.danger, onClick = k::stopTrek)
+}
+
+/** Themes that give the next turn its own colour get everything on it in a colour that reads well there. */
+private fun HelmTheme.turned(): HelmTheme {
+    if (look.turn == Color.Unspecified) return this
+    val ink = readableOn(look.turn)
+    return copy(colors = colors.copy(surface = look.turn, text = ink, muted = ink.copy(alpha = 0.86f), primary = look.turn), look = look.copy(face = FaceStyle.Flat))
+}
+
+private fun Modifier.turnBody(t: HelmTheme): Modifier = composed { if (t.look.turn == Color.Unspecified) widthIn(max = 560.dp).fillMaxWidth().tileBody(t) else widthIn(max = 420.dp).fillMaxWidth().kept().background(t.look.turn, t.shape) }
+
+@Composable
+private fun TurnCard(k: Cockpit, g: Trek.Going, modifier: Modifier) = CompositionLocalProvider(LocalHelm provides t().turned()) {
+    val t = t()
+    Column(modifier.turnBody(t).padding(if (t.look.turn == Color.Unspecified) 16.dp else 12.dp), Arrangement.spacedBy(12.dp)) {
         TurnLine(k, g, 112.dp)
         val p = g.progress
         val then = p.then
@@ -426,10 +456,10 @@ private fun OutsideBar(k: Cockpit, n: NextTurn) {
 
 /** Google Maps, Waze or another app is guiding: show its turn here, one tap from the app itself. */
 @Composable
-private fun OutsideTurn(k: Cockpit, n: NextTurn, modifier: Modifier) {
+private fun OutsideTurn(k: Cockpit, n: NextTurn, modifier: Modifier) = CompositionLocalProvider(LocalHelm provides t().turned()) {
     val t = t()
     val c = t.colors
-    Row(modifier.widthIn(max = 560.dp).fillMaxWidth().tileBody(t).tap("Open navigation", t.shape, onClick = k::openNavigation).padding(16.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
+    Row(modifier.turnBody(t).tap("Open navigation", t.shape, onClick = k::openNavigation).padding(16.dp), Arrangement.spacedBy(22.dp), Alignment.CenterVertically) {
         Box(Modifier.size(112.dp).face(c.primary).padding(16.dp), Alignment.Center) {
             if (n.icon != null) Image(n.icon, null, Modifier.fillMaxSize(), colorFilter = if (n.tintable) ColorFilter.tint(c.onPrimary) else null) else HelmIcon(Icon.Navigate, c.onPrimary, 64.dp)
         }

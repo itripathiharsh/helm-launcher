@@ -5,7 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /** Headings in the theme gallery. */
-enum class Family(val title: String) { Modern("Modern"), Signature("Signature"), Crisp("Sharp on small screens"), Classic("Classic") }
+enum class Family(val title: String) { Premium("Premium"), Modern("Modern"), Signature("Signature"), Crisp("Sharp on small screens"), Classic("Classic") }
 
 /** Where everything sits. Each one works on every shape of screen Dashscape supports. */
 enum class CabinStyle {
@@ -45,10 +45,28 @@ enum class CabinStyle {
     Panorama,
     /** A named menu down the side. */
     Sidebar,
+    /** A six-sided cockpit drawn with one line of light: song, dial and map inside it. */
+    Visor,
+    /** Your car in its own panel, the map large beside it with trip and song on it. */
+    Showroom,
+    /** The map and four cards, over a black bar. */
+    Quarters,
+    /** Your own apps down one side, map and song in the middle, the car at the other end. */
+    Parade,
+    /** One thick ring in the middle, glass cards around it. */
+    Arena,
+    /** Dial, car with its figures, then map and song. */
+    Trio,
+    /** Everything inside a lit frame, the road in the middle. */
+    Lens,
+    /** White and open: the car stands free, cards beside it. */
+    Atelier,
+    /** A racing dial in a heavy bezel between two technical panels. */
+    Track,
 }
 
 /** How the menu bar looks and how it shows where you are. */
-enum class PickStyle { Fill, Lamp, Glow, Word, Key, Softkey, Block, Invert, Underline, Pill, Stem, Round, Tile, Rows, Hair }
+enum class PickStyle { Fill, Lamp, Glow, Word, Key, Softkey, Block, Invert, Underline, Pill, Stem, Round, Tile, Rows, Hair, Gear, Bare, Tab, Flush, Dock, Float, Tint, Soft, Ring }
 
 enum class IconStyle { Round, Square, Duo }
 
@@ -83,10 +101,12 @@ data class Look(
     val enter: EnterStyle = EnterStyle.None,
     val glow: Float = 0f,
     val crisp: Boolean = false,
-    /** One colour per item of the menu bar, for [PickStyle.Block]. */
+    /** One colour per item of the menu bar, for [PickStyle.Block] and [PickStyle.Tint]. */
     val blocks: List<Color> = emptyList(),
     /** The colour of your car, where the theme shows it. */
     val paint: Color = Color(0xFF4A505C),
+    /** The next turn on the map stands on this colour, if there is one. */
+    val turn: Color = Color.Unspecified,
 )
 
 /** False when the driver asked for less movement. */
