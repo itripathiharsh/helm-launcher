@@ -18,6 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
+import com.helm.launcher.theme.kept
+import com.helm.launcher.theme.still
 import com.helm.launcher.data.CarBook
 import com.helm.launcher.data.Drive
 import com.helm.launcher.data.HelmConfig
@@ -27,7 +36,6 @@ import com.helm.launcher.data.Service
 import com.helm.launcher.data.Words
 import com.helm.launcher.system.Health
 import com.helm.launcher.system.LinkState
-import com.helm.launcher.system.Obd
 import com.helm.launcher.theme.LocalHelm
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -40,81 +48,102 @@ private fun span(ms: Long): String = (ms / 60_000).let { m -> if (m < 60) "$m mi
 
 /** Who drives, how far, what it costs, and when the garage is due. */
 @Composable
-fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: Health = Health(), now: Long = System.currentTimeMillis()) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: Health = Health(), now: Long = System.currentTimeMillis()) {
     val t = LocalHelm.current
+    val c = t.colors
     val today = remember(now / 60_000) { CarBook.startOfDay(now) }
     fun far(m: Double) = config.distance(m).let { (v, u) -> "$v $u" }
-
-    SectionTitle("Drivers")
-    if (config.drivers.isEmpty()) SettingRow("Share the car?", "Give a second driver their own themes, places, people and songs") { PillButton("Add a driver", icon = Icon.Plus, onClick = a::editDrivers) }
-    else ChoiceRow {
-        config.drivers.forEachIndexed { i, d -> Choice(d.name, i == config.driver, icon = Icon.Person) { a.useDriver(i) } }
-        PillButton("Edit", icon = Icon.Edit, onClick = a::editDrivers)
-    }
-
-    SectionTitle("Trips")
-    val day = CarBook.sum(trips, today)
-    val month = CarBook.sum(trips, CarBook.startOfMonth(now))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(24.dp)) {
-        listOf("Today" to day, "This month" to month).forEach { (title, s) ->
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Label(title); HText(far(s.meters), t.title(34.sp)); HText(span(s.movingMs), t.label()) }
-        }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            val spent = config.fills.filter { it.at >= CarBook.startOfMonth(now) }.sumOf { it.cost }
-            Label("Fuel this month"); Plain(money(spent), t.title(34.sp))
-        }
-    }
-    if (trips.isEmpty()) HText("Your drives appear here by themselves, starting with the next one.", t.label(), Modifier.padding(12.dp), maxLines = 2)
-    else {
-        Week(trips, today, config)
-        var all by remember { mutableStateOf(false) }
-        trips.asReversed().take(if (all) 40 else 4).forEach { d ->
-            fun at(ms: Long) = SimpleDateFormat(if (config.clock24h) "HH:mm" else "h:mm a", Words.locale).format(Date(ms))
-            SettingRow("${day(d.start)}, ${at(d.start)} – ${at(d.end)}", listOf(far(d.meters), span(d.end - d.start), "${(d.maxMps * config.speedUnit.perMps).roundToInt()} ${config.speedUnit.label} top").joinToString(" · ") { Words.tr(it) }, plain = true)
-        }
-        Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp)) {
-            if (trips.size > 4) PillButton(if (all) "Show fewer" else "Show more") { all = !all }
-            var sure by remember { mutableStateOf(false) }
-            if (sure) { PillButton("Yes, delete them", icon = Icon.Trash, danger = true) { sure = false; a.clearTrips() }; PillButton("Keep them") { sure = false } }
-            else PillButton("Delete all trips", icon = Icon.Trash, danger = true) { sure = true }
-        }
-    }
-    ToggleRow("Keep my trips", "Distance, times, and where each drive started and ended. All of it stays on this unit.", config.keepTrips) { on -> a.change { it.copy(keepTrips = on) } }
-    ToggleRow("Save my parking spot by itself", "When a drive ends, Dashscape remembers where the car is", config.autoPark) { on -> a.change { it.copy(autoPark = on) } }
-
-    SectionTitle("Fuel log")
     val best = CarBook.mileage(config.fills, trips)
-    SettingRow(
-        if (best.isEmpty()) "Mileage" else "${"%.1f".format(best[0].kmPerLitre)} km per litre",
-        if (best.isEmpty()) "Save two full tanks and it appears here" else if (best[0].costPerKm > 0) "${money(best[0].costPerKm)} per km" else null,
-    ) { PillButton("Add fuel", icon = Icon.Fuel, primary = true, onClick = a::addFuel) }
-    config.fills.asReversed().take(5).forEach { f ->
-        SettingRow(day(f.at), listOfNotNull(money(f.cost).takeIf { f.cost > 0 }, "${"%.1f".format(f.litres)} L".takeIf { f.litres > 0 }, f.odo?.let { "$it km" }, "Full tank".takeIf { f.full }).joinToString(" · ") { Words.tr(it) }, plain = true) {
-            IconButton(Icon.Trash, "Delete this fuel entry", tint = t.colors.muted) { a.change { c -> c.copy(fills = c.fills - f) } }
+    val month = CarBook.sum(trips, CarBook.startOfMonth(now))
+    val spent = config.fills.filter { it.at >= CarBook.startOfMonth(now) }.sumOf { it.cost }
+
+    // The car, and under it what it did.
+    Column(Modifier.fillMaxWidth().pane().padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Spacer(Modifier.fillMaxWidth().height(170.dp).kept(24.dp).drawWithCache {
+            val o = Offset(size.width / 2, size.height / 2)
+            val long = minOf(size.width * 0.9f, size.height * 2.1f)
+            val car = still("my car", t, 24 * density) {
+                pool(o, long * 0.6f, c.secondary.copy(alpha = if (c.isLight) 0.3f else 0.5f), 0.45f)
+                rotate(90f, o) { CarTop(o, long, t.look.paint, t.look.signs).draw(this, false) }
+            }
+            onDrawBehind { car() }
+        })
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(16.dp)) {
+            @Composable fun Figure(v: String, name: String, plain: Boolean = false) = Column(Modifier.weight(1f)) { if (plain) Plain(v, t.title(30.sp)) else HText(v, t.title(30.sp)); HText(name, t.label(17.sp), maxLines = 2) }
+            Figure(far(CarBook.sum(trips, today).meters), "today"); Figure(far(month.meters), "this month")
+            Figure(money(spent), "fuel this month", true); Figure(if (best.isEmpty()) "–" else "%.1f".format(best[0].kmPerLitre), "km per litre", true)
         }
     }
-
-    PapersPart(config, a, now)
-    HealthPart(config, health, a)
-    a.hasReadout?.let { there ->
-        SettingRow("CarReadout", if (there) "Looks deeper into your car. Dashscape lets go of the adapter while it is open." else "A free app that looks deeper into your car: fault codes, live values, and checks for a used or new car") {
-            ReadoutIcon(56.dp)
-            PillButton(if (there) "Open" else "Take a look", icon = if (there) null else Icon.Info, onClick = a::readout)
+    Halves({
+        HealthPart(config, health, a)
+        Group("Trips") {
+            if (trips.isEmpty()) SettingRow("No drives yet", "They appear here by themselves, starting with the next one")
+            else {
+                Week(trips, today, config)
+                var all by remember { mutableStateOf(false) }
+                trips.asReversed().take(if (all) 40 else 3).forEach { d ->
+                    fun at(ms: Long) = SimpleDateFormat(if (config.clock24h) "HH:mm" else "h:mm a", Words.locale).format(Date(ms))
+                    SettingRow("${day(d.start)}, ${at(d.start)} – ${at(d.end)}", listOf(span(d.end - d.start), "${(d.maxMps * config.speedUnit.perMps).roundToInt()} ${config.speedUnit.label} top").joinToString(" · ") { Words.tr(it) }, plain = true) { HText(far(d.meters), t.title(24.sp)) }
+                }
+                var sure by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp)) {
+                    if (sure) { PillButton("Yes, delete them", icon = Icon.Trash, danger = true) { sure = false; a.clearTrips() }; PillButton("Keep them") { sure = false } }
+                    else { if (trips.size > 3) PillButton(if (all) "Show fewer" else "Show more") { all = !all }; PillButton("Delete all", icon = Icon.Trash, danger = true) { sure = true } }
+                }
+            }
+            ToggleRow("Keep my trips", "All of it stays on this unit", config.keepTrips) { on -> a.change { it.copy(keepTrips = on) } }
+            ToggleRow("Save my parking spot by itself", null, config.autoPark) { on -> a.change { it.copy(autoPark = on) } }
         }
+        Group("Drivers") {
+            if (config.drivers.isEmpty()) Link("Share the car?", "A second driver gets their own themes, places, people and songs", "Add a driver", onClick = a::editDrivers)
+            else {
+                Column(Modifier.padding(12.dp)) { Segments(config.drivers.mapIndexed { i, d -> i to d.name }, config.driver, plain = true) { a.useDriver(it) } }
+                Link("Names", null, "Edit", onClick = a::editDrivers)
+            }
+        }
+    }) {
+        ServicePart(config, trips, a, now)
+        Group("Fuel log", trailing = { PillButton("Add fuel", icon = Icon.Plus, primary = true, onClick = a::addFuel) }) {
+            if (best.isEmpty()) SettingRow("Mileage", "Save two full tanks and it appears here")
+            else if (best[0].costPerKm > 0) SettingRow("Cost", null) { Plain("${money(best[0].costPerKm)} ${Words.tr("per km")}", t.title(24.sp)) }
+            config.fills.asReversed().take(5).forEach { f ->
+                SettingRow(day(f.at), listOfNotNull("${"%.1f".format(f.litres)} L".takeIf { f.litres > 0 }, f.odo?.let { "$it km" }, "Full tank".takeIf { f.full }).joinToString(" · ") { Words.tr(it) }, plain = true) {
+                    if (f.cost > 0) Plain(money(f.cost), t.title(24.sp))
+                    IconButton(Icon.Trash, "Delete this fuel entry", iconSize = 26.dp, tint = c.muted) { a.change { it.copy(fills = it.fills - f) } }
+                }
+            }
+        }
+        PapersPart(config, a, now)
     }
+}
 
-    SectionTitle("Service")
+@Composable
+private fun ServicePart(config: HelmConfig, trips: List<Drive>, a: SettingsActions, now: Long) {
+    val t = LocalHelm.current
+    val c = t.colors
     val km = CarBook.odometer(config.odo, trips)
-    SettingRow("Car's km", if (km == null) "Needed to remind you by distance" else "$km km") { PillButton(if (km == null) "Set" else "Edit", icon = Icon.Edit, onClick = a::setOdo) }
     val s = config.service
-    Stepper("Every", "Distance between two services", "${s.everyKm} km", { a.change { it.copy(service = s.copy(everyKm = (s.everyKm - 1000).coerceAtLeast(1000))) } }) { a.change { it.copy(service = s.copy(everyKm = (s.everyKm + 1000).coerceAtMost(40_000))) } }
-    Stepper("Or after", "Whichever comes first", "${s.everyMonths} months", { a.change { it.copy(service = s.copy(everyMonths = (s.everyMonths - 1).coerceAtLeast(1))) } }) { a.change { it.copy(service = s.copy(everyMonths = (s.everyMonths + 1).coerceAtMost(36))) } }
     val due = CarBook.due(s, km)
-    SettingRow(
-        "Last service", if (due == null) "Tap the button on the day of a service, and Dashscape reminds you of the next one" else listOfNotNull(
-            Words.tr("Done on ${day(s.lastAt)}"), if (due.km <= 0 || due.at < now) Words.tr("Due now") else listOfNotNull(Words.tr("${due.km} km left").takeIf { due.km != Int.MAX_VALUE }, Words.tr("due by ${day(due.at)}")).joinToString(", "),
-        ).joinToString(" · "), plain = due != null,
-    ) { PillButton("Done today", icon = Icon.Check) { a.change { it.copy(service = Service(s.everyKm, s.everyMonths, System.currentTimeMillis(), km ?: 0)) } } }
+    Group("Service") {
+        if (due != null) {
+            val over = due.km <= 0 || due.at < now
+            val days = ((due.at - now) / CarBook.DAY).toInt()
+            // Whichever comes first is what counts, so the bar shows that one.
+            val used = maxOf(if (due.km == Int.MAX_VALUE) 0f else 1f - due.km / (s.everyKm).toFloat(), 1f - (due.at - now) / (due.at - s.lastAt).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+            Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                HText(if (over) "Due now" else if (due.km == Int.MAX_VALUE) "$days days left" else "${due.km} km left", t.title(32.sp, if (over) c.danger else c.text))
+                Spacer(Modifier.fillMaxWidth().height(8.dp).drawBehind {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(c.text.copy(alpha = 0.12f), cornerRadius = r); drawRoundRect(if (over) c.danger else c.primary, size = Size((size.width * used).coerceAtLeast(size.height), size.height), cornerRadius = r)
+                })
+                HText("or by ${SimpleDateFormat("d MMM yyyy", Words.locale).format(Date(due.at))}", t.label())
+            }
+        }
+        Link("Last service", if (due == null) "Tap on the day of a service, and Dashscape reminds you of the next one" else day(s.lastAt), "Done today", plain = due != null) { a.change { it.copy(service = Service(s.everyKm, s.everyMonths, System.currentTimeMillis(), km ?: 0)) } }
+        Link("Car's km", if (km == null) "Needed to remind you by distance" else "$km km", if (km == null) "Set km" else "Edit", onClick = a::setOdo)
+        Stepper("Every", null, "${s.everyKm} km", { a.change { it.copy(service = s.copy(everyKm = (s.everyKm - 1000).coerceAtLeast(1000))) } }) { a.change { it.copy(service = s.copy(everyKm = (s.everyKm + 1000).coerceAtMost(40_000))) } }
+        Stepper("Or after", null, "${s.everyMonths} months", { a.change { it.copy(service = s.copy(everyMonths = (s.everyMonths - 1).coerceAtLeast(1))) } }) { a.change { it.copy(service = s.copy(everyMonths = (s.everyMonths + 1).coerceAtMost(36))) } }
+    }
 }
 
 /** The last seven days, today on the right. */
@@ -144,53 +173,52 @@ private fun Week(trips: List<Drive>, today: Long, config: HelmConfig) {
 /** What must be renewed, and what is left on the FASTag. */
 @Composable
 private fun PapersPart(config: HelmConfig, a: SettingsActions, now: Long) {
-    SectionTitle("Car papers")
+  Group("Car papers") {
     PaperKind.entries.forEach { kind ->
         val p = config.papers.firstOrNull { it.kind == kind }
         val left = p?.let { Papers.daysLeft(it.until, now) }
-        SettingRow(kind.title, when {
-            p == null || left == null -> "Enter the date once, and Dashscape reminds you before it runs out"
+        val soon = left != null && left <= 30
+        Link(kind.title, when {
+            p == null || left == null -> "Reminds you before it runs out"
             left < 0 -> "It has run out"
             left == 0 -> "Valid until today"
             else -> "Valid until ${SimpleDateFormat("d MMM yyyy", Words.locale).format(Date(Papers.millis(p.until)))}"
-        }) {
-            if (left != null && left <= 30) HelmIcon(Icon.Sos, LocalHelm.current.colors.danger, 34.dp, description = "Runs out soon")
-            PillButton(if (p == null) "Set" else "Edit", icon = Icon.Edit) { a.editPaper(kind) }
-        }
+        }, if (p == null) "Set" else "Edit", icon = Icon.Sos.takeIf { soon }, urgent = soon) { a.editPaper(kind) }
     }
     val tag = config.tag
-    SettingRow(
+    Link(
         if (tag == null) "FASTag" else "FASTag: ${money(tag.balance)}",
-        if (tag == null) "Dashscape reminds you when it gets low. Bank messages about tolls keep it up to date, if this unit gets them." else "As of ${day(tag.at)}. Reminds you below ${money(tag.low.toDouble())}.",
-    ) {
-        if (tag?.isLow == true) HelmIcon(Icon.Sos, LocalHelm.current.colors.danger, 34.dp, description = "Runs out soon")
-        PillButton(if (tag == null) "Set" else "Edit", icon = Icon.Edit, onClick = a::editTag)
-    }
+        if (tag == null) "Reminds you when it gets low" else "As of ${day(tag.at)}. Reminds you below ${money(tag.low.toDouble())}.",
+        if (tag == null) "Set" else "Edit", icon = Icon.Sos.takeIf { tag?.isLow == true }, urgent = tag?.isLow == true, onClick = a::editTag,
+    )
+  }
 }
 
-/** What the car's own computer says through an adapter. */
+/** What the car's own computer says, in short. The whole of it has a page of its own. */
 @Composable
 private fun HealthPart(config: HelmConfig, h: Health, a: SettingsActions) {
     val t = LocalHelm.current
-    SectionTitle("Car health")
-    val adapter = config.adapter
-    if (adapter == null) return SettingRow("Plug-in car reader", "Shows engine warnings, real fuel use and the battery. Needs an OBD2 Bluetooth adapter (ELM327) in the socket under the dashboard. Most cars since 2010 have one.") { PillButton("Connect", icon = Icon.Plus, onClick = a::pickAdapter) }
-    SettingRow(adapter.name, Words.tr(when (h.link) {
-        LinkState.On -> if (h.running) "Connected, engine on" else "Connected, engine off"
-        LinkState.NoAnswer -> "No answer. Is it plugged in, and the ignition on?"
-        else -> "Connecting…"
-    }), plain = true) { PillButton("Change", icon = Icon.Edit, onClick = a::pickAdapter); PillButton("Forget") { a.change { it.copy(adapter = null) } } }
-    if (h.link != LinkState.On) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(24.dp)) {
-        @Composable fun Value(title: String, v: String?) = Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Label(title); HText(v ?: "–", t.title(30.sp)) }
-        Value("Engine", h.coolant?.let { config.temp(it.toFloat()) })
-        Value("Battery", h.volts?.let { "${"%.1f".format(it)} V" })
-        Value("This drive", h.kmPerLitre?.let { "${"%.1f".format(it)} km/L" })
-        Value("Fuel tank", h.fuelPercent?.let { "$it%" })
+    val c = t.colors
+    Group("Car health") {
+        if (h.link == LinkState.On) {
+            val codes = h.codes
+            Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(16.dp)) {
+                @Composable fun Value(title: String, v: String?) = Column(Modifier.weight(1f)) { HText(v ?: "–", t.title(26.sp)); HText(title, t.label(17.sp)) }
+                Value("Engine", h.coolant?.let { config.temp(it.toFloat()) }); Value("Battery", h.volts?.let { "${"%.1f".format(it)} V" }); Value("Fuel tank", h.fuelPercent?.let { "$it%" })
+            }
+            val bad = h.warning || !codes.isNullOrEmpty()
+            Link(if (h.demo) "Demo car, not yours" else when { codes.isNullOrEmpty() -> if (h.warning) "The engine light is on, without a code" else if (codes == null) "Fault codes not read yet" else "No problems found"; codes.size == 1 -> "1 problem found"; else -> "${codes.size} problems found" }, null, "See all", icon = Icon.Engine.takeIf { bad }, urgent = bad, onClick = a::openEngine)
+        } else Link("Live engine page", if (a.hasEngine) "Not connected just now" else "Speed of the engine, heat, battery, fuel and fault codes", "Open", onClick = a::openEngine)
+        a.hasReadout?.let { there -> Row(Modifier.fillMaxWidth().tap("CarReadout", onClick = a::readout).padding(12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            ReadoutIcon(50.dp)
+            Column(Modifier.weight(1f)) { Plain("CarReadout", t.body()); HText(if (there) "Looks deeper into your car" else "Free, and brings your car's values here", t.label(), maxLines = 2) }
+            HText(if (there) "Open" else "Take a look", t.body(20.sp, c.primary)); HelmIcon(Icon.Forward, c.muted, 22.dp)
+        } }
+        // CarReadout keeps its own adapter. This one is for a car without it.
+        val adapter = config.adapter
+        if (adapter != null) {
+            Link(adapter.name, Words.tr(when (h.link) { LinkState.On -> if (h.running) "Connected, engine on" else "Connected, engine off"; LinkState.NoAnswer -> "No answer. Is it plugged in, and the ignition on?"; else -> "Not connected just now" }), "Change", plain = true, onClick = a::pickAdapter)
+            Link("Forget this adapter", null, "Forget") { a.change { it.copy(adapter = null) } }
+        } else if (a.hasReadout != true) Link(if (a.hasReadout == null) "Connect an adapter" else "Connect an adapter without it", "A small OBD2 Bluetooth plug (ELM327) under the dashboard", "Connect", onClick = a::pickAdapter)
     }
-    val codes = h.codes
-    if (codes == null) return
-    if (codes.isEmpty()) return SettingRow("No problems found", if (h.warning) "But the engine light is on. A garage can read more." else "The car's computer has nothing to report") { HelmIcon(Icon.Check, t.colors.primary, 40.dp, Modifier.padding(18.dp), "Ready") }
-    codes.forEach { c -> SettingRow(c, Obd.meaning(c)) { HelmIcon(Icon.Engine, t.colors.danger, 36.dp) } }
-    HText("Show these codes to your garage. Dashscape only reads the car and never changes anything in it.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
 }

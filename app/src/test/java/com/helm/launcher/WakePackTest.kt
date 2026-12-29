@@ -149,12 +149,46 @@ class WakePackTest {
         WakePack.PACKS.forEach { (abi, p) -> File(dist, p.file).takeIf { it.exists() }?.let { assertEquals(abi, p.bytes, it.length()); assertEquals(abi, p.sha256, Fetch.sum(it)) } }
     }
 
-    @Test fun aNewHelmIsToldNowAndThenOnceAWeek() {
+    @Test fun aNewOneIsToldNowAndTheNextDay() {
         val day = 86_400_000L
         val u = Updates(context, scope, wanted = { true })
-        val v = Update("9.0.0", "https://github.com/a")
-        assertTrue(u.tell(v, day)); assertFalse(u.tell(v, 2 * day)); assertFalse(u.tell(v, 7 * day)); assertTrue(u.tell(v, 8 * day)); assertFalse(u.tell(v, 9 * day))
-        assertTrue("another version", u.tell(Update("9.1.0", v.url), 9 * day))
+        val v = Update("99.0.0", "https://github.com/a")
+        assertTrue(u.tell(v, day)); assertFalse(u.tell(v, day + 1000)); assertTrue(u.tell(v, 2 * day)); assertTrue("another version", u.tell(Update("99.1.0", v.url), 2 * day))
+    }
+
+    private fun release(v: String) = """{"tag_name":"v$v","html_url":"https://github.com/a/b","assets":[]}"""
+    private fun Updates.settled() { repeat(500) { if (news.value != com.helm.launcher.system.News.Looking) return; Thread.sleep(10) } }
+
+    /** The unit starts before the hotspot does, and stays open for the whole drive. */
+    @Test fun aLateHotspotIsNoticedWithinMinutes() {
+        var time = 0L; var online = false; var asks = 0
+        val u = Updates(context, scope, ask = { asks++; if (online) release("99.0.0") else null }, clock = { time }) { true }
+        u.tick(); u.settled(); assertEquals(com.helm.launcher.system.News.NoInternet, u.news.value); assertNull(u.found.value)
+        time += 60_000; u.tick(); u.settled(); assertEquals("not every minute", 1, asks)
+        online = true; time += 60_000; u.tick(); u.settled()
+        assertEquals("99.0.0", u.found.value?.version); assertEquals(2, asks)
+    }
+
+    /** Two releases on one day: the second one used to stay unseen until the next day. */
+    @Test fun theSecondReleaseOfADayIsFoundToo() {
+        var time = 0L; var out = "0.1"; var asks = 0
+        val u = Updates(context, scope, ask = { asks++; release(out) }, clock = { time }) { true }
+        u.tick(); u.settled(); assertNull(u.found.value)
+        out = "99.0.0"; time += 600_000; u.tick(); u.settled(); assertEquals("a good answer lasts a while", 1, asks)
+        context.getSharedPreferences(Updates.PREFS, 0).edit().putLong("at", System.currentTimeMillis() - 3 * 3_600_000L - 1000).commit()
+        u.tick(); u.settled(); assertEquals("99.0.0", u.found.value?.version)
+        out = "99.1.0"; u.check(hand = true); u.settled(); assertEquals("by hand at once", "99.1.0", u.found.value?.version)
+    }
+
+    @Test fun anUpdateComesByItselfAndWaitsForOneTap() {
+        val u = update(ask = { null })
+        assertFalse("nothing to say yet", u.timely(u.found.value!!))
+        u.tick(); repeat(1000) { if (!u.getting.value.ready) Thread.sleep(10) }
+        assertTrue(u.getting.value.ready); assertFalse("quietly", u.due); assertTrue(u.timely(u.found.value!!)); assertTrue(installed.isEmpty())
+        context.getSharedPreferences(Updates.PREFS, 0).edit().putString("release", release("9.0.0")).commit()
+        val again = update(ask = { null }); again.tick(); repeat(1000) { if (!again.getting.value.ready) Thread.sleep(10) }
+        assertTrue(again.getting.value.ready); assertEquals("after a restart without a second download", 1, asked.size)
+        again.install(); repeat(200) { if (installed.isEmpty()) Thread.sleep(10) }; assertArrayEquals(app, installed.single())
     }
 
     // --- Dashscape's own update, over the same bad connection ---
@@ -163,8 +197,8 @@ class WakePackTest {
     private val updates = File(context.noBackupFilesDir, "update")
     private val installed = java.util.Collections.synchronizedList(mutableListOf<ByteArray>())
     /** Only GitHub is ever offered, so the test puts its own address in afterwards. */
-    private fun update(fits: Boolean = true, sum: String? = Pack("", 0, 0, MessageDigest.getInstance("SHA-256").digest(app).joinToString("") { "%02x".format(it) }).sha256): Updates {
-        val u = Updates(context, scope, { fits }, { installed += it.readBytes() }) { true }
+    private fun update(fits: Boolean = true, ask: () -> String? = { null }, sum: String? = Pack("", 0, 0, MessageDigest.getInstance("SHA-256").digest(app).joinToString("") { "%02x".format(it) }).sha256): Updates {
+        val u = Updates(context, scope, { fits }, { installed += it.readBytes() }, ask) { true }
         val found = Updates::class.java.getDeclaredField("_found").apply { isAccessible = true }.get(u) as kotlinx.coroutines.flow.MutableStateFlow<Update?>
         Thread.sleep(100) // the clean-up at the start
         found.value = Update("9.0.0", "http://127.0.0.1:${server.address.port}/Helm.apk", app.size.toLong(), sum)

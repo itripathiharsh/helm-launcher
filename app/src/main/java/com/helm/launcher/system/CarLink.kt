@@ -28,14 +28,20 @@ import java.util.UUID
 
 enum class LinkState { Off, Looking, NoAnswer, On }
 
+/** Who the values come from. */
+enum class Teller { Own, Readout }
+
 /** What the car says about itself. Null is something this car or adapter doesn't tell. */
 data class Health(
     val link: LinkState = LinkState.Off, val running: Boolean = false, val coolant: Int? = null, val volts: Float? = null, val fuelPercent: Int? = null,
     val litresPerHour: Float? = null, val kmPerLitre: Float? = null, val litres: Double = 0.0, val warning: Boolean = false, val codes: List<String>? = null,
+    val rpm: Int? = null, val kmh: Int? = null, val load: Int? = null, val redline: Int? = null, val score: Int? = null, val car: String? = null,
+    /** CarReadout's pretend car. Shown as such, and never warned about. */
+    val demo: Boolean = false, val words: Map<String, String> = emptyMap(), val from: Teller = Teller.Own,
 )
 
 /** Reads the car's own computer through a Bluetooth adapter in its diagnostics socket. It only ever asks; it never changes anything in the car. */
-class CarLink(private val context: Context, private val scope: CoroutineScope, private val config: StateFlow<HelmConfig>, awake: StateFlow<Boolean>) {
+class CarLink(private val context: Context, private val scope: CoroutineScope, private val config: StateFlow<HelmConfig>, awake: StateFlow<Boolean>, sister: StateFlow<Sister> = MutableStateFlow(Sister.None)) {
     private val _health = MutableStateFlow(Health())
     val health: StateFlow<Health> = _health.asStateFlow()
 
@@ -44,7 +50,7 @@ class CarLink(private val context: Context, private val scope: CoroutineScope, p
 
     init {
         scope.launch {
-            combine(config.map { it.adapter }.distinctUntilChanged(), awake, lent) { a, on, away -> a.takeIf { on && !away } }.distinctUntilChanged().collectLatest { a ->
+            combine(config.map { it.adapter }.distinctUntilChanged(), awake, lent, sister) { a, on, away, s -> a.takeIf { on && !away && s != Sister.Ready } }.distinctUntilChanged().collectLatest { a ->
                 if (a == null) { _health.value = Health(); return@collectLatest }
                 var wait = 5_000L
                 while (true) {
@@ -111,7 +117,7 @@ class CarLink(private val context: Context, private val scope: CoroutineScope, p
             val kmh = Obd.kmh(get(0x0D))
             val burnt = Obd.litresPerHour(get(0x5E)) ?: if (diesel) null else Obd.air(get(0x10))?.let(Obd::petrolFromAir)
             fuel.add(burnt, kmh, now())
-            health = health.copy(running = (rpm ?: 0) > 300, litresPerHour = burnt, kmPerLitre = fuel.kmPerLitre, litres = fuel.litres)
+            health = health.copy(rpm = rpm, kmh = kmh, running = (rpm ?: 0) > 300, litresPerHour = burnt, kmPerLitre = fuel.kmPerLitre, litres = fuel.litres)
             if (round % 10 == 0) {
                 val volts = elm.ask("ATRV") ?: return true
                 health = health.copy(volts = Obd.volts(volts), coolant = Obd.celsius(get(0x05)), fuelPercent = Obd.percent(get(0x2F)))

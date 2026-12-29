@@ -90,7 +90,7 @@ data class HelmTheme(
     val id: String, val name: String, val mood: String, val colors: HelmColors, val type: HelmType,
     val backdrop: BackdropStyle, val tile: TileStyle, val corner: CornerStyle, val radius: Float,
     val gauge: GaugeStyle, val clock: ClockStyle, val map: MapPalette, val iconStroke: Float = 2f, val gap: Float = 12f,
-    val textScale: Float = 1f, val tileOpacity: Float = 1f, val look: Look = Look(),
+    val textScale: Float = 1f, val iconScale: Float = 1f, val tileOpacity: Float = 1f, val look: Look = Look(),
     /** Drawn flat: no shadow, shine or glow. */
     val light: Boolean = false,
 ) {
@@ -107,11 +107,11 @@ data class HelmTheme(
         shadow = if (look.glow > 0f) Shadow((if (color == colors.text) colors.primary else color).copy(alpha = 0.9f), Offset.Zero, look.glow) else null,
     )
     fun title(size: TextUnit = 28.sp, color: Color = colors.text) = TextStyle(
-        color = color, fontSize = size * textScale, lineHeight = 1.15.em, fontFamily = type.display, fontWeight = type.displayWeight,
+        color = color, fontSize = size * (textScale * TEXT), lineHeight = 1.15.em, fontFamily = type.display, fontWeight = type.displayWeight,
         fontFeatureSettings = "tnum", letterSpacing = type.tracking.em,
     )
     fun body(size: TextUnit = 22.sp, color: Color = colors.text) = TextStyle(
-        color = color, fontSize = size * textScale, lineHeight = 1.25.em, fontFamily = type.body, fontWeight = type.bodyWeight, fontFeatureSettings = "tnum",
+        color = color, fontSize = size * (textScale * TEXT), lineHeight = 1.25.em, fontFamily = type.body, fontWeight = type.bodyWeight, fontFeatureSettings = "tnum",
     )
     fun label(size: TextUnit = 18.sp, color: Color = colors.muted) = body(size, color)
 
@@ -123,8 +123,14 @@ data class HelmTheme(
         clock = ClockStyle.entries.firstOrNull { it.name == t.clock } ?: clock,
         radius = radius * t.cornerScale,
         textScale = textScale * t.textScale,
+        iconScale = iconScale * t.iconScale,
         tileOpacity = t.tileOpacity,
     )
+
+    /** How large pictures on buttons are next to their design size. The buttons themselves stay as easy to hit. */
+    val icon: Float get() = iconScale * ICON
+
+    private companion object { const val TEXT = 0.90f; const val ICON = 0.88f }
 }
 
 val LocalHelm = staticCompositionLocalOf { Themes.default }

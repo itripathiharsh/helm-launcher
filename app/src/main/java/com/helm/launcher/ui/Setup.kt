@@ -60,16 +60,10 @@ fun SetupScreen(config: HelmConfig, form: FormFactor, night: Boolean, access: Ac
                     1 -> {
                         HText("Where do you sit?", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         HText("Buttons go on your side, so you don't have to reach.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-                        ChoiceRow {
-                            Choice("On the left", config.driverSide == Side.Left) { actions.change { it.copy(driverSide = Side.Left) } }
-                            Choice("On the right", config.driverSide == Side.Right) { actions.change { it.copy(driverSide = Side.Right) } }
-                        }
-                        SectionTitle("Speed in")
-                        ChoiceRow { SpeedUnit.entries.forEach { u -> Choice(u.label, config.speedUnit == u) { actions.change { it.copy(speedUnit = u) } } } }
-                        SectionTitle("Clock")
-                        ChoiceRow {
-                            Choice("24-hour", config.clock24h) { actions.change { it.copy(clock24h = true) } }
-                            Choice("12-hour", !config.clock24h) { actions.change { it.copy(clock24h = false) } }
+                        Group {
+                            Pick("Driver's side", listOf(Side.Left to "On the left", Side.Right to "On the right"), config.driverSide) { s -> actions.change { it.copy(driverSide = s) } }
+                            Pick("Speed in", SpeedUnit.entries.map { it to it.label }, config.speedUnit) { u -> actions.change { it.copy(speedUnit = u) } }
+                            Pick("Clock", listOf(true to "24-hour", false to "12-hour"), config.clock24h) { on -> actions.change { it.copy(clock24h = on) } }
                         }
                     }
                     2 -> {
@@ -122,9 +116,9 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
     }
     HText(if (done) "Tap Next to set up your cockpit." else "Most open an Android screen. Switch Dashscape on there, then go back. You can skip any of them.", t.body(color = t.colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth < 860.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { rows.forEach { it() } }
+        if (maxWidth < 860.dp) Group { rows.forEach { it() } }
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            rows.chunked((rows.size + 1) / 2).forEach { half -> Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) { half.forEach { it() } } }
+            rows.chunked((rows.size + 1) / 2).forEach { half -> Group(modifier = Modifier.weight(1f)) { half.forEach { it() } } }
         }
     }
     if (Build.VERSION.SDK_INT >= 33 && !access.media) HText(

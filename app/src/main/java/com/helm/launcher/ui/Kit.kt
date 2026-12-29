@@ -10,7 +10,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,13 +193,23 @@ fun PillButton(
     val c = t.colors
     val fill = when { primary -> c.primary; else -> c.surfaceHigh }
     val ink = when { primary -> c.onPrimary; danger -> c.danger; else -> c.text }
-    Row(
-        modifier.defaultMinSize(minHeight = Touch).tap(enabled = enabled, onClick = onClick)
-            .face(if (enabled) fill else fill.copy(alpha = 0.4f)).padding(horizontal = 24.dp),
-        Arrangement.Center, Alignment.CenterVertically,
-    ) {
-        if (icon != null) { HelmIcon(icon, ink, 28.dp); Spacer(Modifier.width(12.dp)) }
-        HText(text, t.body(color = ink))
+    Reach(modifier, enabled, onClick) { m ->
+        Row(m.face(if (enabled) fill else fill.copy(alpha = 0.4f)).padding(horizontal = 22.dp), Arrangement.Center, Alignment.CenterVertically) {
+            if (icon != null) { HelmIcon(icon, ink, 26.dp); Spacer(Modifier.width(10.dp)) }
+            HText(text, t.body(21.sp, ink))
+        }
+    }
+}
+
+/** A button drawn slimmer than it is: a finger may land a little above or below it. */
+@Composable
+private fun Reach(modifier: Modifier, enabled: Boolean, onClick: () -> Unit, face: @Composable (Modifier) -> Unit) {
+    val t = LocalHelm.current
+    val c = t.colors
+    val source = remember { MutableInteractionSource() }
+    val feedback = remember(c, t.smallShape, t.light) { PressFeedback(c.text, c.primary, t.smallShape, t.look.face == FaceStyle.Key, t.light) }
+    Box(modifier.defaultMinSize(minHeight = Touch).combinedClickable(source, null, enabled, role = Role.Button, onClick = onClick), Alignment.Center, propagateMinConstraints = true) {
+        face(Modifier.padding(vertical = 7.dp).defaultMinSize(minHeight = Touch - 14.dp).indication(source, feedback))
     }
 }
 
@@ -207,14 +219,12 @@ fun Choice(text: String, isSelected: Boolean, modifier: Modifier = Modifier, ico
     val t = LocalHelm.current
     val c = t.colors
     val ink = if (isSelected) c.onPrimary else c.text
-    Row(
-        modifier.defaultMinSize(minHeight = Touch).tap(onClick = onClick).face(if (isSelected) c.primary else c.surfaceHigh)
-            .semantics { selected = isSelected }.padding(horizontal = 20.dp),
-        Arrangement.Center, Alignment.CenterVertically,
-    ) {
-        if (isSelected) { HelmIcon(Icon.Check, ink, 24.dp); Spacer(Modifier.width(8.dp)) }
-        else if (icon != null) { HelmIcon(icon, ink, 24.dp); Spacer(Modifier.width(8.dp)) }
-        HText(text, t.body(color = ink))
+    Reach(modifier.semantics { selected = isSelected }, true, onClick) { m ->
+        Row(m.face(if (isSelected) c.primary else c.surfaceHigh).padding(horizontal = 18.dp), Arrangement.Center, Alignment.CenterVertically) {
+            if (isSelected) { HelmIcon(Icon.Check, ink, 24.dp); Spacer(Modifier.width(8.dp)) }
+            else if (icon != null) { HelmIcon(icon, ink, 24.dp); Spacer(Modifier.width(8.dp)) }
+            HText(text, t.body(21.sp, ink))
+        }
     }
 }
 
@@ -223,7 +233,7 @@ fun ToggleRow(title: String, detail: String?, on: Boolean, modifier: Modifier = 
     val t = LocalHelm.current
     val c = t.colors
     SettingRow(title, detail, modifier.semantics { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }, onClick = { onChange(!on) }) {
-        Box(Modifier.size(84.dp, 48.dp).drawBehind {
+        Box(Modifier.size(68.dp, 38.dp).drawBehind {
             if (t.look.bar != BarStyle.Round) return@drawBehind switch(t, on)
             val r = size.height / 2
             drawRoundRect(if (on) c.primary else c.surfaceHigh, cornerRadius = CornerRadius(r))

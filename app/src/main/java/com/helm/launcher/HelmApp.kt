@@ -26,7 +26,10 @@ import com.helm.launcher.map.Trek
 import com.helm.launcher.map.Voice
 import com.helm.launcher.system.AppsRepo
 import com.helm.launcher.system.CarLink
+import com.helm.launcher.system.Health
 import com.helm.launcher.system.Readout
+import com.helm.launcher.system.ReadoutLink
+import com.helm.launcher.system.Sister
 import com.helm.launcher.system.CoPilot
 import com.helm.launcher.system.Comms
 import com.helm.launcher.system.Controls
@@ -45,7 +48,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -73,9 +79,12 @@ class AppGraph(val app: Context) {
     val mic = Mic()
     val wakePack = WakePack(context, scope)
     val roads = Roads(context, scope, store.config)
-    val car = CarLink(context, scope, store.config, drive.awake).also { c -> apps.opening = { if (it == Readout.PKG) c.lent.value = true } }
+    val sister = ReadoutLink(context, scope, apps.apps, drive.awake)
+    val car = CarLink(context, scope, store.config, drive.awake, sister.sister).also { c -> apps.opening = { if (it == Readout.PKG) c.lent.value = true } }
     val readout = Readout(context, scope, apps)
-    val pilot = CoPilot(context, scope, drive, store, voice, controls, comms, roads, car.health)
+    /** The car's values, from CarReadout when it has them and from Dashscape's own adapter otherwise. */
+    val health = combine(sister.sister, sister.health, car.health) { s, theirs, own -> if (s == Sister.Ready) theirs else own }.stateIn(scope, SharingStarted.Eagerly, Health())
+    val pilot = CoPilot(context, scope, drive, store, voice, controls, comms, roads, health)
     val bubble = Bubble(context, scope, { store.config.value.backButton }) { media.coming.value != null || outside.coming.value != null }
     val widgetManager: AppWidgetManager? = runCatching { AppWidgetManager.getInstance(context) }.getOrNull()
     val widgetHost = AppWidgetHost(context, 1)

@@ -101,9 +101,10 @@ abstract class Smoke {
         press("Home screen"); repeat(20) { press("Button size: more") }
         assertEquals("size stops at the largest that still works", 1.6f, store.config.value.uiScale, 0.001f)
         SettingsPage.entries.forEach { press(it.title) }
-        press("Home screen"); repeat(12) { press("Button size: less") }
+        press("Home screen"); repeat(20) { press("Button size: less") }; assertEquals("and at the smallest", 0.6f, store.config.value.uiScale, 0.001f)
+        repeat(12) { press("Icon size: less"); press("Text size: less") }; assertEquals(0.6f, store.config.value.tweaks.iconScale, 0.001f); assertEquals(0.6f, store.config.value.tweaks.textScale, 0.001f)
 
-        press("Setup"); press("Open"); press("Next"); press("Next"); press("Next"); sees("Your own page of widgets. Leave it as it is to keep the one you have."); press("Start driving")
+        press("Setup"); press("Setup guide"); press("Next"); press("Next"); press("Next"); sees("Your own page of widgets. Leave it as it is to keep the one you have."); press("Start driving")
         assertEquals("running the guide again keeps the layout", c.layouts, store.config.value.layouts)
     }
 

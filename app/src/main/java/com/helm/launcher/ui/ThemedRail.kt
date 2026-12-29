@@ -43,11 +43,14 @@ import com.helm.launcher.theme.face
 import com.helm.launcher.theme.tileBody
 
 /** One place the menu bar can take you to. */
-internal class RailItem(val icon: Icon, val title: String, val on: Boolean = false, val badge: Boolean = false, val onClick: () -> Unit = {})
+internal class RailItem(val icon: Icon, val title: String, val on: Boolean = false, val badge: Boolean = false, /** Left out where the keys would get too small to hit. */ val spare: Boolean = false, val onClick: () -> Unit = {})
+
+/** What fits on a bar this [long], with keys no finger misses. */
+internal fun List<RailItem>.fitting(long: Dp) = if (long / size >= 72.dp) this else filterNot { it.spare }
 
 /** The menu bar in the theme's own material. [live] is false in the small pictures of the gallery, where nothing may catch a tap. */
 @Composable
-internal fun ThemedRail(items: List<RailItem>, vertical: Boolean, modifier: Modifier, live: Boolean = true, lead: (@Composable () -> Unit)? = null) {
+internal fun ThemedRail(all: List<RailItem>, vertical: Boolean, modifier: Modifier, live: Boolean = true, lead: (@Composable () -> Unit)? = null) {
     val t = LocalHelm.current
     val c = t.colors
     val pick = t.look.pick
@@ -73,6 +76,7 @@ internal fun ThemedRail(items: List<RailItem>, vertical: Boolean, modifier: Modi
     }
     val space = when (pick) { PickStyle.Block -> 4.dp; PickStyle.Softkey -> 6.dp; PickStyle.Key -> 5.dp; PickStyle.Tile, PickStyle.Round -> 8.dp; PickStyle.Pill, PickStyle.Underline, PickStyle.Soft -> 2.dp; PickStyle.Tab -> 6.dp; else -> 0.dp }
     BoxWithConstraints(body) {
+        val items = all.fitting(if (vertical) maxHeight else maxWidth - if (lead != null) 118.dp else 0.dp)
         val room = if (vertical) maxHeight / items.size else (maxWidth - if (lead != null) 118.dp else 0.dp) / items.size
         val high = maxHeight
         val named = if (vertical) room >= 84.dp && maxWidth >= 84.dp else room >= 84.dp && maxHeight >= (if (pick == PickStyle.Pill || pick == PickStyle.Underline || pick == PickStyle.Soft) 62.dp else 74.dp)

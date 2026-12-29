@@ -134,7 +134,7 @@ private val painted = object : android.util.LruCache<String, ImageBitmap>((Runti
 @Composable
 private fun PreviewPicture(theme: HelmTheme, modifier: Modifier) = BoxWithConstraints(modifier) {
     // The same theme is shown on cards of different widths, in Settings and in the first setup.
-    val key = "${theme.id} ${constraints.maxWidth} ${constraints.maxHeight} ${LocalDensity.current.density}"
+    val key = "${theme.hashCode()} ${constraints.maxWidth} ${constraints.maxHeight} ${LocalDensity.current.density}"
     var picture by remember(key) { mutableStateOf(painted.get(key)) }
     val ready = picture
     if (ready != null) Spacer(Modifier.fillMaxSize().drawBehind { drawImage(ready) })
@@ -195,70 +195,111 @@ fun SectionTitle(text: String) = HText(text, LocalHelm.current.title(24.sp), Mod
 fun ChoiceRow(content: @Composable () -> Unit) =
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) { content() }
 
+private enum class LookPart { Night, Day, Mine }
+
+/** The theme in use, large and drawn from the real thing, then one list at a time. */
 @Composable
 fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Unit, change: ((HelmConfig) -> HelmConfig) -> Unit) {
     val t = LocalHelm.current
     val c = t.colors
-    fun tweak(f: (ThemeTweaks) -> ThemeTweaks) = change { it.copy(tweaks = f(it.tweaks)) }
-
-    SectionTitle("When to use which")
-    ChoiceRow {
-        Choice("Auto", config.themeMode == ThemeMode.Auto, icon = Icon.Auto) { change { it.copy(themeMode = ThemeMode.Auto) } }
-        Choice("Always day", config.themeMode == ThemeMode.Day, icon = Icon.Sun) { change { it.copy(themeMode = ThemeMode.Day) } }
-        Choice("Always night", config.themeMode == ThemeMode.Night, icon = Icon.Moon) { change { it.copy(themeMode = ThemeMode.Night) } }
+    var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (night) LookPart.Night else LookPart.Day) }
+    val using = Themes.current(if (night) config.nightTheme else config.dayTheme)
+    val shown = Themes.byId(using).with(config.tweaks)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 620.dp
+        val picture = @Composable { m: Modifier -> Box(m.clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).border(1.dp, c.outline, androidx.compose.foundation.shape.RoundedCornerShape(16.dp))) { androidx.compose.runtime.key(shown) { PreviewPicture(shown, Modifier.fillMaxSize()) } } }
+        val words = @Composable { m: Modifier ->
+            Column(m, Arrangement.spacedBy(4.dp)) {
+                Plain(shown.name, t.title(44.sp)); HText(shown.mood, t.label(20.sp), maxLines = 2)
+                Spacer(Modifier.height(14.dp))
+                Segments(listOf(ThemeMode.Auto to "Auto", ThemeMode.Day to "Day", ThemeMode.Night to "Night"), config.themeMode, icons = listOf(Icon.Auto, Icon.Sun, Icon.Moon)) { m2 -> change { it.copy(themeMode = m2) } }
+                HText(if (config.themeMode == ThemeMode.Auto) "Follows the sun, and your headlights if the unit reports them" else "Stays like this until you change it", t.label(), Modifier.padding(start = 4.dp, top = 8.dp), maxLines = 2)
+            }
+        }
+        if (wide) Row(Modifier.fillMaxWidth().pane().padding(16.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) { picture(Modifier.weight(1.1f).height(248.dp)); words(Modifier.weight(1f).padding(end = 8.dp)) }
+        else Column(Modifier.fillMaxWidth().pane().padding(16.dp), Arrangement.spacedBy(16.dp)) { picture(Modifier.fillMaxWidth().height(220.dp)); words(Modifier.fillMaxWidth()) }
     }
-    HText("Auto follows sunrise and sunset where you are, and your headlights if the unit reports them.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+    Segments(listOf(LookPart.Night to "Night themes", LookPart.Day to "Day themes", LookPart.Mine to "Make it yours"), part) { part = it }
 
     val pin = { p: HelmTheme -> change { it.pinTheme(p.id) } }
-    SectionTitle(if (night) "Night theme (in use now)" else "Night theme")
-    HText("Pin the themes you like best and they stay at the top.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-    ThemeGallery(Themes.current(config.nightTheme), remember { Themes.all.filter { !it.colors.isLight } }, config.pinnedThemes, pin) { p -> change { it.copy(nightTheme = p.id) } }
-    SectionTitle(if (night) "Day theme" else "Day theme (in use now)")
-    ThemeGallery(Themes.current(config.dayTheme), remember { Themes.all.sortedByDescending { it.colors.isLight } }, config.pinnedThemes, pin) { p -> change { it.copy(dayTheme = p.id) } }
+    when (part) {
+        LookPart.Night -> ThemeGallery(Themes.current(config.nightTheme), remember { Themes.all.filter { !it.colors.isLight } }, config.pinnedThemes, pin) { p -> change { it.copy(nightTheme = p.id) } }
+        LookPart.Day -> ThemeGallery(Themes.current(config.dayTheme), remember { Themes.all.sortedByDescending { it.colors.isLight } }, config.pinnedThemes, pin) { p -> change { it.copy(dayTheme = p.id) } }
+        LookPart.Mine -> Mine(config, Themes.byId(using), onPickWallpaper, change)
+    }
+}
 
-    SectionTitle("Make it yours")
-    HText("These sit on top of whichever theme is active.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-    SettingRow("Accent colour", "Match it to your cabin lights. Dashscape adjusts it if it would be hard to read.")
-    ChoiceRow {
-        Choice("Theme's own", config.tweaks.accent == null) { tweak { it.copy(accent = null) } }
-        Themes.accents.forEachIndexed { i, a ->
-            val on = config.tweaks.accent == a
-            Box(
-                Modifier.size(Touch).tap("Accent ${i + 1}") { tweak { it.copy(accent = a) } }.semantics { selected = on; contentDescription = Words.tr("Accent colour ${i + 1}") }
-                    .face(Color(a)).border(if (on) 4.dp else 0.dp, if (on) c.text else Color.Transparent, t.smallShape),
-                Alignment.Center,
-            ) { if (on) HelmIcon(Icon.Check, com.helm.launcher.theme.readableOn(Color(a)), 34.dp) }
+/** Changes on top of whichever theme is active, each picked from a picture of itself. */
+@Composable
+private fun Mine(config: HelmConfig, own: HelmTheme, onPickWallpaper: () -> Unit, change: ((HelmConfig) -> HelmConfig) -> Unit) {
+    val t = LocalHelm.current
+    val c = t.colors
+    fun tweak(f: (ThemeTweaks) -> ThemeTweaks) = change { it.copy(tweaks = f(it.tweaks)) }
+    val w = config.tweaks
+    Group("Colour and shape") {
+        FlowRow(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+            (listOf<Long?>(null) + Themes.accents).forEachIndexed { i, a ->
+                val on = w.accent == a
+                val ink = a?.let { Color(it) } ?: own.colors.primary
+                Box(
+                    Modifier.size(70.dp).tap(if (a == null) "Theme's own" else "Accent $i", androidx.compose.foundation.shape.CircleShape) { tweak { it.copy(accent = a) } }.semantics { selected = on; contentDescription = Words.tr(if (a == null) "Theme's own" else "Accent colour $i") }
+                        .drawBehind { val r = size.minDimension / 2; drawCircle(ink, r * 0.66f); if (on) drawCircle(c.text, r * 0.88f, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())) },
+                    Alignment.Center,
+                ) { if (on) HelmIcon(Icon.Check, com.helm.launcher.theme.readableOn(ink), 28.dp) else if (a == null) HelmIcon(Icon.Palette, com.helm.launcher.theme.readableOn(ink), 26.dp) }
+            }
+        }
+        SettingLevel("Corner roundness", w.cornerScale / 2f) { v -> tweak { it.copy(cornerScale = v * 2f) } }
+        SettingLevel("Panel solidity", (w.tileOpacity - 0.3f) / 0.7f) { v -> tweak { it.copy(tileOpacity = 0.3f + v * 0.7f) } }
+    }
+    Group("Speed gauge") {
+        Reel(listOf<GaugeStyle?>(null) + GaugeStyle.entries, GaugeStyle.entries.firstOrNull { it.name == w.gauge }, { it?.title ?: "Theme's own" }, { g -> tweak { it.copy(gauge = g?.name) } }) { g -> Tiny(t.copy(gauge = g ?: own.gauge)) { SpeedGauge({ 72f }, 180, "km/h", 0, false, Modifier.fillMaxSize().padding(10.dp)) } }
+    }
+    Group("Clock") {
+        Reel(listOf<ClockStyle?>(null) + ClockStyle.entries, ClockStyle.entries.firstOrNull { it.name == w.clock }, { it?.title ?: "Theme's own" }, { g -> tweak { it.copy(clock = g?.name) } }) { g -> Tiny(t.copy(clock = g ?: own.clock)) { Box(Modifier.fillMaxSize(), Alignment.Center) { BigFigures("14:29", 92f, (g ?: own.clock).figures) } } }
+    }
+    Group("Background") {
+        Reel(listOf<BackdropStyle?>(null) + BackdropStyle.entries, BackdropStyle.entries.firstOrNull { it.name == w.backdrop && w.wallpaper == null }, { it?.title ?: "Theme's own" }, { b -> tweak { it.copy(backdrop = b?.name, wallpaper = null) } }, w.wallpaper == null) { b ->
+            val look = t.copy(backdrop = b ?: own.backdrop)
+            Spacer(Modifier.fillMaxSize().drawBehind { paintBackdrop(look, 0.2f) })
+        }
+        if (w.wallpaper == null) Link("My photo", null, "Choose", onClick = onPickWallpaper)
+        else { Link("My photo", "In use", "Change", onClick = onPickWallpaper); SettingLevel("Darken photo", w.wallpaperDim / 0.9f) { v -> tweak { it.copy(wallpaperDim = v * 0.9f) } } }
+    }
+    // Sizes are set on the page about the screen, and a reset of the look leaves them alone.
+    Group { Link("Undo my changes", "Goes back to the themes as designed", "Reset") { change { it.copy(tweaks = ThemeTweaks(textScale = it.tweaks.textScale, iconScale = it.tweaks.iconScale)) } } }
+}
+
+/** Pictures of the real thing in one line that slides sideways. */
+@Composable
+private fun <T> Reel(options: List<T>, chosen: T, name: (T) -> String, onPick: (T) -> Unit, any: Boolean = true, picture: @Composable (T) -> Unit) {
+    val t = LocalHelm.current
+    val c = t.colors
+    val list = androidx.compose.foundation.lazy.rememberLazyListState((options.indexOf(chosen) - 1).coerceAtLeast(0))
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), list, androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(options.size) { i ->
+            val o = options[i]
+            val on = any && o == chosen
+            Column(Modifier.width(166.dp).tap(name(o)) { onPick(o) }.semantics { selected = on }, Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().height(126.dp).clip(t.smallShape).background(c.bg).border(if (on) 3.dp else 1.dp, if (on) c.primary else c.outline.copy(alpha = 0.6f), t.smallShape)) { picture(o) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { if (on) HelmIcon(Icon.Check, c.primary, 20.dp); HText(name(o), t.label(17.sp, if (on) c.text else c.muted)) }
+            }
         }
     }
-    SettingRow("Speed gauge", null)
-    ChoiceRow {
-        Choice("Theme's own", config.tweaks.gauge == null) { tweak { it.copy(gauge = null) } }
-        GaugeStyle.entries.forEach { g -> Choice(g.title, config.tweaks.gauge == g.name) { tweak { it.copy(gauge = g.name) } } }
-    }
-    SettingRow("Clock", null)
-    ChoiceRow {
-        Choice("Theme's own", config.tweaks.clock == null) { tweak { it.copy(clock = null) } }
-        ClockStyle.entries.forEach { g -> Choice(g.title, config.tweaks.clock == g.name) { tweak { it.copy(clock = g.name) } } }
-    }
-    SettingRow("Background", null)
-    ChoiceRow {
-        Choice("Theme's own", config.tweaks.backdrop == null && config.tweaks.wallpaper == null) { tweak { it.copy(backdrop = null, wallpaper = null) } }
-        Choice("My photo", config.tweaks.wallpaper != null, onClick = onPickWallpaper)
-        BackdropStyle.entries.forEach { b -> Choice(b.title, config.tweaks.backdrop == b.name && config.tweaks.wallpaper == null) { tweak { it.copy(backdrop = b.name, wallpaper = null) } } }
-    }
-    if (config.tweaks.wallpaper != null) SettingLevel("Darken photo", config.tweaks.wallpaperDim / 0.9f) { v -> tweak { it.copy(wallpaperDim = v * 0.9f) } }
-    SettingLevel("Panel solidity", (config.tweaks.tileOpacity - 0.3f) / 0.7f) { v -> tweak { it.copy(tileOpacity = 0.3f + v * 0.7f) } }
-    SettingLevel("Corner roundness", config.tweaks.cornerScale / 2f) { v -> tweak { it.copy(cornerScale = v * 2f) } }
-    SettingLevel("Text size", (config.tweaks.textScale - 0.85f) / 0.45f) { v -> tweak { it.copy(textScale = 0.85f + v * 0.45f) } }
-    SettingRow("Undo my changes", "Goes back to the themes as designed") { PillButton("Reset") { change { it.copy(tweaks = ThemeTweaks()) } } }
+}
+
+/** An instrument at a fraction of its size. */
+@Composable
+private fun Tiny(theme: HelmTheme, content: @Composable () -> Unit) {
+    val real = LocalDensity.current
+    CompositionLocalProvider(LocalHelm provides theme, LocalDensity provides Density(real.density * 0.42f, 1f), com.helm.launcher.theme.LocalMotion provides false) { content() }
 }
 
 @Composable
 fun SettingLevel(title: String, value: Float, onChange: (Float) -> Unit) {
     val t = LocalHelm.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-        HText(title, t.body(), Modifier.width(210.dp), maxLines = 2)
-        LevelBar({ value }, title, Modifier.weight(1f).height(72.dp), onChange = onChange)
+        HText(title, t.body(), Modifier.width(200.dp), maxLines = 2)
+        LevelBar({ value }, title, Modifier.weight(1f).height(64.dp), onChange = onChange)
     }
 }
 

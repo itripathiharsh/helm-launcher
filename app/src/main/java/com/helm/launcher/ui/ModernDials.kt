@@ -371,7 +371,7 @@ private fun CacheDrawScope.halo(t: HelmTheme, s: Speed): DrawResult {
     val well = Brush.radialGradient(0f to lerp(c.surface, c.bg, 0.2f), 0.80f to c.bg.copy(alpha = 0.85f), 1f to Color.Transparent, center = o, radius = rad)
     val left = Brush.verticalGradient(listOf(lerp(c.secondary, Color.White, 0.25f), c.secondary, lerp(c.secondary, Color.Black, 0.35f)), o.y - rad, o.y + rad)
     val right = Brush.verticalGradient(listOf(lerp(s.accent, Color.White, 0.25f), s.accent, lerp(s.accent, Color.Black, 0.35f)), o.y - rad, o.y + rad)
-    val car = CarTop(o + Offset(0f, rad * 0.40f), rad * 0.86f, t.look.paint)
+    val car = CarTop(o + Offset(0f, rad * 0.40f), rad * 0.86f, t.look.paint, t.look.signs)
     val inside = still("halo", t, 24 * density) {
         drawCircle(well, rad, o)
         pool(o + Offset(0f, rad * 0.44f), rad * 0.62f, c.primary, 0.8f)
@@ -399,7 +399,7 @@ private fun CacheDrawScope.road(t: HelmTheme, s: Speed, phase: State<Float>): Dr
     val o = Offset(w / 2, h * 0.44f)
     val wide = minOf(w * 0.52f, h * 0.50f)
     val ground = h * 0.93f
-    val car = CarBack(Offset(w / 2, ground), wide, t.look.paint)
+    val car = CarBack(Offset(w / 2, ground), wide, t.look.paint, t.look.signs)
     fun lane(k: Float) = Path().apply { moveTo(o.x + w * 0.010f * k, o.y); lineTo(o.x + w * 0.50f * k - w * 0.012f, h); lineTo(o.x + w * 0.50f * k + w * 0.012f, h); close() }
     val lanes = listOf(lane(-1f), lane(1f))
     val floor = Path().apply { moveTo(o.x - w * 0.012f, o.y); lineTo(o.x + w * 0.012f, o.y); lineTo(o.x + w * 0.50f, h); lineTo(o.x - w * 0.50f, h); close() }
@@ -441,7 +441,7 @@ private fun CacheDrawScope.sonar(t: HelmTheme, s: Speed, phase: State<Float>): D
     val h = size.height
     val o = Offset(w / 2, h * 0.67f)
     val high = minOf(h * 0.56f, w * 1.0f)
-    val car = CarTop(o, high, t.look.paint)
+    val car = CarTop(o, high, t.look.paint, t.look.signs)
     val gap = high * 0.115f
     val light = still("sonar light", t, 24 * density) { pool(o, high * 0.60f, c.secondary, 1f) }
     val parked = still("sonar car", t, 24 * density) { car.draw(this) }

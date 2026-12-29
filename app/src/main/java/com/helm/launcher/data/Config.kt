@@ -164,6 +164,7 @@ data class ThemeTweaks(
     val clock: String? = null,
     val cornerScale: Float = 1f,
     val textScale: Float = 1f,
+    val iconScale: Float = 1f,
     val tileOpacity: Float = 1f,
     /** File name inside the app's private storage, so a removed SD card can't break the home screen. */
     val wallpaper: String? = null,

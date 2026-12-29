@@ -107,7 +107,13 @@ data class Look(
     val paint: Color = Color(0xFF4A505C),
     /** The next turn on the map stands on this colour, if there is one. */
     val turn: Color = Color.Unspecified,
+    /** What is known about the real car just now. Not part of the design. */
+    val signs: CarSigns = CarSigns(),
 )
+
+/** [lights]: the headlights, null when the unit does not say. [engine]: the engine warning light is on. */
+@Immutable
+data class CarSigns(val lights: Boolean? = null, val engine: Boolean = false)
 
 /** False when the driver asked for less movement. */
 val LocalMotion = staticCompositionLocalOf { true }

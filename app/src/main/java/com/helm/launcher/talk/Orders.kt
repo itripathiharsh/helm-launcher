@@ -4,7 +4,7 @@ import com.helm.launcher.data.PaperKind
 import java.text.Normalizer
 
 enum class Fact { Time, Weather, Arrival, Today, Song, Mileage, Service, Speed, Limit, Tag, Health }
-enum class Room { Map, Music, Phone, Board, Apps, Settings, Car }
+enum class Room { Map, Music, Phone, Board, Apps, Settings, Car, Engine }
 
 /** One thing the driver asked for. */
 sealed interface Order {
@@ -199,7 +199,7 @@ object Orders {
         // Screens, before "go to" is taken as a place
         fun room(r: Room, names: String) = on(Order.Show(r), "(?:(?:show|open|go to|switch to|show me|back to|go back to) )?(?:the |my )?(?:$names)(?: (?:kholo|khol do|dikhao|dikha do|open $DO|खोलो|खोल दो|दिखाओ|दिखा दो))?")
         room(Room.Map, "map|navigation|मैप|नक्शा"); room(Room.Music, "music|player|music player|म्यूजिक"); room(Room.Phone, "phone|contacts|people|calls|फोन|कॉन्टैक्ट"); room(Room.Board, "board|dashboard|widgets|बोर्ड|डैशबोर्ड")
-        room(Room.Apps, "apps|all apps|app list|ऐप्स|सारे ऐप"); room(Room.Settings, "settings|setting|सेटिंग|सेटिंग्स"); room(Room.Car, "trips|trip history|fuel log|car page|fuel page|my car page|ट्रिप|सफर")
+        room(Room.Apps, "apps|all apps|app list|ऐप्स|सारे ऐप"); room(Room.Engine, "engine|engine page|car data|engine data|live data|इंजन|गाड़ी का डेटा"); room(Room.Settings, "settings|setting|सेटिंग|सेटिंग्स"); room(Room.Car, "trips|trip history|fuel log|car page|fuel page|my car page|ट्रिप|सफर")
 
         // Music
         on(Order.PlayTop, "play(?: me)?(?: my)? (?:favou?rites?|favou?rite songs?|most played(?: songs?)?|top songs?)|(?:mere )?(?:favou?rite|pasandida) $SONG (?:chalao|bajao|lagao|play $DO)", "(?:मेरे )?(?:पसंदीदा|फेवरेट) $SONG (?:चलाओ|बजाओ|लगाओ|सुनाओ)")

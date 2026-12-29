@@ -8,14 +8,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.helm.launcher.theme.CarSigns
 
 /** Cars drawn from lines instead of pictures: sharp at any size, in any paint, and a few kilobytes for all of them. No real make. */
-internal class CarTop(val at: Offset, val high: Float, paint: Color) {
+internal class CarTop(val at: Offset, val high: Float, paint: Color, private val signs: CarSigns = CarSigns()) {
     val half = high * 0.232f
     private fun x(v: Float) = at.x + v * half
     private fun y(v: Float) = at.y - high / 2 + v * high
@@ -65,10 +68,10 @@ internal class CarTop(val at: Offset, val high: Float, paint: Color) {
         drawContext.transform.scale(0.62f, 1.10f, at)
         drawCircle(under, high * 0.5f, at)
         drawContext.canvas.restore()
-        if (lights) for (s in listOf(1f, -1f)) {
+        if (lights && signs.lights != false) for (s in listOf(1f, -1f)) {
             val o = Offset(x(0.62f * s), y(0.03f))
             val beam = Path().apply { moveTo(o.x - half * 0.14f, o.y); lineTo(o.x + half * 0.14f, o.y); lineTo(o.x + half * (0.5f + 0.2f * s), o.y - high * 0.22f); lineTo(o.x - half * (0.5f - 0.2f * s), o.y - high * 0.22f); close() }
-            drawPath(beam, Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.20f)), o.y - high * 0.22f, o.y))
+            drawPath(beam, Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (signs.lights == true) 0.42f else 0.20f)), o.y - high * 0.22f, o.y))
         }
         mirrors.forEach { drawPath(it, dark) }
         drawPath(body, skin)
@@ -79,10 +82,25 @@ internal class CarTop(val at: Offset, val high: Float, paint: Color) {
         sides.forEach { drawPath(it, Color(0xFF10151B)) }
         clipPath(front) { drawPath(Path().apply { moveTo(x(-0.55f), y(0.25f)); lineTo(x(-0.20f), y(0.25f)); lineTo(x(-0.42f), y(0.42f)); lineTo(x(-0.72f), y(0.42f)); close() }, Color.White.copy(alpha = 0.12f)) }
         drawPath(body, Color.White.copy(alpha = if (bright) 0.5f else 0.16f), style = line)
-        lamps.forEach { drawPath(it, Color(0xFFF4FAFF)) }
-        tails.forEach { drawPath(it, Color(0xFFFF3347)) }
+        if (signs.lights == true) for (s in listOf(1f, -1f)) {
+            for ((v, c) in listOf(0.045f to Color(0xFFDDF0FF), 0.965f to Color(0xFFFF3347))) Offset(x(0.66f * s), y(v)).let { drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.75f), Color.Transparent), it, high * 0.055f), high * 0.055f, it) }
+        }
+        lamps.forEach { drawPath(it, if (signs.lights == false) Color(0xFF7F8A96) else Color(0xFFF4FAFF)) }
+        tails.forEach { drawPath(it, if (signs.lights == false) Color(0xFF7A1C26) else Color(0xFFFF3347)) }
+        if (signs.engine) check(at.x, y(0.165f))
     }
+
+    /** The sign of the dashboard, on the bonnet it is about. */
+    internal fun DrawScope.check(cx: Float, cy: Float) {
+        val o = Offset(cx, cy)
+        drawCircle(Brush.radialGradient(listOf(AMBER.copy(alpha = 0.55f), Color.Transparent), o, high * 0.10f), high * 0.10f, o)
+        val k = high * 0.075f / 24f
+        withTransform({ translate(cx - 12f * k, cy - 12f * k); scale(k, k, Offset.Zero) }) { drawPath(Icon.Engine.paths().first, AMBER, style = Stroke(2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)); drawPath(Icon.Engine.paths().second, AMBER) }
+    }
+    internal val known get() = signs
 }
+
+internal val AMBER = Color(0xFFFFB020)
 
 /** Only the lines of the same car, with its lamps lit. */
 internal fun CarTop.outline(d: DrawScope, line: Color, fill: Color, front: Color, back: Color) = with(d) {
@@ -94,12 +112,14 @@ internal fun CarTop.outline(d: DrawScope, line: Color, fill: Color, front: Color
     sides.forEach { drawPath(it, line.copy(alpha = 0.45f), style = Stroke(high * 0.005f)) }
     drawPath(creases, line.copy(alpha = 0.35f), style = Stroke(high * 0.004f))
     for ((k, a) in listOf(0.05f to 0.18f, 0.026f to 0.30f)) { lamps.forEach { drawPath(it, front.copy(alpha = a), style = Stroke(high * k, cap = StrokeCap.Round)) }; tails.forEach { drawPath(it, back.copy(alpha = a), style = Stroke(high * k, cap = StrokeCap.Round)) } }
+    if (known.engine) check(at.x, at.y - high / 2 + high * 0.165f)
+    if (known.lights == false) { (lamps + tails).forEach { drawPath(it, line.copy(alpha = 0.6f), style = s) }; return@with }
     lamps.forEach { drawPath(it, front); drawPath(it, front, style = Stroke(high * 0.012f, cap = StrokeCap.Round)) }
     tails.forEach { drawPath(it, back); drawPath(it, back, style = Stroke(high * 0.012f, cap = StrokeCap.Round)) }
 }
 
 /** The same car seen from behind, for the dials that look down the road. [at] is the middle of the ground under it. */
-internal class CarBack(val at: Offset, val wide: Float, paint: Color) {
+internal class CarBack(val at: Offset, val wide: Float, paint: Color, private val signs: CarSigns = CarSigns()) {
     val high = wide * 0.70f
     private fun x(v: Float) = at.x + v * wide
     private fun y(v: Float) = at.y - high + v * high
@@ -140,7 +160,8 @@ internal class CarBack(val at: Offset, val wide: Float, paint: Color) {
         drawRoundRect(Color(0xFFE9EDF2), Offset(x(-0.085f), y(0.635f)), Size(wide * 0.17f, high * 0.085f), CornerRadius(wide * 0.008f))
         for (i in 0..4) drawRect(Color(0xFF3A414B), Offset(x(-0.062f + i * 0.027f), y(0.660f)), Size(wide * 0.014f, high * 0.036f))
         for (s in listOf(-1f, 1f)) drawRoundRect(Color(0xFF9BA3AE), Offset(x(0.27f * s) - wide * 0.045f, y(0.845f)), Size(wide * 0.09f, high * 0.035f), CornerRadius(wide * 0.01f))
-        drawCircle(shine, wide * 0.60f, Offset(at.x, y(0.52f)))
+        if (signs.lights == false) return@with drawPath(lamp, Color(0xFF7A1C26))
+        drawCircle(shine, wide * 0.60f, Offset(at.x, y(0.52f)), alpha = if (signs.lights == true) 1f else 0.8f)
         drawPath(lamp, red)
         drawLine(Color.White.copy(alpha = 0.85f), Offset(x(-0.455f), y(0.512f)), Offset(x(-0.24f), y(0.528f)), wide * 0.006f, StrokeCap.Round)
         drawLine(Color.White.copy(alpha = 0.85f), Offset(x(0.455f), y(0.512f)), Offset(x(0.24f), y(0.528f)), wide * 0.006f, StrokeCap.Round)

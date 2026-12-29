@@ -2,6 +2,7 @@ package com.helm.launcher.system
 
 import android.content.Context
 import android.content.pm.PackageInstaller
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
 import com.helm.launcher.BuildConfig
@@ -28,9 +29,16 @@ data class Getting(val part: Float? = null, val ready: Boolean = false, val inst
     val busy get() = part != null
 }
 
-/** Looks for a newer Dashscape on GitHub, once a day at most. It tells the driver, and fetches and installs it only when they say so. */
+/** What came of the last look for a newer Dashscape. */
+enum class News { None, Looking, Latest, NoInternet }
+
+/**
+ * Looks for a newer Dashscape on GitHub every few hours, and every few minutes while there is no internet: a car's hotspot often
+ * comes up long after the unit. A newer one is fetched quietly, and installed when the driver says so, because Android asks for that.
+ */
 class Updates(
     private val context: Context, private val scope: CoroutineScope, private val fits: (File) -> Boolean = { Installer.fits(context, it) }, private val install: (File) -> Unit = { Installer.start(context, it) },
+    private val ask: () -> String? = { Http.get(LATEST, 500_000)?.decodeToString() }, private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val wanted: () -> Boolean,
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -40,7 +48,16 @@ class Updates(
     private val _found = MutableStateFlow(prefs.getString("release", null)?.let { newer(it, installed) })
     val found: StateFlow<Update?> = _found.asStateFlow()
 
-    @Volatile private var tried = 0L
+    private val _news = MutableStateFlow(News.None)
+    val news: StateFlow<News> = _news.asStateFlow()
+
+    /** When it last asked and last fetched, on a clock that a unit without the right time can't upset. */
+    @Volatile private var asked = NEVER
+    @Volatile private var fetched = NEVER
+    @Volatile private var misses = 0
+    /** The driver looked by hand, or stopped a download: not everything is up to the clock then. */
+    @Volatile private var byHand = false
+    @Volatile private var held = false
 
     private val _getting = MutableStateFlow(Getting())
     val getting: StateFlow<Getting> = _getting.asStateFlow()
@@ -59,8 +76,13 @@ class Updates(
 
     /** Downloads the new Dashscape. A broken-off download carries on where it stopped. */
     fun get() {
-        val u = _found.value?.takeIf { it.direct } ?: return
         due = true
+        held = false
+        fetch()
+    }
+
+    private fun fetch() {
+        val u = _found.value?.takeIf { it.direct } ?: return
         downloads.start(Getting(part = 0f)) { tell ->
             try {
                 val f = file(u)
@@ -70,12 +92,15 @@ class Updates(
                 if (home.usableSpace < u.bytes * 4 + SPARE) throw Trouble("This unit needs more free space for the update")
                 Fetch.into(f, u.url, u.bytes) { tell(Getting(part = it)) }
                 if (u.sha256 != null && Fetch.sum(f) != u.sha256 || !fits(f)) { f.delete(); throw Trouble("The file didn't arrive in one piece. Try again.") }
+                misses = 0
                 Getting(ready = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Trouble) {
+                misses++
                 Getting(trouble = e.text)
             } catch (e: Exception) {
+                misses++
                 Log.i("Dashscape", "Update download: ${e.javaClass.simpleName}")
                 Getting(trouble = "The download stopped. Check your internet connection and try again: it carries on from here.")
             }
@@ -84,6 +109,7 @@ class Updates(
 
     fun stop() {
         due = false
+        held = true
         downloads.stop(Getting())
     }
 
@@ -121,22 +147,38 @@ class Updates(
         )
     }
 
-    fun check() {
-        if (!wanted()) { _found.value = null; return }
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong("at", 0L) in 0..DAY || now - tried in 0..HOUR) return
-        tried = now
+    /** Called every minute while Dashscape is open. */
+    fun tick() {
+        if (!wanted()) { if (!byHand) _found.value = null; return }
+        val since = System.currentTimeMillis() - prefs.getLong("at", 0L)
+        if (since !in 0..EVERY) check()
+        // Quietly, so that installing is all that is left to do. After a restart this only looks the finished file over.
+        val g = _getting.value
+        if (_found.value?.direct == true && !held && !g.busy && !g.ready && clock() - fetched >= AGAIN) { fetched = clock(); fetch() }
+    }
+
+    /** Looks now. [hand]: the driver asked for it. */
+    fun check(hand: Boolean = false) {
+        if (_news.value == News.Looking || !hand && clock() - asked < AGAIN) return
+        if (hand) { byHand = true; held = false; fetched = NEVER }
+        asked = clock()
+        _news.value = News.Looking
         scope.launch(Dispatchers.IO) {
-            // No release yet, or no internet: ask again next time Dashscape opens.
-            val text = Http.get(LATEST, 500_000)?.decodeToString() ?: return@launch
-            prefs.edit { putString("release", text); putLong("at", now) }
-            _found.value = newer(text, installed)
+            val text = runCatching(ask).getOrNull()
+            if (text != null) {
+                prefs.edit { putString("release", text); putLong("at", System.currentTimeMillis()) }
+                _found.value = newer(text, installed)
+            }
+            _news.value = if (text != null) News.Latest else News.NoInternet
         }
     }
 
-    /** True the first time a new version is seen, and after "Later" again once a week. */
+    /** Worth a word to the driver: it is here, or it can't come by itself. */
+    fun timely(u: Update) = !u.direct || _getting.value.ready || misses >= 3
+
+    /** True the first time a new version is seen, and after "Later" again the next day. */
     fun tell(u: Update, now: Long): Boolean {
-        if (prefs.getString("told", null) == u.version && now - prefs.getLong("toldAt", 0L) in 0 until WEEK) return false
+        if (prefs.getString("told", null) == u.version && now - prefs.getLong("toldAt", 0L) in 0 until DAY) return false
         prefs.edit { putString("told", u.version); putLong("toldAt", now) }
         return true
     }
@@ -145,8 +187,9 @@ class Updates(
         private const val LATEST = BuildConfig.UPDATE_NEWS
         private const val HOME = BuildConfig.UPDATE_HOME
         private const val DAY = 86_400_000L
-        private const val HOUR = 3_600_000L
-        private const val WEEK = 7 * DAY
+        private const val EVERY = 3 * 3_600_000L
+        private const val AGAIN = 2 * 60_000L
+        private const val NEVER = -DAY
         private const val LARGEST = 200_000_000L
 
         const val PREFS = "updates"

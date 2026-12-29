@@ -104,7 +104,7 @@ class Butler(private val k: Cockpit) {
         is Order.Show -> {
             when (o.room) {
                 Room.Map -> k.show(Space.Map); Room.Music -> k.show(Space.Music); Room.Phone -> k.show(Space.Phone); Room.Board -> k.show(Space.Board); Room.Apps -> k.show(Space.Apps)
-                Room.Settings -> k.openSettings(null); Room.Car -> k.openSettings(SettingsPage.Car)
+                Room.Settings -> k.openSettings(null); Room.Car -> k.openSettings(SettingsPage.Car); Room.Engine -> k.openEngine()
             }
             Answer.None
         }
@@ -222,11 +222,12 @@ class Butler(private val k: Cockpit) {
             Fact.Health -> k.health().let { h ->
                 val codes = h.codes
                 when {
-                    c.adapter == null -> "Connect a car reader in My car first"
+                    c.adapter == null && !k.hasEngine -> "Connect a car reader in My car first"
+                    h.link == LinkState.On && h.demo -> "CarReadout is showing its demo car"
                     h.link != LinkState.On -> "The car reader doesn't answer"
                     codes == null -> "The car hasn't said anything yet"
                     codes.isEmpty() -> return Answer(listOfNotNull("No problems found", h.coolant?.let { "The engine is at ${c.temp(it.toFloat())}" }, h.volts?.let { "The battery has ${"%.1f".format(it)} V" }), aloud = true)
-                    else -> return Answer(codes.take(2).map { "$it: ${Words.tr(Obd.meaning(it))}" }, aloud = true)
+                    else -> return Answer(codes.take(2).map { "$it: ${Words.tr(h.words[it] ?: Obd.meaning(it))}" }, aloud = true)
                 }
             }
             Fact.Speed -> k.drive().speedMps?.let { "${c.toDisplaySpeed(it).roundToInt()} ${c.speedUnit.label}" } ?: "There is no speed without GPS"

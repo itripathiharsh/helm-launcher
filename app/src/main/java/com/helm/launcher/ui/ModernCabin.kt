@@ -237,7 +237,7 @@ internal fun CarCard(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier
     val wide = maxWidth >= 300.dp
     val high = if (wide) maxHeight else maxHeight - 56.dp
     val car = @Composable { m: Modifier -> Spacer(m.kept(24.dp).drawWithCache {
-        val top = CarTop(Offset(size.width / 2, size.height / 2), size.height * 0.94f, t.look.paint)
+        val top = CarTop(Offset(size.width / 2, size.height / 2), size.height * 0.94f, t.look.paint, t.look.signs)
         val all = still("car card", t, 24 * density) { pool(Offset(size.width / 2, size.height / 2), size.height * 0.50f, t.colors.secondary.copy(alpha = if (t.colors.isLight) 0.35f else 0.6f), 1f); top.draw(this, lights = !t.colors.isLight) }
         onDrawBehind { all() }
     }) }
@@ -799,6 +799,6 @@ internal fun ModernSketch(t: HelmTheme, w: Dp, speed: @Composable (Modifier) -> 
 @Composable
 internal fun SketchCar(t: HelmTheme, modifier: Modifier) = Spacer(modifier.drawWithCache {
     val o = Offset(size.width / 2, size.height / 2)
-    val car = CarTop(o, minOf(size.height * 0.94f, size.width * 1.9f), t.look.paint)
+    val car = CarTop(o, minOf(size.height * 0.94f, size.width * 1.9f), t.look.paint, t.look.signs)
     onDrawBehind { pool(o, car.high * 0.5f, t.colors.secondary.copy(alpha = 0.6f), 1f); car.draw(this, false) }
 })

@@ -161,7 +161,7 @@ fun Sky.icon(day: Boolean): Icon = when (this) {
 
 private val parsed = arrayOfNulls<Pair<Path, Path>>(Icon.entries.size)
 
-private fun Icon.paths(): Pair<Path, Path> = parsed[ordinal] ?: run {
+internal fun Icon.paths(): Pair<Path, Path> = parsed[ordinal] ?: run {
     fun parse(s: String) = if (s.isEmpty()) Path() else PathParser().parsePathString(s).toPath()
     (parse(line) to parse(solid)).also { parsed[ordinal] = it }
 }
@@ -173,8 +173,9 @@ private val closed = setOf(
 )
 
 @Composable
-fun HelmIcon(icon: Icon, tint: Color, size: Dp = 32.dp, modifier: Modifier = Modifier, description: String? = null, heavy: Float = 1f) {
+fun HelmIcon(icon: Icon, tint: Color, full: Dp = 32.dp, modifier: Modifier = Modifier, description: String? = null, heavy: Float = 1f) {
     val look = LocalHelm.current.look
+    val size = full * LocalHelm.current.icon
     val weight = LocalHelm.current.iconStroke * heavy
     val named = if (description == null) modifier else modifier.semantics { contentDescription = Words.tr(description) }
     Spacer(

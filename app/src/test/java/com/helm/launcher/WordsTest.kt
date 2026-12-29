@@ -80,14 +80,14 @@ class WordsTest {
         /** Theme names, date patterns, log lines and notes to the compiler. */
         val NOT_SHOWN = setOf(
             "Apex", "Altitude", "CarReadout", "Cassette", "Gazette", "Matrix", "Monaco", "Neon City", "Quartz", "Signal", "Dune", "Heritage", "Nocturne", "Obsidian", "Porcelain", "Titanium", "Afterglow", "Capsule", "Cobalt", "Copperline", "Eclipse", "Graphite", "Harbour", "Meadow", "Midnight", "Mosaic", "Orchid", "Skyline", "Sonar", "Voltage", "Viridian", "Riviera", "Alabaster", "Bullion", "Fjord", "Parade", "Pulse", "Vector", "Lagoon", "Breeze", "Corsa", "Dashscape", "Dashscape 7",
-            "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Dashscape-launcher/2.10 (Android)", "HelmCurtain", "HelmSpeed", "NewApi", "MissingPermission", "Deprecated in Java",
+            "EEE d MMM", "EEEdMMM", "HH:mm", "User-Agent", "Dashscape-launcher/2.11 (Android)", "HelmCurtain", "HelmSpeed", "NewApi", "MissingPermission", "Deprecated in Java",
             "Widget setup has no result contract", "Could not replace 7", "Could not save settings", "Could not cover the player", "Could not save the played songs", "Could not note the last song",
             "Request failed: 7", "Weather unavailable: 7", "Bad length", "Bad varint", "Bad wire type",
             // Said, not shown, and Navigator holds both languages.
             "Let's go. 7", "I should 7 at 7.", "I'm here: ",
             "Asia/Kolkata", "Asia/Calcutta", "Track", "Could not save the trips",
             "Europe/Berlin", "Europe/Busingen", "Europe/Paris", "Europe/Zurich", "HelmButton", "ClickableViewAccessibility", "Could not show the Dashscape button",
-            "Car adapter: 7", "Could not keep the speed limits", "Hey Dashscape could not start", "Hey Dashscape lost the microphone",
+            "Car adapter: 7", "CarReadout: 7", "Could not keep the speed limits", "Hey Dashscape could not start", "Hey Dashscape lost the microphone",
             "Update download: 7", "Could not install the update", "Install ended: 7 7", "Voice download: 7", "Answer 7", "Cut short", "Not downloaded", "Range", "Accept-Encoding", "UnsafeDynamicallyLoadedCode",
         )
     }

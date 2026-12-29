@@ -62,8 +62,8 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 | Exact position, for the address | photon.komoot.io | When the driver opens SOS |
 | The link that was shared | open.spotify.com | When the driver pins something from Spotify |
 | Destination | The chosen navigation app | When the driver sets one in Settings and starts a trip |
-| Nothing but the question itself | api.github.com | Once a day, to see if a newer Dashscape is out. Can be switched off |
-| Nothing but the download itself | github.com | When the driver taps Update, or gets the "Hey Dashscape" extra |
+| Nothing but the question itself | api.github.com | Every three hours while open, to see if a newer Dashscape is out. Can be switched off |
+| Nothing but the download itself | github.com | When a newer Dashscape is out (can be switched off), or the driver gets the "Hey Dashscape" extra |
 | Nothing but the question itself | api.github.com | When the driver taps *Get it* for CarReadout. The browser then downloads it from github.com |
 | Nothing but the question itself | github.com | When the driver taps *Download* for "Hey Dashscape". The file is only used if it is exactly the one this Dashscape was built for |
 | Position rounded to about 1 km | open-meteo.com | Only with weather switched on |

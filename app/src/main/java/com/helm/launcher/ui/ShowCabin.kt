@@ -462,7 +462,7 @@ private fun CarLines(c: Cabin, modifier: Modifier, waves: Boolean) = BoxWithCons
         val high = minOf(size.height * (if (waves) 0.72f else 0.94f), size.width * (if (beside) 1.15f else 1.9f))
         val all = still("car lines $waves", t, 16 * density) {
             pool(o, minOf(high * 0.5f, size.width / 2 + 14 * density), col.primary.copy(alpha = 0.20f), 1f)
-            CarTop(o, high, t.look.paint).outline(this, lerp(col.muted, Color.White, 0.2f), lerp(col.bg, col.surface, 0.6f), col.primary, Color(0xFFFF3B34))
+            CarTop(o, high, t.look.paint, t.look.signs).outline(this, lerp(col.muted, Color.White, 0.2f), lerp(col.bg, col.surface, 0.6f), col.primary, Color(0xFFFF3B34))
             if (waves) for (i in 0..2) {
                 val r = high * (0.17f + 0.075f * i)
                 for ((s, a) in listOf(-1f to -90f, 1f to 90f)) { val at = Offset(o.x, o.y + s * high * 0.42f); drawArc((if (s < 0) col.primary else Color(0xFFFF3B34)).copy(alpha = 0.85f - i * 0.27f), a - 42f, 84f, false, Offset(at.x - r, at.y - r * 0.62f), Size(2 * r, 1.24f * r), style = Stroke((3f - i * 0.6f) * density, cap = StrokeCap.Round)) }
@@ -874,7 +874,7 @@ internal fun ShowSketch(t: HelmTheme, w: Dp, speed: @Composable (Modifier) -> Un
         }
         CabinStyle.Parade -> Under(78.dp) { speed(rest.width(w * 0.36f).tileBody(t).padding(12.dp)); Column(rest.weight(1f), Arrangement.spacedBy(gap)) { road(Modifier.weight(1f).fillMaxWidth()); song(Modifier.fillMaxWidth().height(80.dp), false) } }
         CabinStyle.Arena -> Under { speed(rest.width(w * 0.42f)); Column(rest.weight(1f), Arrangement.spacedBy(gap)) { road(Modifier.weight(1f).fillMaxWidth()); song(Modifier.fillMaxWidth().height(80.dp), false) } }
-        CabinStyle.Trio -> Under { speed(rest.width(w * 0.38f)); Spacer(rest.width(w * 0.16f).drawWithCache { val o = Offset(size.width / 2, size.height / 2); val car = CarTop(o, minOf(size.height * 0.9f, size.width * 1.9f), t.look.paint); onDrawBehind { car.outline(this, lerp(c.muted, Color.White, 0.2f), c.surface, c.primary, Color(0xFFFF3B34)) } }); road(rest.weight(1f)) }
+        CabinStyle.Trio -> Under { speed(rest.width(w * 0.38f)); Spacer(rest.width(w * 0.16f).drawWithCache { val o = Offset(size.width / 2, size.height / 2); val car = CarTop(o, minOf(size.height * 0.9f, size.width * 1.9f), t.look.paint, t.look.signs); onDrawBehind { car.outline(this, lerp(c.muted, Color.White, 0.2f), c.surface, c.primary, Color(0xFFFF3B34)) } }); road(rest.weight(1f)) }
         CabinStyle.Lens -> Box(Modifier.fillMaxSize().drawBehind { drawRoundRect(c.primary, Offset(4 * density, 4 * density), Size(size.width - 8 * density, size.height - 8 * density), CornerRadius(54 * density), style = Stroke(8 * density)) }.padding(24.dp)) {
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) { Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) { speed(rest.width(w * 0.42f)); road(rest.weight(1f)) }; rail(Modifier.fillMaxWidth().height(60.dp), false) }
         }

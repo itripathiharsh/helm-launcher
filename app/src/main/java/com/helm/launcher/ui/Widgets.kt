@@ -105,6 +105,9 @@ interface Cockpit {
     val road: () -> Road get() = { Road() }
     /** What the car's own computer says, with an adapter plugged in. */
     val health: () -> Health get() = { Health() }
+    /** There is somewhere for the car's values to come from: CarReadout, or an adapter of Dashscape's own. */
+    val hasEngine: Boolean get() = false
+    fun openEngine() = Unit
     /** A newer Dashscape is out. */
     val updateReady: Boolean get() = false
     /** Most played first. */
@@ -529,8 +532,9 @@ private fun CompassWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize(
 }
 
 @Composable
-fun AppIcon(app: AppInfo, size: Dp, k: Cockpit, modifier: Modifier = Modifier) {
+fun AppIcon(app: AppInfo, full: Dp, k: Cockpit, modifier: Modifier = Modifier) {
     val t = LocalHelm.current
+    val size = full * t.icon
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceIn(48, 256)
     var image by remember(app.key) { mutableStateOf(k.cachedIcon(app.key)) }
     LaunchedEffect(app.key) { if (image == null) image = k.icon(app.key, px) }

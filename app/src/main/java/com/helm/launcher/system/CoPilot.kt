@@ -138,7 +138,7 @@ class CoPilot(
     private var weakSince = 0L
 
     private fun car(h: Health) {
-        if (h.link != LinkState.On) { weakSince = 0L; return }
+        if (h.link != LinkState.On || h.demo) { weakSince = 0L; return }
         val temp = h.coolant
         if (temp != null) {
             if (temp >= 113 && !hot) { hot = true; tell(Notice(NoticeKind.Hot, "The engine is too hot", "Stop as soon as it is safe and let it cool down. $temp °C"), aloud = true) }

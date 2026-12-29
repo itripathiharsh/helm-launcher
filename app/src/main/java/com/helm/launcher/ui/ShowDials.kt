@@ -126,7 +126,7 @@ private fun CacheDrawScope.cockpit(t: HelmTheme, s: Speed): DrawResult {
     val c = t.colors
     val thick = rad * 0.052f
     val box = around(o, rad * 0.93f)
-    val car = CarBack(Offset(o.x, o.y + rad * 0.80f), rad * 0.44f, t.look.paint)
+    val car = CarBack(Offset(o.x, o.y + rad * 0.80f), rad * 0.44f, t.look.paint, t.look.signs)
     val base = still("cockpit", t, 24 * density) {
         for ((k, a) in listOf(1.0f to 0.30f, 1.055f to 0.14f)) drawArc(c.outline.copy(alpha = a), 135f, 270f, false, Offset(o.x - rad * k, o.y - rad * k), Size(rad * 2 * k, rad * 2 * k), style = Stroke(density))
         drawCircle(Brush.radialGradient(listOf(c.secondary.copy(alpha = 0.34f), c.secondary.copy(alpha = 0.12f), Color.Transparent), o + Offset(0f, rad * 0.12f), rad * 0.80f), rad * 0.80f, o + Offset(0f, rad * 0.12f))
@@ -149,7 +149,7 @@ private fun DrawScope.parked(t: HelmTheme, style: GaugeStyle) {
     val h = size.height
     val c = t.colors
     if (style == GaugeStyle.Garage) {
-        val car = CarTop(Offset(w / 2, h * 0.51f), minOf(h * 0.92f, w * 1.75f), t.look.paint)
+        val car = CarTop(Offset(w / 2, h * 0.51f), minOf(h * 0.92f, w * 1.75f), t.look.paint, t.look.signs)
         pool(car.at, car.high * 0.55f, Color.Black, 0.8f)
         return car.draw(this, false)
     }
@@ -159,7 +159,7 @@ private fun DrawScope.parked(t: HelmTheme, style: GaugeStyle) {
     val nose = Offset(w / 2, at.y + high / 2)
     val glow = if (style == GaugeStyle.Nose) lerp(c.secondary, Color.White, 0.25f) else c.muted
     pool(nose + Offset(0f, h * 0.02f), w * 0.46f, glow.copy(alpha = 0.55f), if (style == GaugeStyle.Bonnet) 0.13f else 0.42f)
-    rotate(180f, at) { CarTop(at, high, t.look.paint).draw(this, false) }
+    rotate(180f, at) { CarTop(at, high, t.look.paint, t.look.signs).draw(this, false) }
 }
 
 /** Sixty fine marks; the lit ones end in a taller one. */
@@ -218,7 +218,7 @@ private fun CacheDrawScope.flank(t: HelmTheme, s: Speed, wheels: Boolean): DrawR
     val long = minOf(size.width * 0.94f, size.height * (if (wheels) 1.62f else 1.95f))
     val car = still("flank $wheels", t, 24 * density) {
         pool(o + Offset(0f, long * 0.05f), long * 0.55f, if (t.colors.isLight) t.colors.muted else Color.Black, 0.5f)
-        rotate(90f, o) { CarTop(o, long, t.look.paint).draw(this, false) }
+        rotate(90f, o) { CarTop(o, long, t.look.paint, t.look.signs).draw(this, false) }
     }
     return onDrawBehind {
         car()
@@ -262,7 +262,7 @@ private fun CacheDrawScope.pulse(t: HelmTheme, s: Speed, rad: Float): DrawResult
     val base = still("pulse", t, 24 * density) {
         drawCircle(Brush.radialGradient(listOf(warm.copy(alpha = 0.24f), warm.copy(alpha = 0.08f), Color.Transparent), o, rad * 0.86f), rad * 0.86f, o)
         rotate(135f, o) { drawArc(lerp(c.surface, c.outline, 0.45f), 0f, 270f, false, box.topLeft, box.size, style = Stroke(thick, cap = StrokeCap.Round)) }
-        CarTop(at, high, t.look.paint).outline(this, lerp(c.muted, Color.White, 0.25f), lerp(c.bg, c.surface, 0.5f), c.secondary, Color(0xFFFF2A2A))
+        CarTop(at, high, t.look.paint, t.look.signs).outline(this, lerp(c.muted, Color.White, 0.25f), lerp(c.bg, c.surface, 0.5f), c.secondary, Color(0xFFFF2A2A))
     }
     return onDrawBehind {
         base()
@@ -323,7 +323,7 @@ private fun CacheDrawScope.breeze(t: HelmTheme, s: Speed): DrawResult {
     val high = minOf(size.height * 0.80f, size.width * 0.96f)
     val car = still("breeze", t, 24 * density) {
         pool(o, high * 0.62f, c.secondary.copy(alpha = 0.45f), 1f)
-        CarTop(o, high, t.look.paint).draw(this, false)
+        CarTop(o, high, t.look.paint, t.look.signs).draw(this, false)
     }
     val rings = listOf(0.52f to 3.4f, 0.585f to 2f)
     return onDrawBehind {

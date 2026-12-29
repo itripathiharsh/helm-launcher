@@ -103,6 +103,7 @@ private fun Spaces(
 
 private fun railItems(k: Cockpit, space: Space, actions: HomeActions): List<RailItem> =
     Space.entries.map { s -> RailItem(s.icon(), s.title, s == space, s == Space.Phone && s != space && k.messages().isNotEmpty()) { k.show(s) } } +
+        listOfNotNull(RailItem(Icon.Engine, "Car", badge = k.health().let { !it.demo && (it.warning || !it.codes.isNullOrEmpty()) }, spare = true) { k.openEngine() }.takeIf { k.hasEngine }) +
         RailItem(Icon.Mic, "Talk") { k.talk() } + RailItem(Icon.Settings, "Settings", badge = k.updateReady, onClick = actions::openSettings)
 
 @Composable
@@ -113,7 +114,8 @@ private fun Rail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActio
 private fun ClassicRail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActions, modifier: Modifier) = BoxWithConstraints(modifier.tileBody(LocalHelm.current).padding(horizontal = if (vertical) 6.dp else 8.dp, vertical = if (vertical) 0.dp else 6.dp)) {
     val t = LocalHelm.current
     val c = t.colors
-    val count = Space.entries.size + 2
+    val items = railItems(k, space, actions).fitting(if (vertical) maxHeight else maxWidth)
+    val count = items.size
     val named = if (vertical) maxHeight / count >= 96.dp && maxWidth >= 88.dp else maxWidth / count >= 96.dp
     @Composable fun Item(icon: Icon, title: String, on: Boolean, badge: Boolean, m: Modifier, tint: Color = c.text, onClick: () -> Unit) = Box(m.tap(title, onClick = onClick).semantics { selected = on; contentDescription = Words.tr(title) }, Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -124,12 +126,8 @@ private fun ClassicRail(k: Cockpit, space: Space, vertical: Boolean, actions: Ho
             if (named) HText(title, t.body(18.sp, if (on) c.text else c.muted))
         }
     }
-    val items: @Composable (Modifier) -> Unit = { m ->
-        Space.entries.forEach { s -> Item(s.icon(), s.title, s == space, s == Space.Phone && s != space && k.messages().isNotEmpty(), m) { k.show(s) } }
-        Item(Icon.Mic, "Talk", false, false, m, c.primary) { k.talk() }
-        Item(Icon.Settings, "Settings", false, k.updateReady, m, onClick = actions::openSettings)
-    }
-    if (vertical) Column(Modifier.fillMaxSize()) { items(Modifier.weight(1f).fillMaxWidth()) } else Row(Modifier.fillMaxSize()) { items(Modifier.weight(1f).fillMaxHeight()) }
+    val cells: @Composable (Modifier) -> Unit = { m -> items.forEach { Item(it.icon, it.title, it.on, it.badge, m, if (it.icon == Icon.Mic) c.primary else c.text, it.onClick) } }
+    if (vertical) Column(Modifier.fillMaxSize()) { cells(Modifier.weight(1f).fillMaxWidth()) } else Row(Modifier.fillMaxSize()) { cells(Modifier.weight(1f).fillMaxHeight()) }
 }
 
 /** [rests]: before the first GPS fix the instrument stays where it is, with nothing on it, because the cabin is built around it. */

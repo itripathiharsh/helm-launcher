@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity(), Host {
         g.drive.acquire(UI)
         g.media.refresh()
         g.controls.refresh()
-        g.updates.check()
+        g.updates.tick()
         runCatching { g.widgetHost.startListening() }
     }
 
