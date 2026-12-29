@@ -54,7 +54,7 @@ internal class Cabin(
     val portrait = form == FormFactor.Portrait
 }
 
-/** The arrangements other than the Helm 2 one. All of them keep the same promise: speed, song and next turn stay in reach on every page. */
+/** The arrangements other than the Dashscape 2 one. All of them keep the same promise: speed, song and next turn stay in reach on every page. */
 @Composable
 internal fun ThemedCabin(c: Cabin, style: CabinStyle, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     val bar = if (maxHeight < 560.dp) 76.dp else 92.dp

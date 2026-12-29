@@ -40,7 +40,7 @@ object CarBook {
 
     /**
      * From one full tank to the next, because only then is it known how much was burnt. The counter's own numbers are
-     * used when both fills have one; otherwise the distance Helm measured.
+     * used when both fills have one; otherwise the distance Dashscape measured.
      */
     fun mileage(fills: List<Fill>, trips: List<Drive>): List<Mileage> {
         val all = fills.sortedBy { it.at }
@@ -49,7 +49,7 @@ object CarBook {
             val between = all.filter { it.at > a.at && it.at <= b.at }
             val litres = between.sumOf { it.litres }
             val km = if (a.odo != null && b.odo != null) (b.odo - a.odo).toDouble() else metersSince(trips, a.at, b.at) / 1000
-            // A tank that lasted no distance is a typing mistake or a drive Helm didn't see. So is a part fill without its litres.
+            // A tank that lasted no distance is a typing mistake or a drive Dashscape didn't see. So is a part fill without its litres.
             if (km < 20 || litres <= 0 || between.any { it.litres <= 0 } || km / litres !in 1.0..100.0) null else Mileage(km / litres, between.sumOf { it.cost } / km)
         }.asReversed()
     }

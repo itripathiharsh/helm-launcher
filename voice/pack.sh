@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the "Hey Helm" downloads: one file for each kind of unit, with the engine and the model in it.
+# Makes the "Hey Dashscape" downloads: one file for each kind of unit, with the engine and the model in it.
 #   ./gradlew :app:voiceEngine && voice/pack.sh
 # The app only accepts the exact files whose size and SHA-256 are in WakePack.kt. A new pack needs a new number.
 set -e

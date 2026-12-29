@@ -100,7 +100,7 @@ interface SettingsActions {
     fun deleteArea() = Unit
     fun getUpdate() = Unit
     fun checkSpeed() = Unit
-    /** Whether the "Hey Helm" extra is here. Null when this unit can't run it. */
+    /** Whether the "Hey Dashscape" extra is here. Null when this unit can't run it. */
     val wakeExtra: Extra? get() = Extra(ready = true)
     fun getWake() = Unit
     /** Whether CarReadout is installed. Null when this unit can't run it. */
@@ -163,7 +163,7 @@ private fun Body(
             SettingsPage.Look -> AppearancePage(config, night, a::pickWallpaper, a::change)
 
             SettingsPage.Layout -> {
-                SectionTitle("Helm opens on")
+                SectionTitle("Dashscape opens on")
                 OpenOn(config) { s -> a.change { it.copy(openOn = s) } }
                 SectionTitle("Your board")
                 PresetGallery(form, config) { a.applyPreset(it) }
@@ -195,7 +195,7 @@ private fun Body(
                 HText(when (config.motion) {
                     Motion.Full -> "Everything glides and fades."
                     Motion.Less -> "The map and the dials move once a second. Buttons still react softly."
-                    Motion.Off -> "Nothing moves by itself, and everything is drawn flat. The fastest Helm can be."
+                    Motion.Off -> "Nothing moves by itself, and everything is drawn flat. The fastest Dashscape can be."
                 }, t().body(20.sp, t().colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 3)
                 SettingRow("Speed check", "Turns the map for ten seconds and counts the pictures") { PillButton("Check", icon = Icon.Gauge, onClick = a::checkSpeed) }
             }
@@ -216,12 +216,12 @@ private fun Body(
                 ToggleRow("Speed limit of the road", "Shown as a sign beside your speed. Many roads in India aren't on the map yet, and then nothing is shown.", config.roadLimits) { on -> a.change { it.copy(roadLimits = on) } }
                 ToggleRow("Speed cameras", "Says when one is ahead. Only knows the ones people have put on the map. Not allowed in every country.", config.cameras) { on -> a.change { it.copy(cameras = on) } }
                 if (config.roadLimits || config.cameras) HText("For this, the area you are in goes to overpass-api.de, about 5 km wide. Never your exact position.", t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
-                SettingRow("Time for a break", "Helm speaks up when you have driven this long without a stop of 15 minutes")
+                SettingRow("Time for a break", "Dashscape speaks up when you have driven this long without a stop of 15 minutes")
                 ChoiceRow { listOf(0 to "Off", 60 to "1 h", 120 to "2 h", 180 to "3 h").forEach { (m, s) -> Choice(s, config.breakAfter == m) { a.change { it.copy(breakAfter = m) } } } }
                 SettingRow("Louder at speed", "The music goes up as the road gets louder, and down again when you slow. The volume you choose stays the starting point.")
                 ChoiceRow { listOf("Off", "A little", "Medium", "A lot").forEachIndexed { i, s -> Choice(s, config.speedVolume == i) { a.change { it.copy(speedVolume = i) } } } }
                 if (access.feels) {
-                    ToggleRow("Notice a crash", "After a hard knock and a sudden stop, Helm asks if you are all right. Without an answer the emergency page opens. Helm never calls by itself.", config.crashWatch) { on -> a.change { it.copy(crashWatch = on) } }
+                    ToggleRow("Notice a crash", "After a hard knock and a sudden stop, Dashscape asks if you are all right. Without an answer the emergency page opens. Dashscape never calls by itself.", config.crashWatch) { on -> a.change { it.copy(crashWatch = on) } }
                     if (config.crashWatch) SettingRow("New and not proven on the road", "A very deep pothole may set it off, and it can miss a real crash. Never rely on it alone.") { PillButton("Try it", onClick = a::tryCrash) }
                 } else SettingRow("Notice a crash", "This unit has no sensor that can feel one")
                 SectionTitle("While moving")
@@ -234,10 +234,10 @@ private fun Body(
             }
 
             SettingsPage.Places -> {
-                SettingRow("Navigation app", appName(config.navApp) ?: Words.tr("Helm's own map, with spoken turns"), plain = true) { PillButton("Choose", onClick = a::pickNavApp) }
+                SettingRow("Navigation app", appName(config.navApp) ?: Words.tr("Dashscape's own map, with spoken turns"), plain = true) { PillButton("Choose", onClick = a::pickNavApp) }
                 SettingRow("Saved places", config.places.filter { it.isSet }.joinToString { Words.name(it.name) }.ifEmpty { Words.tr("Add home and work to start navigating in one tap") }, plain = true) { PillButton("Edit", icon = Icon.Edit, onClick = a::editPlaces) }
-                if (config.navApp != null) ToggleRow("Stay in Helm", "The other app guides behind Helm, and Helm shows its turns. Off, it stays in front.", config.stayOnTop) { on -> a.change { it.copy(stayOnTop = on) } }
-                if (config.navApp != null && config.stayOnTop && !access.media && !access.mediaBlocked) SettingRow("Helm can't see its turns yet", "Allow music, calls and messages first. That is how the turns reach Helm.") { PillButton("Allow", primary = true, onClick = a::requestMedia) }
+                if (config.navApp != null) ToggleRow("Stay in Dashscape", "The other app guides behind Dashscape, and Dashscape shows its turns. Off, it stays in front.", config.stayOnTop) { on -> a.change { it.copy(stayOnTop = on) } }
+                if (config.navApp != null && config.stayOnTop && !access.media && !access.mediaBlocked) SettingRow("Dashscape can't see its turns yet", "Allow music, calls and messages first. That is how the turns reach Dashscape.") { PillButton("Allow", primary = true, onClick = a::requestMedia) }
                 ToggleRow("Spoken turns", "Uses the voice already on your unit and lowers the music for a moment", config.voice) { on -> a.change { it.copy(voice = on) } }
                 // Another navigation app has its own switch for this.
                 if (config.navApp == null) ToggleRow("Avoid tolls", "Asks valhalla1.openstreetmap.de for the route instead. It can be much longer.", config.avoidTolls) { on -> a.change { it.copy(avoidTolls = on) } }
@@ -245,34 +245,34 @@ private fun Body(
                 SavedArea(offline, a)
                 SettingRow("Recent places", if (config.recent.isEmpty()) Words.tr("None yet") else config.recent.joinToString { it.name }, plain = true) { if (config.recent.isNotEmpty()) PillButton("Clear") { a.change { it.copy(recent = emptyList()) } } }
                 HText("When you search, the text and your rough position go to photon.komoot.io. When you ask for a route, its start and end go to project-osrm.org. Nothing else is sent, and there is no account.", t().label(), Modifier.padding(12.dp), maxLines = 5)
-                HText("With music and notification access allowed, Helm also shows the next turn from Google Maps, Waze, OsmAnd and others.", t().label(), Modifier.padding(12.dp), maxLines = 4)
+                HText("With music and notification access allowed, Dashscape also shows the next turn from Google Maps, Waze, OsmAnd and others.", t().label(), Modifier.padding(12.dp), maxLines = 4)
             }
 
             SettingsPage.Talk -> {
                 val extra = a.wakeExtra
                 val wake = config.wake && extra?.ready == true
-                Status("Microphone", if (!access.mic) "Needed so Helm can hear you" else if (wake) "Helm waits for \"Hey Helm\"" else "Helm listens only after you tap the microphone", access.mic, "Allow", a::requestMic)
-                if (extra?.ready == true) ToggleRow("Hey Helm", "Say it in any app: Helm comes back to the front and listens. Say it in English, a little slowly.", wake && access.mic, onChange = a::wake)
-                else if (extra != null) SettingRow("Hey Helm", "Say it in any app: Helm comes back to the front and listens. Needs an extra download of ${extra.megabytes} MB, once.") {
+                Status("Microphone", if (!access.mic) "Needed so Dashscape can hear you" else if (wake) "Dashscape waits for \"Hey Dashscape\"" else "Dashscape listens only after you tap the microphone", access.mic, "Allow", a::requestMic)
+                if (extra?.ready == true) ToggleRow("Hey Dashscape", "Say it in any app: Dashscape comes back to the front and listens. Say it in English, a little slowly.", wake && access.mic, onChange = a::wake)
+                else if (extra != null) SettingRow("Hey Dashscape", "Say it in any app: Dashscape comes back to the front and listens. Needs an extra download of ${extra.megabytes} MB, once.") {
                     if (extra.busy) PillButton("${((extra.part ?: 0f) * 100).toInt()}%", onClick = a::getWake) else PillButton("Download", icon = Icon.Save, primary = true, onClick = a::getWake)
                 }
                 if (wake) HText("The microphone stays on, and Android shows its sign for that. The sound never leaves this unit and nothing is kept.", t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
-                if (wake && !access.onTop) SettingRow("Helm can't come to the front yet", "Allow it to appear on top, or \"Hey Helm\" only works while Helm is on the screen.") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
+                if (wake && !access.onTop) SettingRow("Dashscape can't come to the front yet", "Allow it to appear on top, or \"Hey Dashscape\" only works while Dashscape is on the screen.") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
                 SettingRow("Try it", "Tap the microphone in the menu bar on any screen, then say what you want") { PillButton("Talk", icon = Icon.Mic, primary = true, onClick = a::talk) }
                 SectionTitle("I speak")
                 ChoiceRow { Language.entries.forEach { l -> Choice(if (l == Language.Auto) "Same as the screen" else l.label, config.talkIn == l) { a.change { it.copy(talkIn = l) } } } }
                 ToggleRow("Call without a second tap", "\"Call Mum\" rings at once. Emergency numbers always wait for your tap.", config.callNow, onChange = a::allowCalls)
                 SectionTitle("Things you can say")
                 Butler.HINTS.chunked(2).forEach { two -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) { two.forEach { h -> Plain("“" + Words.tr(h) + "”", t().body(21.sp), Modifier.weight(1f).padding(vertical = 5.dp), maxLines = 2) } } }
-                HText("What you say goes to the speech service on this unit, usually Google's, which may use the internet. Helm works out the meaning by itself and keeps nothing.", t().label(), Modifier.padding(12.dp), maxLines = 4)
-                HText("A voice button on the steering wheel works too, if your unit lets you choose Helm for it.", t().label(), Modifier.padding(12.dp), maxLines = 3)
+                HText("What you say goes to the speech service on this unit, usually Google's, which may use the internet. Dashscape works out the meaning by itself and keeps nothing.", t().label(), Modifier.padding(12.dp), maxLines = 4)
+                HText("A voice button on the steering wheel works too, if your unit lets you choose Dashscape for it.", t().label(), Modifier.padding(12.dp), maxLines = 3)
             }
 
             SettingsPage.Car -> CarPage(config, trips, a, health)
 
             SettingsPage.Apps -> {
-                ToggleRow("Helm button over other apps", "A small round button that brings you back here. Drag it out of the way, or hold it to talk.", config.backButton) { on -> a.change { it.copy(backButton = on) } }
-                if (config.backButton && !access.onTop) SettingRow("The button can't show yet", "Allow Helm to appear on top first") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
+                ToggleRow("Dashscape button over other apps", "A small round button that brings you back here. Drag it out of the way, or hold it to talk.", config.backButton) { on -> a.change { it.copy(backButton = on) } }
+                if (config.backButton && !access.onTop) SettingRow("The button can't show yet", "Allow Dashscape to appear on top first") { PillButton("Allow", primary = true, onClick = a::requestOnTop) }
                 SettingRow("Music app", (appName(config.musicApp) ?: "Automatic") + ". Opens when nothing is playing.") { PillButton("Choose", onClick = a::pickMusicApp) }
                 SettingRow("Start with the car", config.autoStart.mapNotNull(appName).joinToString().ifEmpty { Words.tr("Nothing starts by itself") }, plain = true) { PillButton("Choose", onClick = a::pickAutoStart) }
                 SettingRow("Hidden apps", if (config.hiddenApps.isEmpty()) "None" else "${config.hiddenApps.size} hidden") { PillButton("Manage", onClick = a::manageHidden) }
@@ -280,23 +280,23 @@ private fun Body(
             }
 
             SettingsPage.System -> {
-                if (update != null) SettingRow("Helm ${update.version} is out", "Your setup, places and songs stay") { PillButton("Get it", icon = Icon.Save, primary = true, onClick = a::getUpdate) }
-                Status("Home screen", if (access.home) "Helm opens with the car" else "The factory launcher still opens first", access.home, "Set as home", a::requestHome)
+                if (update != null) SettingRow("Dashscape ${update.version} is out", "Your setup, places and songs stay") { PillButton("Get it", icon = Icon.Save, primary = true, onClick = a::getUpdate) }
+                Status("Home screen", if (access.home) "Dashscape opens with the car" else "The factory launcher still opens first", access.home, "Set as home", a::requestHome)
                 Status("Location", if (access.location) "Speed, trip and compass are working" else "Needed for speed, trip, compass and sunset", access.location, "Allow", a::requestLocation)
-                if (access.mediaBlocked) SettingRow("Music, calls and messages", if (BuildConfig.LIGHT) "The light Helm leaves this out. The play buttons still work." else "This unit's Android version doesn't offer it. The play buttons still work.")
+                if (access.mediaBlocked) SettingRow("Music, calls and messages", if (BuildConfig.LIGHT) "The light Dashscape leaves this out. The play buttons still work." else "This unit's Android version doesn't offer it. The play buttons still work.")
                 else Status(
                     "Music, calls and messages", when {
                         access.media -> "Songs, calls, messages and turns are shown"
 
-                        else -> "Lets Helm show what is playing, who is calling and new messages. All of it stays on the unit."
+                        else -> "Lets Dashscape show what is playing, who is calling and new messages. All of it stays on the unit."
                     }, access.media, "Allow", a::requestMedia,
                 )
                 if (!access.media && !access.mediaBlocked) HText(
-                    "If the switch is greyed out: open Android's app info for Helm, tap the three dots, then \"Allow restricted settings\".",
+                    "If the switch is greyed out: open Android's app info for Dashscape, tap the three dots, then \"Allow restricted settings\".",
                     t().label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
                 )
-                Status("Screen brightness", if (access.brightness) "The slider dims every app" else "The slider only dims Helm for now", access.brightness, "Allow", a::requestBrightness)
-                Status("Appear on top", if (access.onTop) "Helm stays on screen while a song or navigation app starts, and its button brings you back from other apps" else "Needed for the button that brings you back from other apps", access.onTop, "Allow", a::requestOnTop)
+                Status("Screen brightness", if (access.brightness) "The slider dims every app" else "The slider only dims Dashscape for now", access.brightness, "Allow", a::requestBrightness)
+                Status("Appear on top", if (access.onTop) "Dashscape stays on screen while a song or navigation app starts, and its button brings you back from other apps" else "Needed for the button that brings you back from other apps", access.onTop, "Allow", a::requestOnTop)
                 SectionTitle("Your unit")
                 ChoiceRow {
                     PillButton("Sound", icon = Icon.Sound, onClick = a::openSound)
@@ -305,11 +305,11 @@ private fun Body(
                 }
                 SettingRow("Setup guide", "Go through the first steps again") { PillButton("Open", onClick = a::rerunSetup) }
                 ToggleRow("Tell me about new versions", "Asks github.com once a day. Nothing is installed by itself.", config.updateNews) { on -> a.change { it.copy(updateNews = on) } }
-                if (version.isNotEmpty()) Label("Helm $version", Modifier.padding(12.dp))
+                if (version.isNotEmpty()) Label("Dashscape $version", Modifier.padding(12.dp))
             }
 
             SettingsPage.Backup -> {
-                HText("Your setup saves itself after every change, and Helm keeps the previous version in case the power cuts out.", t().body(20.sp, t().colors.muted), Modifier.padding(12.dp), maxLines = 4)
+                HText("Your setup saves itself after every change, and Dashscape keeps the previous version in case the power cuts out.", t().body(20.sp, t().colors.muted), Modifier.padding(12.dp), maxLines = 4)
                 SettingRow("Save a copy", "One small file with your themes, layout, places, songs, trips and fuel. Keep it on a USB stick.") { PillButton("Save", icon = Icon.Save, onClick = a::exportBackup) }
                 SettingRow("Load a copy", "Replaces everything you have now") { PillButton("Load", icon = Icon.Load, onClick = a::importBackup) }
             }

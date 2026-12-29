@@ -31,7 +31,7 @@ internal var keptPictures = 0
 /**
  * Keeps what is inside as a finished picture, painted again only when something in it changes. While driving, the map
  * moves thirty times a second and Android draws the whole window each time; without this every panel, icon and letter
- * on top of the map would be worked out again too, which is what made Helm slow on weak head units.
+ * on top of the map would be worked out again too, which is what made Dashscape slow on weak head units.
  *
  * A kept picture ends at its edges. [bleed] is the room around them for light that spills over.
  */

@@ -37,7 +37,7 @@ import java.io.File
 @Config(sdk = [27], application = android.app.Application::class)
 class DeviceRulesTest {
     /**
-     * The published "Hey Helm" model crashes the whole app at the first word, because six of its steps add a frame too many.
+     * The published "Hey Dashscape" model crashes the whole app at the first word, because six of its steps add a frame too many.
      * This fails when somebody puts the original file back. See licenses/NOTICE-hey-helm.txt.
      */
     @Test fun wakeModelIsTheRepairedOne() {

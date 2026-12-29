@@ -109,7 +109,7 @@ class Plays(context: Context, private val scope: CoroutineScope, private var dri
                 runCatching {
                     if (!same) { picture.delete(); swap(lastFile, json.encodeToString(list, lasts).toByteArray()) }
                     if (art != null) FileOutputStream(picture).use { art.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 88, it) }
-                }.onFailure { Log.w("Helm", "Could not note the last song", it) }
+                }.onFailure { Log.w("Dashscape", "Could not note the last song", it) }
             }
         }
     }
@@ -188,7 +188,7 @@ class Plays(context: Context, private val scope: CoroutineScope, private var dri
                     swap(file, json.encodeToString(list, now).toByteArray())
                     val keep = now.mapTo(HashSet()) { coverOf(it).name }
                     covers.listFiles()?.forEach { if (it.name !in keep) it.delete() }
-                }.onFailure { Log.w("Helm", "Could not save the played songs", it) }
+                }.onFailure { Log.w("Dashscape", "Could not save the played songs", it) }
             }
         }
     }

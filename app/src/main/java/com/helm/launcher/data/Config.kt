@@ -35,13 +35,13 @@ data class HelmConfig(
     val reduceMotion: Boolean = false,
     /** Nothing moves by itself at all, and everything is drawn flat. For units that can't keep up. */
     val still: Boolean = false,
-    /** Helm offers that by itself a single time. */
+    /** Dashscape offers that by itself a single time. */
     val slowAsked: Boolean = false,
     val hideSystemBars: Boolean = false,
     /** On top of the automatic scale; lets big screens with wrong density get finger-sized buttons. */
     val uiScale: Float = 1f,
     val lockLayout: Boolean = false,
-    /** What the main area shows when Helm opens. */
+    /** What the main area shows when Dashscape opens. */
     val openOn: Space = Space.Map,
     /** Spoken turns. */
     val voice: Boolean = true,
@@ -49,16 +49,16 @@ data class HelmConfig(
     val mapOnline: Boolean = true,
     val avoidTolls: Boolean = false,
     val language: Language = Language.Auto,
-    /** Asks GitHub once a day whether a newer Helm is out. */
+    /** Asks GitHub once a day whether a newer Dashscape is out. */
     val updateNews: Boolean = true,
     val people: List<Person> = emptyList(),
     val recent: List<Place> = emptyList(),
     val parked: Place? = null,
-    /** With another navigation app: open it behind Helm and show its turns here. */
+    /** With another navigation app: open it behind Dashscape and show its turns here. */
     val stayOnTop: Boolean = true,
     val autoPark: Boolean = true,
     val keepTrips: Boolean = true,
-    /** The language the driver speaks to Helm, when that isn't the one on the screen. */
+    /** The language the driver speaks to Dashscape, when that isn't the one on the screen. */
     val talkIn: Language = Language.Auto,
     /** Asked by voice, a call rings without a second tap. */
     val callNow: Boolean = false,
@@ -68,9 +68,9 @@ data class HelmConfig(
     val fills: List<Fill> = emptyList(),
     val odo: Odo? = null,
     val service: Service = Service(),
-    /** A small button over other apps that brings Helm back. */
+    /** A small button over other apps that brings Dashscape back. */
     val backButton: Boolean = true,
-    /** Waits for "Hey Helm" without a tap. */
+    /** Waits for "Hey Dashscape" without a tap. */
     val wake: Boolean = false,
     val roadLimits: Boolean = true,
     /** Drivers may not use camera warnings in some countries, so there they start switched off. */
@@ -79,7 +79,7 @@ data class HelmConfig(
     val tag: Tag? = null,
     /** Louder music at speed: 0 is off, 3 is a lot. */
     val speedVolume: Int = 0,
-    /** Minutes at the wheel before Helm suggests a break; 0 is off. */
+    /** Minutes at the wheel before Dashscape suggests a break; 0 is off. */
     val breakAfter: Int = 120,
     val crashWatch: Boolean = false,
     val adapter: Adapter? = null,

@@ -46,7 +46,7 @@ fun SosSheet(drive: DriveState, look: suspend (LatLng) -> String?, onCall: () ->
     }
     HText("Opens your phone app with 112 ready. Press call there.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
     val here = if (drive.lat != null && drive.lon != null) LatLng(drive.lat, drive.lon) else null
-    if (here == null) return@Sheet HText("Helm can't tell where you are yet", t.body(24.sp), Modifier.padding(12.dp), maxLines = 2)
+    if (here == null) return@Sheet HText("Dashscape can't tell where you are yet", t.body(24.sp), Modifier.padding(12.dp), maxLines = 2)
     val address by produceState<String?>(null, here.lat.toInt(), here.lon.toInt()) { value = look(here) }
     Column(Modifier.fillMaxWidth().face(c.surfaceHigh.copy(alpha = 0.6f)).padding(20.dp), Arrangement.spacedBy(8.dp)) {
         Label(if (drive.speedMps != null) "You are here. Read this out." else "Your last known place. It may be old.")
@@ -135,7 +135,7 @@ fun FuelSheet(onSave: (Fill) -> Unit, onClose: () -> Unit) = Sheet("Add fuel", o
 private fun Pair3(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, content)
 
 @Composable
-fun OdoSheet(now: Int?, onSave: (Odo) -> Unit, onClose: () -> Unit) = Sheet("Car's km", onClose, "Type what the car's own counter shows. Helm adds every drive to it.") {
+fun OdoSheet(now: Int?, onSave: (Odo) -> Unit, onClose: () -> Unit) = Sheet("Car's km", onClose, "Type what the car's own counter shows. Dashscape adds every drive to it.") {
     var text by remember { mutableStateOf(now?.toString().orEmpty()) }
     TextEntry(text, "Km", Modifier.fillMaxWidth(), focus = true, digits = true) { v -> text = v.filter(Char::isDigit).take(7) }
     Row(Modifier.fillMaxWidth(), Arrangement.End) { PillButton("Save", icon = Icon.Check, primary = true, enabled = text.isNotEmpty()) { onSave(Odo(text.toInt(), System.currentTimeMillis())); onClose() } }

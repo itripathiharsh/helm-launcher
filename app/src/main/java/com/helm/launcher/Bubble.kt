@@ -27,7 +27,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * The way back from any other app: a small round button that floats over it. A tap brings Helm to the front, holding it
+ * The way back from any other app: a small round button that floats over it. A tap brings Dashscape to the front, holding it
  * starts listening, and it can be dragged out of the way. Needs Android's "Appear on top" switch.
  */
 class Bubble(private val context: Context, private val scope: CoroutineScope, private val wanted: () -> Boolean, private val busy: () -> Boolean) {
@@ -36,12 +36,12 @@ class Bubble(private val context: Context, private val scope: CoroutineScope, pr
     private var view: Button? = null
     private var coming: Job? = null
 
-    /** Helm has left the screen. */
+    /** Dashscape has left the screen. */
     fun show() {
         coming?.cancel()
         if (Build.VERSION.SDK_INT < 26) return
         coming = scope.launch {
-            // While Helm opens a song or a route behind itself, it is about to return without any help.
+            // While Dashscape opens a song or a route behind itself, it is about to return without any help.
             do delay(700) while (busy())
             if (view == null && wanted() && Settings.canDrawOverlays(context)) add()
         }
@@ -62,7 +62,7 @@ class Bubble(private val context: Context, private val scope: CoroutineScope, pr
             PixelFormat.TRANSLUCENT,
         ).apply { title = "HelmButton"; gravity = Gravity.TOP or Gravity.START }
         b.place(p)
-        if (runCatching { windows.addView(b, p) }.onFailure { Log.w("Helm", "Could not show the Helm button", it) }.isSuccess) view = b
+        if (runCatching { windows.addView(b, p) }.onFailure { Log.w("Dashscape", "Could not show the Dashscape button", it) }.isSuccess) view = b
     }
 
     private inner class Button(c: Context) : ImageView(c) {
@@ -80,7 +80,7 @@ class Bubble(private val context: Context, private val scope: CoroutineScope, pr
             scaleType = ScaleType.FIT_CENTER
             val ring = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(235, 14, 19, 24)); setStroke((2 * dp).roundToInt(), Color.argb(255, 127, 209, 199)) }
             background = RippleDrawable(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)), ring, null)
-            contentDescription = Words.tr("Back to Helm")
+            contentDescription = Words.tr("Back to Dashscape")
             isClickable = true
             setOnClickListener { MainActivity.front(context) }
         }

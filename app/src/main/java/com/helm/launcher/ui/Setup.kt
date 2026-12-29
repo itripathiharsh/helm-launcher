@@ -81,7 +81,7 @@ fun SetupScreen(config: HelmConfig, form: FormFactor, night: Boolean, access: Ac
                         }
                     }
                     else -> {
-                        HText("What should Helm open on?", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+                        HText("What should Dashscape open on?", t.title(40.sp), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         HText("Everything else stays one tap away in the menu bar.", t.body(color = c.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
                         OpenOn(config) { s -> actions.change { it.copy(openOn = s) } }
                         SectionTitle("Your board")
@@ -108,11 +108,11 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
     val t = LocalHelm.current
     val rows = buildList<@Composable () -> Unit> {
         add { Grant("Location", "For speed, map and navigation. Searches and routes are looked up online, only when you ask.", access.location, actions::requestLocation) }
-        if (!access.mediaBlocked) add { Grant("Music, calls and messages", "Find Helm in the list and switch it on. What it reads stays on this unit.", access.media, actions::requestMedia) }
-        add { Grant("Open Helm with the car", "Choose Helm, then Always. You can change back any time.", access.home, actions::requestHome) }
-        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Helm and switch it on. A small Helm button then brings you back from any other app.", access.onTop, actions::requestOnTop) }
-        add { Grant("Voice", "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Helm listens only after you tap, unless you switch on \"Hey Helm\" later.", access.mic, actions::requestMic) }
-        add { Grant("Screen brightness", "Lets Helm's slider dim every app, not just Helm.", access.brightness, actions::requestBrightness) }
+        if (!access.mediaBlocked) add { Grant("Music, calls and messages", "Find Dashscape in the list and switch it on. What it reads stays on this unit.", access.media, actions::requestMedia) }
+        add { Grant("Open Dashscape with the car", "Choose Dashscape, then Always. You can change back any time.", access.home, actions::requestHome) }
+        if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Dashscape and switch it on. A small Dashscape button then brings you back from any other app.", access.onTop, actions::requestOnTop) }
+        add { Grant("Voice", "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Dashscape listens only after you tap, unless you switch on \"Hey Dashscape\" later.", access.mic, actions::requestMic) }
+        add { Grant("Screen brightness", "Lets Dashscape's slider dim every app, not just Dashscape.", access.brightness, actions::requestBrightness) }
         add { Grant("Weather", "Looks up the forecast for your rough position online.", config.weatherEnabled) { actions.change { it.copy(weatherEnabled = true) } } }
     }
     val done = listOf(access.location, access.media || access.mediaBlocked, access.home, access.onTop || Build.VERSION.SDK_INT < 26, access.mic, access.brightness, config.weatherEnabled).all { it }
@@ -120,7 +120,7 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
         HText(if (done) "Everything is on" else "First, switch these on", t.title(40.sp), Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 2)
         listOf(Language.English to !Words.hindi, Language.Hindi to Words.hindi).forEach { (l, on) -> Choice(l.label, on) { actions.change { it.copy(language = l) } } }
     }
-    HText(if (done) "Tap Next to set up your cockpit." else "Most open an Android screen. Switch Helm on there, then go back. You can skip any of them.", t.body(color = t.colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+    HText(if (done) "Tap Next to set up your cockpit." else "Most open an Android screen. Switch Dashscape on there, then go back. You can skip any of them.", t.body(color = t.colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 2)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < 860.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { rows.forEach { it() } }
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,7 +128,7 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
         }
     }
     if (Build.VERSION.SDK_INT >= 33 && !access.media) HText(
-        "If a switch is greyed out: open Android's app info for Helm, tap the three dots, then \"Allow restricted settings\".",
+        "If a switch is greyed out: open Android's app info for Dashscape, tap the three dots, then \"Allow restricted settings\".",
         t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3,
     )
 }

@@ -1,6 +1,6 @@
 package com.helm.launcher.talk
 
-/** Finds the name that was meant among the ones Helm knows, however the recogniser spelled it. */
+/** Finds the name that was meant among the ones Dashscape knows, however the recogniser spelled it. */
 object Alike {
     private const val ENOUGH = 0.76
 

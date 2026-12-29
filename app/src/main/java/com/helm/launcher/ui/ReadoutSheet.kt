@@ -36,7 +36,7 @@ fun ReadoutSheet(onGet: () -> Unit, onClose: () -> Unit) = Sheet("Know your car 
         ReadoutIcon(84.dp)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Plain("CarReadout", t.title(32.sp))
-            HText("A free app from the maker of Helm", t.body(21.sp, t.colors.muted), maxLines = 2)
+            HText("A free app from the maker of Dashscape", t.body(21.sp, t.colors.muted), maxLines = 2)
         }
     }
     // The buttons come before the details, so a low screen shows them without scrolling.

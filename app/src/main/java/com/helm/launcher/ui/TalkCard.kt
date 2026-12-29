@@ -37,7 +37,7 @@ import com.helm.launcher.theme.face
 import com.helm.launcher.theme.LocalHelm
 import com.helm.launcher.theme.tileBody
 
-/** What Helm hears, word by word, and what it does with it. The map stays visible around the card. */
+/** What Dashscape hears, word by word, and what it does with it. The map stays visible around the card. */
 @Composable
 fun TalkCard(talk: Talk, level: () -> Float, animate: Boolean, onEnough: () -> Unit, onAgain: () -> Unit, onPick: (Pick) -> Unit, onClose: () -> Unit) {
     val t = LocalHelm.current

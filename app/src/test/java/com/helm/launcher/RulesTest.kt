@@ -86,7 +86,7 @@ class RulesTest {
         }
     }
 
-    /** The first eight keep the Helm 2 look. Every later one has to change more than colour: its place for things, its dial, its menu bar. */
+    /** The first eight keep the Dashscape 2 look. Every later one has to change more than colour: its place for things, its dial, its menu bar. */
     @Test fun newThemesChangeMoreThanColour() {
         val (old, new) = Themes.all.partition { it.look.family == Family.Classic }
         assertEquals(8, old.size)
@@ -116,7 +116,7 @@ class RulesTest {
         val c = HelmConfig(onboarded = true, driverSide = Side.Right, layouts = mapOf(FormFactor.Portrait to LayoutPreset.Calm.pages(FormFactor.Portrait, Side.Right)))
         assertEquals(c, ConfigStore.decode(json.encodeToString(HelmConfig.serializer(), c)))
         val old = ConfigStore.decode("""{"nightTheme":"rally","dayTheme":"paper","somethingNew":[1,2]}""")!!
-        assertEquals("a Helm 1 theme becomes its closest new one", "apex", old.nightTheme)
+        assertEquals("a Dashscape 1 theme becomes its closest new one", "apex", old.nightTheme)
         assertTrue(Themes.byId(old.dayTheme).colors.isLight)
         assertEquals(2, old.version)
         assertEquals(HelmConfig().themeMode, ConfigStore.decode("""{"themeMode":"Sideways"}""")!!.themeMode)

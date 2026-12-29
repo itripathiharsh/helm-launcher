@@ -118,7 +118,7 @@ interface Host {
     fun widgetView(id: Int): AppWidgetHostView?
     fun forgetWidget(id: Int)
     fun dimWindow(level: Float)
-    /** Android's own clock and icons sit on Helm's background, so they need the opposite shade. */
+    /** Android's own clock and icons sit on Dashscape's background, so they need the opposite shade. */
     fun barsOver(light: Boolean) {}
     fun listen(onText: (String) -> Unit)
     /** Runs [then] once the microphone may be used. */
@@ -126,7 +126,7 @@ interface Host {
     fun allowCalls(then: () -> Unit) {}
     fun withBluetooth(then: () -> Unit) {}
     fun openBluetooth() {}
-    /** Counts the pictures Android draws for Helm. */
+    /** Counts the pictures Android draws for Dashscape. */
     val frames: com.helm.launcher.system.Frames? get() = null
 }
 
@@ -235,14 +235,14 @@ private class LiveCockpit(
     override fun grantMedia() = host.requestMedia()
     override fun grantLocation() = host.requestLocation()
     override fun enableWeather() = graph.store.update { it.copy(weatherEnabled = true) }
-    // Helm guides by itself unless the driver chose another app in Settings.
+    // Dashscape guides by itself unless the driver chose another app in Settings.
     override fun navigate(place: Place) = lead(place, false)
     override fun goNow(place: Place) = lead(place, true)
     override val outsideDest get() = graph.outside.dest
     override fun stopOutside() = graph.nextTurn.value?.stop?.let { runCatching { it.send() }.isSuccess } ?: false
     private fun lead(place: Place, start: Boolean) {
         val other = nav ?: return plan(place, start)
-        // Without notification access the turns can't reach Helm, so there would be nothing to stay for.
+        // Without notification access the turns can't reach Dashscape, so there would be nothing to stay for.
         if (!config.stayOnTop || !graph.media.hasAccess()) return graph.outside.open(place, other)
         desk.close(); onShow(Space.Map)
         graph.outside.start(place, other, host.curtain)
@@ -391,7 +391,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
         if (!moving && config.onboarded && (config.papers.isNotEmpty() || config.tag != null)) { delay(6000); graph.pilot.remind(System.currentTimeMillis()) }
     }
 
-    // On the road, where the map moves, Helm looks now and then whether this unit keeps up. Three good answers are enough for one trip.
+    // On the road, where the map moves, Dashscape looks now and then whether this unit keeps up. Three good answers are enough for one trip.
     var crawls by remember { mutableStateOf(false) }
     LaunchedEffect(moving, config.motion, config.slowAsked, crawls) {
         val frames = host.frames
@@ -418,7 +418,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
                 popup = when {
                     crawls && config.motion != Motion.Off && !config.slowAsked -> { graph.store.update { it.copy(slowAsked = true) }; Popup.Slow }
                     update.value?.let { graph.updates.tell(it, now) } == true -> Popup.Update
-                    // Switched on, but the extra isn't here: Helm came from a version that still had it inside, or the setup from a backup.
+                    // Switched on, but the extra isn't here: Dashscape came from a version that still had it inside, or the setup from a backup.
                     graph.store.config.value.wake && !pack.state.value.ready -> { graph.store.update { it.copy(wake = false) }; if (pack.fits) { pack.seen(); Popup.Wake(true) } else null }
                     pack.offerOnce() -> Popup.Wake()
                     graph.readout.offerOnce(now) -> Popup.Readout
@@ -430,7 +430,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
         }
     }
     LaunchedEffect(config.updateNews) { graph.updates.check() }
-    // Once the new Helm is here: straight on to Android's question if the driver is still looking, or a reminder when the car stands still.
+    // Once the new Dashscape is here: straight on to Android's question if the driver is still looking, or a reminder when the car stands still.
     LaunchedEffect(getting.ready, moving) {
         if (!getting.ready || moving) return@LaunchedEffect
         while (graph.updates.due) {
@@ -563,7 +563,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
                 override fun editPlaces() { popup = Popup.Places }
                 override fun pickNavApp() {
                     val known = apps.filter { it.pkg in NextTurnReader.navApps }
-                    popup = Popup.PickApp("Navigation app", known.ifEmpty { null }, "Helm's own map", { setOfNotNull(it.navApp) }, false) { k -> graph.store.update { it.copy(navApp = k) } }
+                    popup = Popup.PickApp("Navigation app", known.ifEmpty { null }, "Dashscape's own map", { setOfNotNull(it.navApp) }, false) { k -> graph.store.update { it.copy(navApp = k) } }
                 }
                 override fun pickMusicApp() {
                     popup = Popup.PickApp("Music app", null, "Automatic", { setOfNotNull(it.musicApp) }, false) { k -> graph.store.update { it.copy(musicApp = k) } }
@@ -586,7 +586,7 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
                 override fun rerunSetup() { screen = Screen.Setup }
                 override fun saveArea(km: Int) {
                     val d = drive.value
-                    if (d.lat == null || d.lon == null) graph.apps.toast("Helm can't tell where you are yet. Go near a window or outside, then try again.") else graph.offline.save(d.lat, d.lon, km)
+                    if (d.lat == null || d.lon == null) graph.apps.toast("Dashscape can't tell where you are yet. Go near a window or outside, then try again.") else graph.offline.save(d.lat, d.lon, km)
                 }
                 override fun stopArea() = graph.offline.cancel()
                 override fun deleteArea() = graph.offline.delete()

@@ -218,7 +218,7 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
 
     SectionTitle("Make it yours")
     HText("These sit on top of whichever theme is active.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
-    SettingRow("Accent colour", "Match it to your cabin lights. Helm adjusts it if it would be hard to read.")
+    SettingRow("Accent colour", "Match it to your cabin lights. Dashscape adjusts it if it would be hard to read.")
     ChoiceRow {
         Choice("Theme's own", config.tweaks.accent == null) { tweak { it.copy(accent = null) } }
         Themes.accents.forEachIndexed { i, a ->

@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 val Touch = 76.dp
 
 @Composable
-/** Helm's own words, shown in the driver's language. */
+/** Dashscape's own words, shown in the driver's language. */
 fun HText(text: String, style: TextStyle, modifier: Modifier = Modifier, maxLines: Int = 1, align: TextAlign? = null) = Plain(Words.tr(text), style, modifier, maxLines, align)
 
 /** Names of songs, people, apps and places: shown exactly as they are. */

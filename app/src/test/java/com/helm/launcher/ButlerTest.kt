@@ -87,7 +87,7 @@ class ButlerTest {
         assertEquals("Hazratganj Market, Lucknow", car.say("go to hazratganj").picks.single().title)
         assertTrue(car.say("take me to work").picks.single().title == "Add it"); assertEquals(1, car.did.size)
         assertTrue("find" in car.say("go to nowhere").english); assertTrue("internet" in car.say("go to offline").english)
-        // Another navigation app searches better than Helm, so it gets the words.
+        // Another navigation app searches better than Dashscape, so it gets the words.
         did("navigate to lulu mall", "go Lulu mall", Car(base.copy(navApp = "x")))
         // From the search bar, a bare name is enough.
         val bar = Car(); bar.say("hazratganj", place = true); assertEquals("go Hazratganj", bar.did.joinToString())

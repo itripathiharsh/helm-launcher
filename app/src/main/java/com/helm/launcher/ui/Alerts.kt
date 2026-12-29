@@ -50,7 +50,7 @@ fun LimitSign(limit: Int, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** The camera ahead, over whichever part of Helm is open. */
+/** The camera ahead, over whichever part of Dashscape is open. */
 @Composable
 fun CameraAhead(meters: Int, unit: SpeedUnit, modifier: Modifier = Modifier) {
     val t = LocalHelm.current

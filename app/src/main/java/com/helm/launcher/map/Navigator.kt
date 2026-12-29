@@ -71,7 +71,7 @@ class Navigator(private val scope: CoroutineScope, private val drive: StateFlow<
         _trek.value = Trek.Finding(place)
         job = scope.launch {
             val d = drive.value
-            if (d.lat == null || d.lon == null) return@launch fail(place, "Helm can't tell where you are yet. Go near a window or outside, then try again.")
+            if (d.lat == null || d.lon == null) return@launch fail(place, "Dashscape can't tell where you are yet. Go near a window or outside, then try again.")
             val here = LatLng(d.lat, d.lon)
             suspend fun onMap(p: Place) = if (p.lat != null && p.lon != null) p else Search.find(p.query, here)?.firstOrNull()?.place?.let { p.copy(lat = it.lat, lon = it.lon) }
             val to = onMap(place) ?: return@launch fail(place, "Couldn't find that address. Check it, or your internet.")

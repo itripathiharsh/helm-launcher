@@ -36,7 +36,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * A picture of Helm held in front of everything while a player opens behind it, so the driver never sees the screen change.
+ * A picture of Dashscape held in front of everything while a player opens behind it, so the driver never sees the screen change.
  * Needs Android's "Appear on top" switch. Without it nothing is covered and all else works the same.
  */
 class Curtain(private val activity: MainActivity) {
@@ -52,7 +52,7 @@ class Curtain(private val activity: MainActivity) {
 
     fun allowed() = Build.VERSION.SDK_INT >= 26 && Settings.canDrawOverlays(activity)
 
-    /** True once Helm's picture is really on the screen. */
+    /** True once Dashscape's picture is really on the screen. */
     suspend fun close(): Boolean {
         if (Build.VERSION.SDK_INT < 26 || !allowed() || view != null || !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
         delay(150) // the card that says what is starting has to be in the picture
@@ -79,7 +79,7 @@ class Curtain(private val activity: MainActivity) {
             if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             if (Build.VERSION.SDK_INT >= 30) { fitInsetsTypes = 0 }
         }
-        if (runCatching { windows.addView(v, place) }.onFailure { Log.w("Helm", "Could not cover the player", it) }.isFailure) return false
+        if (runCatching { windows.addView(v, place) }.onFailure { Log.w("Dashscape", "Could not cover the player", it) }.isFailure) return false
         view = v
         // A call must never ring behind a still picture, and nothing may keep the picture up for good.
         guard = activity.lifecycleScope.launch { withTimeoutOrNull(LONGEST) { activity.graph.comms.call.first { it != null } }; remove() }
@@ -88,7 +88,7 @@ class Curtain(private val activity: MainActivity) {
         return true
     }
 
-    /** Waits until Helm itself is back behind the picture, then takes the picture away. */
+    /** Waits until Dashscape itself is back behind the picture, then takes the picture away. */
     suspend fun open() {
         if (view == null) return
         withTimeoutOrNull(1_500) { activity.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED } }

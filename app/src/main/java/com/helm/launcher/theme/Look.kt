@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 /** Headings in the theme gallery. */
 enum class Family(val title: String) { Modern("Modern"), Signature("Signature"), Crisp("Sharp on small screens"), Classic("Classic") }
 
-/** Where everything sits. Each one works on every shape of screen Helm supports. */
+/** Where everything sits. Each one works on every shape of screen Dashscape supports. */
 enum class CabinStyle {
     /** Menu bar and one tall panel beside the map. */
     Console,
@@ -67,7 +67,7 @@ enum class EnterStyle { None, Rise, Zoom, Slide }
 enum class Marker { Arrow, Medal, Kite, Plane, Block }
 
 /**
- * Everything about a theme that is not a colour, a font or a dial. The defaults are the Helm 2 look, so a theme that says nothing keeps it.
+ * Everything about a theme that is not a colour, a font or a dial. The defaults are the Dashscape 2 look, so a theme that says nothing keeps it.
  *
  * [crisp] is for screens with few pixels: whole-pixel edges, no soft shadows or fades, a flat map, and nothing thinner than two pixels.
  */

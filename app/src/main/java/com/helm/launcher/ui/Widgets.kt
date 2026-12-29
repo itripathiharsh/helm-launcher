@@ -105,7 +105,7 @@ interface Cockpit {
     val road: () -> Road get() = { Road() }
     /** What the car's own computer says, with an adapter plugged in. */
     val health: () -> Health get() = { Health() }
-    /** A newer Helm is out. */
+    /** A newer Dashscape is out. */
     val updateReady: Boolean get() = false
     /** Most played first. */
     val songs: () -> List<Song>
@@ -165,7 +165,7 @@ interface Cockpit {
     fun talk(place: Boolean = false) = Unit
     /** Like [navigate], but sets off without another tap. */
     fun goNow(place: Place) = navigate(place)
-    /** Where another navigation app was sent, when Helm did the sending. */
+    /** Where another navigation app was sent, when Dashscape did the sending. */
     val outsideDest: Place? get() = null
     fun stopOutside() = false
     fun sos() = Unit
@@ -440,7 +440,7 @@ private fun WeatherWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize(
     val w = k.weather()
     if (!k.config.weatherEnabled) return@BoxWithConstraints Ask(Icon.Partly, "Weather where you are", "Turn on", k::enableWeather)
     if (w == null) return@BoxWithConstraints Box(Modifier.fillMaxSize(), Alignment.Center) {
-        HText(if (k.drive().lat == null) "Weather appears once Helm knows where you are" else "Waiting for internet", t.body(20.sp, c.muted), maxLines = 3)
+        HText(if (k.drive().lat == null) "Weather appears once Dashscape knows where you are" else "Waiting for internet", t.body(20.sp, c.muted), maxLines = 3)
     }
     val narrow = maxWidth < 150.dp
     val big = minOf(maxHeight * 0.42f, 72.dp)

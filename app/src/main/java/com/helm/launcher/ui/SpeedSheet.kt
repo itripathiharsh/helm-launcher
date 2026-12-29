@@ -59,15 +59,15 @@ fun SpeedSheet(r: SpeedResult, now: Motion, theme: String, version: String, onPi
         Frames.unit(m.totalMem / 1_073_741_824.0, d.widthPixels, d.heightPixels)
     }
     // Above the buttons, so a photo of the result always shows it.
-    Plain("$unit, $theme, Helm $version", t.body(16.sp, t.colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+    Plain("$unit, $theme, Dashscape $version", t.body(16.sp, t.colors.muted), Modifier.padding(horizontal = 12.dp), maxLines = 3)
     if (r.best != now) PillButton("Use this", Modifier.fillMaxWidth(), Icon.Check, primary = true) { onClose(); onPick(r.best) }
 }
 
-/** Comes once, while parked, after Helm noticed on the road that it can't keep up. */
+/** Comes once, while parked, after Dashscape noticed on the road that it can't keep up. */
 @Composable
-fun SlowSheet(onOff: () -> Unit, onClose: () -> Unit) = Sheet("Helm runs slowly on this unit", onClose, wide = true) {
+fun SlowSheet(onOff: () -> Unit, onClose: () -> Unit) = Sheet("Dashscape runs slowly on this unit", onClose, wide = true) {
     val t = LocalHelm.current
-    HText("With animations off, Helm draws everything flat and nothing glides or fades. Your theme, layout and colours stay.", t.body(22.sp), Modifier.padding(horizontal = 12.dp), maxLines = 5)
+    HText("With animations off, Dashscape draws everything flat and nothing glides or fades. Your theme, layout and colours stay.", t.body(22.sp), Modifier.padding(horizontal = 12.dp), maxLines = 5)
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
         PillButton("Turn animations off", Modifier.weight(1f), Icon.Check, primary = true) { onClose(); onOff() }
         PillButton("Not now", Modifier.weight(1f), onClick = onClose)

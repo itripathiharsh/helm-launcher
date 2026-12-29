@@ -45,7 +45,7 @@ class SpeedTest {
     @Test fun threeStepsInAndOut() {
         assertEquals(Motion.Full, HelmConfig().motion)
         Motion.entries.forEach { a -> Motion.entries.forEach { b -> assertEquals(b, HelmConfig().moving(a).moving(b).motion) } }
-        // A setup from an older Helm, where there was only one switch.
+        // A setup from an older Dashscape, where there was only one switch.
         assertEquals(Motion.Less, HelmConfig(reduceMotion = true).motion)
     }
 
@@ -81,7 +81,7 @@ class SpeedShots : Shots() {
     @Test fun flatB() = flat(1)
     private fun flat(part: Int) { size(800, 480); Themes.all.filterIndexed { i, _ -> i % 2 == part }.forEach { cabin("flat-${it.id}", it.plain(), Space.Map, FormFactor.Landscape) } }
 
-    /** Every kept picture costs graphics memory: a handful around the map, none in long pages. The theme gallery once froze Helm with hundreds. */
+    /** Every kept picture costs graphics memory: a handful around the map, none in long pages. The theme gallery once froze Dashscape with hundreds. */
     @Test fun fewPicturesKept() {
         size(800, 480)
         val t = Themes.byId("harbour")

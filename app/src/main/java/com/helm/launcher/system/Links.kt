@@ -8,7 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** Songs, albums and playlists that another app shares with Helm. Only Spotify hands out links that can be played from outside. */
+/** Songs, albums and playlists that another app shares with Dashscape. Only Spotify hands out links that can be played from outside. */
 object Links {
     private val SAFE = Regex("spotify:(track|playlist|album|artist):[A-Za-z0-9]{10,40}")
     private val WEB = Regex("""https?://open\.spotify\.com/(?:intl-[a-z-]+/)?(track|playlist|album|artist)/([A-Za-z0-9]{10,40})""")

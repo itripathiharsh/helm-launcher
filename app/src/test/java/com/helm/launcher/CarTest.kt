@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Trips, parking, fuel, drivers and the messages Helm prepares. */
+/** Trips, parking, fuel, drivers and the messages Dashscape prepares. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CarTest {
@@ -118,7 +118,7 @@ class CarTest {
         val byOdo = listOf(Fill(1, 1000.0, 10.0, 5000), Fill(2, 2000.0, 20.0, 5300), Fill(3, 500.0, 5.0, null, full = false), Fill(4, 1500.0, 15.0, 5700))
         val m = CarBook.mileage(byOdo, emptyList())
         assertEquals(listOf(20.0, 15.0), m.map { it.kmPerLitre }); assertEquals(5.0, m[0].costPerKm, 0.001)
-        // Without a counter, Helm's own distance is used.
+        // Without a counter, Dashscape's own distance is used.
         assertEquals(16.0, CarBook.mileage(listOf(Fill(1, 0.0, 30.0), Fill(100, 0.0, 10.0)), listOf(trip(50, 100.0), trip(90, 60.0), trip(200, 99.0))).single().kmPerLitre, 0.001)
         // Nonsense is left out rather than shown.
         assertTrue(CarBook.mileage(listOf(Fill(1, 0.0, 30.0, 5000), Fill(2, 0.0, 10.0, 4000)), emptyList()).isEmpty())
@@ -189,7 +189,7 @@ class CarTest {
         Words.use(Language.Hindi); assertEquals("10:54 बजे तक घर पहुँचने की उम्मीद है।", Reach.arriving("Home", "10:54"))
     }
 
-    /** Helm may fill in 112, but the call itself is always the driver's own tap. */
+    /** Dashscape may fill in 112, but the call itself is always the driver's own tap. */
     @Test fun emergencyNumbersAreOnlyDialled() {
         val i = Comms.dialler("112")
         assertEquals(android.content.Intent.ACTION_DIAL, i.action); assertEquals("tel:112", i.data.toString())

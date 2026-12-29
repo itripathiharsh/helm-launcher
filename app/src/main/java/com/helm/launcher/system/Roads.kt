@@ -224,7 +224,7 @@ class Roads(context: Context, private val scope: CoroutineScope, private val con
                 runCatching {
                     dir.mkdirs(); f.writeText(fresh.pack())
                     dir.listFiles()?.takeIf { it.size > MOST }?.sortedBy { it.lastModified() }?.take(50)?.forEach(File::delete)
-                }.onFailure { Log.w("Helm", "Could not keep the speed limits", it) }
+                }.onFailure { Log.w("Dashscape", "Could not keep the speed limits", it) }
                 fresh
             }
             if (cell != null) { held[k] = cell; while (held.size > 6) held.remove(held.keys.first()) }

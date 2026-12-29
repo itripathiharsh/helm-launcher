@@ -27,10 +27,10 @@ import kotlin.math.roundToInt
 /** Something the driver may pick from an answer. [plain] names are shown as they are. */
 class Pick(val title: String, val plain: Boolean = false, val run: () -> Unit)
 
-/** What Helm says back. All of it is written in English and translated as it is shown or spoken. */
+/** What Dashscape says back. All of it is written in English and translated as it is shown or spoken. */
 class Answer(
     val lines: List<String>, val aloud: Boolean = false, val picks: List<Pick> = emptyList(),
-    /** Helm asked something, so it listens again by itself. */
+    /** Dashscape asked something, so it listens again by itself. */
     val asks: Boolean = false, val asksPlace: Boolean = false,
 ) {
     constructor(line: String, aloud: Boolean = false, picks: List<Pick> = emptyList(), asks: Boolean = false, asksPlace: Boolean = false) : this(listOf(line), aloud, picks, asks, asksPlace)
@@ -62,7 +62,7 @@ class Butler(private val k: Cockpit) {
 
     private suspend fun run(o: Order): Answer = when (o) {
         is Order.Play -> play(o.what)
-        Order.PlayTop -> k.songs().firstOrNull()?.let { k.playSong(it); Answer("Playing ${it.shortTitle}") } ?: Answer("Helm doesn't know your favourites yet. Play some music first.")
+        Order.PlayTop -> k.songs().firstOrNull()?.let { k.playSong(it); Answer("Playing ${it.shortTitle}") } ?: Answer("Dashscape doesn't know your favourites yet. Play some music first.")
         Order.PinSong -> if (k.pinCurrent()) Answer("Pinned to your songs") else Answer("Nothing is playing")
         Order.Pause -> { k.pauseMusic(); Answer("Paused") }
         Order.Resume -> { k.resumeMusic(); Answer("Playing") }
@@ -77,7 +77,7 @@ class Butler(private val k: Cockpit) {
         is Order.Go -> go(o.where)
         is Order.Via -> when {
             k.trek() is Trek.Going || k.trek() is Trek.Ready -> { k.addStop(known(o.where) ?: Place(cap(o.where), o.where)); Answer("Adding a stop at ${cap(o.where)}") }
-            k.nextTurn() != null -> Answer("Stops only work with Helm's own map", aloud = true)
+            k.nextTurn() != null -> Answer("Stops only work with Dashscape's own map", aloud = true)
             else -> go(o.where)
         }
         is Order.Near -> { k.nearby(o.tag); Answer("Here is what's near you") }
@@ -88,7 +88,7 @@ class Butler(private val k: Cockpit) {
             else -> Answer("No navigation is running")
         }
         is Order.Tolls -> if (k.config.navApp != null) Answer("Tolls are set in your navigation app", aloud = true) else { k.avoidTolls(o.avoid); Answer(if (o.avoid) "Avoiding tolls" else "Tolls are fine again") }
-        Order.Park -> { val live = k.drive().let { it.speedMps != null && it.lat != null }; k.parkHere(); Answer(if (live) "Parking spot saved" else "Helm can't tell where you are yet", aloud = true) }
+        Order.Park -> { val live = k.drive().let { it.speedMps != null && it.lat != null }; k.parkHere(); Answer(if (live) "Parking spot saved" else "Dashscape can't tell where you are yet", aloud = true) }
         Order.FindCar -> k.config.parked?.let { k.goNow(it); Answer("Taking you to your car") } ?: Answer("No parking spot is saved", aloud = true)
 
         is Order.Call -> call(o.who)
@@ -97,8 +97,8 @@ class Butler(private val k: Cockpit) {
         Order.ReadOut -> read()
         is Order.Reply -> k.messages().firstOrNull { it.reply != null }?.let { m -> confirm("Send \"${o.text}\" to ${m.from}?") { k.reply(m, o.text) } } ?: Answer("There is no message to reply to", aloud = true)
         is Order.Write -> write(o)
-        is Order.ShareArrival -> k.reaching()?.let { (time, where) -> send(o.who, Reach.arriving(where, time)) { k.shareArrival() } } ?: Answer("Start navigation first, then Helm knows when you arrive", aloud = true)
-        is Order.ShareSpot -> k.drive().let { d -> if (d.lat == null || d.lon == null) Answer("Helm can't tell where you are yet", aloud = true) else send(o.who, Reach.here(d.lat, d.lon)) { k.share(Reach.here(d.lat, d.lon)) } }
+        is Order.ShareArrival -> k.reaching()?.let { (time, where) -> send(o.who, Reach.arriving(where, time)) { k.shareArrival() } } ?: Answer("Start navigation first, then Dashscape knows when you arrive", aloud = true)
+        is Order.ShareSpot -> k.drive().let { d -> if (d.lat == null || d.lon == null) Answer("Dashscape can't tell where you are yet", aloud = true) else send(o.who, Reach.here(d.lat, d.lon)) { k.share(Reach.here(d.lat, d.lon)) } }
         Order.Sos -> { k.sos(); Answer.None }
 
         is Order.Show -> {
@@ -172,7 +172,7 @@ class Butler(private val k: Cockpit) {
 
     private fun read(): Answer {
         val list = k.messages().take(3)
-        if (list.isEmpty()) return Answer(if (BuildConfig.LIGHT) "The light Helm can't show messages" else "No new messages", aloud = true)
+        if (list.isEmpty()) return Answer(if (BuildConfig.LIGHT) "The light Dashscape can't show messages" else "No new messages", aloud = true)
         k.show(Space.Phone)
         return Answer(list.map { "${it.from} says: ${it.text}" }, aloud = true)
     }
@@ -212,7 +212,7 @@ class Butler(private val k: Cockpit) {
             } ?: "No navigation is running"
             Fact.Today -> "You drove ${far(CarBook.sum(trips, CarBook.startOfDay(System.currentTimeMillis())).meters)} today"
             Fact.Song -> k.now().takeIf { it.hasTrack }?.let { if (it.artist.isBlank()) "This is ${it.title}" else "This is ${it.title} by ${it.artist}" } ?: "Nothing is playing"
-            Fact.Mileage -> CarBook.mileage(c.fills, trips).firstOrNull()?.let { "${"%.1f".format(it.kmPerLitre)} km per litre" } ?: "Save two full tanks in My car, then Helm can tell you"
+            Fact.Mileage -> CarBook.mileage(c.fills, trips).firstOrNull()?.let { "${"%.1f".format(it.kmPerLitre)} km per litre" } ?: "Save two full tanks in My car, then Dashscape can tell you"
             Fact.Service -> CarBook.due(c.service, CarBook.odometer(c.odo, trips))?.let { d ->
                 val days = ((d.at - System.currentTimeMillis()) / CarBook.DAY).toInt()
                 if (d.km <= 0 || days <= 0) "The service is due now" else if (d.km == Int.MAX_VALUE) "The service is due in $days days" else "The service is due in ${d.km} km or $days days"
@@ -236,7 +236,7 @@ class Butler(private val k: Cockpit) {
     private fun cap(s: String) = s.trim().replaceFirstChar(Char::uppercase)
 
     companion object {
-        /** Shown while Helm listens and in Settings. */
+        /** Shown while Dashscape listens and in Settings. */
         val HINTS = listOf(
             "Take me home", "Play Kesariya", "Call Mum", "Find a petrol pump", "Tell Mum when I'll reach", "Next song and volume 60", "Read my messages",
             "Reply I'm on my way", "Where is my car?", "Add a stop at Lulu Mall", "Petrol 1000 rupees, 10 litres", "What's the weather like?", "Open YouTube", "Stop navigation",

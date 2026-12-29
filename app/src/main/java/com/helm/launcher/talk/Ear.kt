@@ -13,7 +13,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
-/** Listens with the unit's own speech service, inside Helm's screen, and makes the music wait meanwhile. */
+/** Listens with the unit's own speech service, inside Dashscape's screen, and makes the music wait meanwhile. */
 class Ear(private val context: Context) {
     sealed interface Heard {
         /** The likeliest reading first. */

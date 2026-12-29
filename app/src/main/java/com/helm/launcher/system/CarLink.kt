@@ -39,7 +39,7 @@ class CarLink(private val context: Context, private val scope: CoroutineScope, p
     private val _health = MutableStateFlow(Health())
     val health: StateFlow<Health> = _health.asStateFlow()
 
-    /** An adapter talks to one app at a time, so Helm lets go of it while CarReadout is open. */
+    /** An adapter talks to one app at a time, so Dashscape lets go of it while CarReadout is open. */
     val lent = MutableStateFlow(false)
 
     init {
@@ -49,7 +49,7 @@ class CarLink(private val context: Context, private val scope: CoroutineScope, p
                 var wait = 5_000L
                 while (true) {
                     _health.value = Health(if (_health.value.link == LinkState.NoAnswer) LinkState.NoAnswer else LinkState.Looking)
-                    val talked = withContext(Dispatchers.IO) { runCatching { visit(a) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.i("Helm", "Car adapter: ${it.javaClass.simpleName}") }.getOrDefault(false) }
+                    val talked = withContext(Dispatchers.IO) { runCatching { visit(a) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.i("Dashscape", "Car adapter: ${it.javaClass.simpleName}") }.getOrDefault(false) }
                     _health.value = Health(LinkState.NoAnswer)
                     wait = if (talked) 5_000L else (wait * 2).coerceAtMost(60_000L)
                     delay(wait)

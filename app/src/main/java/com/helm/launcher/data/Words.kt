@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
 enum class Language(val label: String) { Auto("Same as the unit"), English("English"), Hindi("हिन्दी") }
 
 /**
- * Helm is written in English, and [tr] swaps a text for the driver's language as it is shown.
+ * Dashscape is written in English, and [tr] swaps a text for the driver's language as it is shown.
  * Names of songs, people, apps and roads never come through here, so they stay as they are.
  */
 object Words {
@@ -26,7 +26,7 @@ object Words {
 
     fun tr(text: String): String = if (hindi) book.find(text) ?: text else text
 
-    /** For names the driver may have typed: only Helm's own ready-made ones are swapped. */
+    /** For names the driver may have typed: only Dashscape's own ready-made ones are swapped. */
     fun name(text: String): String = if (text in ours) tr(text) else text
     private val ours = setOf("Home", "Work", "Parked car")
 

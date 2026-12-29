@@ -151,7 +151,7 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
         // The favourites get their own row only where the player keeps enough room; the star opens them everywhere.
         val strip = songs.isNotEmpty() && (maxHeight >= 640.dp || (maxHeight >= 480.dp && w > 470.dp && w > (maxHeight - STRIP) * 1.05f))
         val h = if (strip) maxHeight - STRIP else maxHeight
-        if (!now.connected && !now.hasTrack) return@BoxWithConstraints Ask(Icon.Music, "Let Helm see what is playing. It then controls Spotify, YouTube Music, JioSaavn, radio and every other player from here.", "Allow", k::grantMedia)
+        if (!now.connected && !now.hasTrack) return@BoxWithConstraints Ask(Icon.Music, "Let Dashscape see what is playing. It then controls Spotify, YouTube Music, JioSaavn, radio and every other player from here.", "Allow", k::grantMedia)
         if (!now.hasTrack) return@BoxWithConstraints Players(k)
         var queue by remember { mutableStateOf(false) }
         var often by remember { mutableStateOf(false) }
@@ -237,7 +237,7 @@ private fun Cover(k: Cockpit, song: Song, size: Dp) {
     }
 }
 
-/** "Playlist" and "Album" are Helm's own words; an artist's name stays as it is. */
+/** "Playlist" and "Album" are Dashscape's own words; an artist's name stays as it is. */
 private val Song.by get() = if (isList) Words.tr(artist) else artist
 
 /** The songs played most, one tap from playing. */
@@ -274,7 +274,7 @@ private fun Beating(curtain: Curtain?) {
 
 /**
  * Says that a song or another navigation app is on its way. With [opening] another app is coming to the front: then the card
- * covers the cockpit, and Helm holds a picture of it before that app. Otherwise the cockpit can still be used around it.
+ * covers the cockpit, and Dashscape holds a picture of it before that app. Otherwise the cockpit can still be used around it.
  */
 @Composable
 fun Starting(k: Cockpit, song: Song?, place: com.helm.launcher.data.Place? = null, opening: Boolean = true, curtain: Curtain? = null) {
@@ -306,7 +306,7 @@ private fun Favourites(k: Cockpit, songs: List<Song>, modifier: Modifier, onPlay
     val t = LocalHelm.current
     val c = t.colors
     LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item(key = "how") { HText("To pin a Spotify playlist or album, open it in Spotify, tap Share, then Helm.", t.label(), Modifier.padding(bottom = 6.dp), maxLines = 2) }
+        item(key = "how") { HText("To pin a Spotify playlist or album, open it in Spotify, tap Share, then Dashscape.", t.label(), Modifier.padding(bottom = 6.dp), maxLines = 2) }
         items(songs, key = Song::key) { s ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).heightIn(min = Touch).tap("Play ${s.title}") { k.playSong(s); onPlay() }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -332,7 +332,7 @@ private fun UpNext(k: Cockpit, list: List<NowPlaying.Track>, modifier: Modifier)
     }
 }
 
-/** The light Helm can't know whether something plays, so it doesn't say that nothing does. */
+/** The light Dashscape can't know whether something plays, so it doesn't say that nothing does. */
 internal val NOTHING_ON = if (BuildConfig.LIGHT) "Press play" else "Nothing playing"
 
 /** Nothing on yet: every music app on the unit, one tap from playing. */

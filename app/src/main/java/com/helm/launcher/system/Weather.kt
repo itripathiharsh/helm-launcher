@@ -52,7 +52,7 @@ class WeatherRepo(context: Context) {
             c.readTimeout = 8000
             if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
         } catch (e: Exception) {
-            Log.i("Helm", "Weather unavailable: ${e.javaClass.simpleName}")
+            Log.i("Dashscape", "Weather unavailable: ${e.javaClass.simpleName}")
             null
         } finally { c.disconnect() }
     }

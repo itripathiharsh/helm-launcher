@@ -1,6 +1,6 @@
 <resources>
     <color name="helm_bg">#08090B</color>
-    <style name="Helm" parent="android:Theme.Material.NoActionBar">
+    <style name="Dashscape" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/helm_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

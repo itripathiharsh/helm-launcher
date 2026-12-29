@@ -18,7 +18,7 @@ import java.util.TimeZone
 /** The voice card on the screen. */
 data class Talk(val listening: Boolean, val heard: String = "", val answer: Answer? = null)
 
-/** One conversation at a time: listen, do it, answer, and listen again when Helm has asked something. */
+/** One conversation at a time: listen, do it, answer, and listen again when Dashscape has asked something. */
 class Assistant(context: Context, private val scope: CoroutineScope, private val butler: Butler, private val voice: Voice, private val mic: Mic = Mic(), private val config: () -> HelmConfig) {
     private val ear = Ear(context)
     private val _talk = MutableStateFlow<Talk?>(null)
@@ -28,7 +28,7 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
     val level: StateFlow<Float> = _level.asStateFlow()
     private var job: Job? = null
 
-    /** While the card is up, "Hey Helm" leaves the microphone alone. */
+    /** While the card is up, "Hey Dashscape" leaves the microphone alone. */
     private fun put(t: Talk?) { mic.talking = t != null; _talk.value = t }
 
     /** False on units whose voice typing is a window of its own, or missing. */
@@ -41,7 +41,7 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
         _level.value = 0f
         put(Talk(true, answer = question))
         if (!mic.held) return hear(place)
-        // Old units have one microphone for one app, so "Hey Helm" has to let go of it first.
+        // Old units have one microphone for one app, so "Hey Dashscape" has to let go of it first.
         job = scope.launch { var n = 0; while (mic.held && n++ < 40) delay(25); hear(place) }
     }
 

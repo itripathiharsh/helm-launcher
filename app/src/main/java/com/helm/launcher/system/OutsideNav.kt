@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Lets Google Maps, Waze or another app do the guiding while Helm stays on screen. The app is opened for a moment,
- * because none of them can be started any other way, and Helm comes back as soon as its first turn arrives.
+ * Lets Google Maps, Waze or another app do the guiding while Dashscape stays on screen. The app is opened for a moment,
+ * because none of them can be started any other way, and Dashscape comes back as soon as its first turn arrives.
  */
 class OutsideNav(private val context: Context, private val scope: CoroutineScope, private val apps: AppsRepo, private val turn: StateFlow<NextTurn?>) {
     private val _coming = MutableStateFlow<Place?>(null)
@@ -52,11 +52,11 @@ class OutsideNav(private val context: Context, private val scope: CoroutineScope
         val old = turn.value
         val covered = curtain?.close() == true
         if (Navigate.asks(place, navApp).none { Handover.to(context, it) }) { Navigate.to(apps, place, navApp); return }
-        // Uncovered, Helm may only return by itself within ten seconds of the driver's tap.
+        // Uncovered, Dashscape may only return by itself within ten seconds of the driver's tap.
         val here = arrives(navApp, old, if (covered) 9_000 else 7_500)
         runCatching {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(
-                // The last one keeps the other app from shrinking into a floating window over Helm.
+                // The last one keeps the other app from shrinking into a floating window over Dashscape.
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
             ))
         }

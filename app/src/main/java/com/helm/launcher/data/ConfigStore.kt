@@ -81,10 +81,10 @@ class ConfigStore(context: Context, scope: CoroutineScope) {
             if (old != null && old.contentEquals(bytes)) return
             if (old != null && decode(String(old)) != null) spare.replaceWith(old)
             file.replaceWith(bytes)
-        }.onFailure { Log.w("Helm", "Could not save settings", it) }
+        }.onFailure { Log.w("Dashscape", "Could not save settings", it) }
     }
 
-    /** One file with everything. Older versions of Helm skip the songs and still read the rest. */
+    /** One file with everything. Older versions of Dashscape skip the songs and still read the rest. */
     fun export(songs: List<Song> = emptyList(), trips: List<Drive> = emptyList()): String = backup(state.value, songs, trips)
 
     fun import(text: String): Boolean {

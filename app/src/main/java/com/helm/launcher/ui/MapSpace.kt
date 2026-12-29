@@ -190,7 +190,7 @@ fun MapSpace(
             }
             when (trek) {
                 Trek.Idle -> when {
-                    !k.drive().hasPermission -> Note(Icon.Pin, "Helm needs your location to show where you are", "Allow", k::grantLocation)
+                    !k.drive().hasPermission -> Note(Icon.Pin, "Dashscape needs your location to show where you are", "Allow", k::grantLocation)
                     outside != null -> OutsideBar(k, outside)
                     else -> Shortcuts(k)
                 }
@@ -409,7 +409,7 @@ private fun TurnCard(k: Cockpit, g: Trek.Going, modifier: Modifier) {
     }
 }
 
-/** The foot of the map while another app guides: what [TripBar] is for Helm's own trips. */
+/** The foot of the map while another app guides: what [TripBar] is for Dashscape's own trips. */
 @Composable
 private fun OutsideBar(k: Cockpit, n: NextTurn) {
     val t = t()
@@ -477,7 +477,7 @@ private fun SearchPanel(k: Cockpit, moving: Boolean) {
         val list = results ?: if (busy || failed) emptyList() else saved + recent
         when {
             busy -> Hint("Searching")
-            failed -> Hint(if (k.drive().lat == null && tag != null) "Helm can't tell where you are yet. Go near a window or outside." else "Couldn't search. Check your internet connection.")
+            failed -> Hint(if (k.drive().lat == null && tag != null) "Dashscape can't tell where you are yet. Go near a window or outside." else "Couldn't search. Check your internet connection.")
             list.isEmpty() -> Hint(if (results != null) "Nothing found nearby" else "Places you visit will appear here")
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(list) { f ->

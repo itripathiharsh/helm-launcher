@@ -45,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
 abstract class Smoke {
     @get:Rule(order = 0) val unit = object : ExternalResource() {
         override fun before() {
-            // Some vendor firmwares ship with text at 150 %. Helm has its own size setting and must not break.
+            // Some vendor firmwares ship with text at 150 %. Dashscape has its own size setting and must not break.
             RuntimeEnvironment.setFontScale(1.5f)
             val app = ApplicationProvider.getApplicationContext<Application>()
             shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -83,7 +83,7 @@ abstract class Smoke {
         sees("First, switch these on"); press("Next")
         sees("Where do you sit?"); press("On the right"); press("mph"); press("Next")
         sees("Pick a look"); press("Next")
-        sees("What should Helm open on?"); press("Navigator"); press("Start driving")
+        sees("What should Dashscape open on?"); press("Navigator"); press("Start driving")
     }
 
     @Test fun firstStartToEverydayUse() {

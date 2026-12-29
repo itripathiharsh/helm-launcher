@@ -185,7 +185,7 @@ private fun DrawScope.screw(at: Offset, r: Float, turn: Float, c: HelmColors) {
     drawLine(Color.Black.copy(alpha = 0.7f), at - d, at + d, r * 0.36f)
 }
 
-/** What a button, a selected item or a shelf is made of. The Helm 2 look is a flat fill, and stays exactly that. */
+/** What a button, a selected item or a shelf is made of. The Dashscape 2 look is a flat fill, and stays exactly that. */
 @Composable
 fun Modifier.face(color: Color, shape: Shape = LocalHelm.current.smallShape): Modifier {
     val t = LocalHelm.current

@@ -117,7 +117,7 @@ class CoPilot(
 
     // --- Papers ---
 
-    /** Called while parked with Helm on the screen, which is when something can be done about it. */
+    /** Called while parked with Dashscape on the screen, which is when something can be done about it. */
     fun remind(now: Long) {
         if (_notice.value != null) return
         val c = config

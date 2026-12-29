@@ -54,7 +54,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity(), Host {
     private val homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    /** Remembered, because a voice button may be what starts Helm. */
+    /** Remembered, because a voice button may be what starts Dashscape. */
     private val talkPressed = MutableSharedFlow<Unit>(replay = 1)
     private val g get() = graph
 
@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity(), Host {
         lifecycleScope.launch { g.store.config.map { it.hideSystemBars }.distinctUntilChanged().collect(::showBars) }
         // A drive that has begun is counted to its end, or the parking spot would be wrong whenever another app is in front.
         lifecycleScope.launch { combine(g.store.config, g.nav.trek, g.trips.driving) { c, t, d -> c.backgroundTrip || t is Trek.Going || d != null && (c.autoPark || c.keepTrips) }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
-        // Android only lets the microphone be switched on while Helm is on the screen. After that it may stay on.
+        // Android only lets the microphone be switched on while Dashscape is on the screen. After that it may stay on.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { combine(g.store.config, g.wakePack.state) { c, x -> c.wake && x.ready }.distinctUntilChanged().collect { WakeService.sync(this@MainActivity) } } }
         startCarApps()
     }
@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity(), Host {
         if (!asked(intent) && (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN)) homePressed.tryEmit(Unit)
     }
 
-    /** A voice button, or something shared with Helm. */
+    /** A voice button, or something shared with Dashscape. */
     private fun asked(i: Intent?): Boolean {
         when (i?.action) {
             Intent.ACTION_VOICE_COMMAND, Intent.ACTION_ASSIST, "android.speech.action.VOICE_SEARCH_HANDS_FREE" -> talkPressed.tryEmit(Unit)
@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     private fun pin(text: String) {
-        val uri = Links.read(text) ?: return g.apps.toast("Helm can only pin songs, albums and playlists from Spotify")
+        val uri = Links.read(text) ?: return g.apps.toast("Dashscape can only pin songs, albums and playlists from Spotify")
         g.scope.launch {
             val kind = uri.split(':')[1].replaceFirstChar(Char::uppercase)
             val (name, art) = Links.look(uri) ?: return@launch g.apps.toast("Couldn't look that up. Check your internet connection.")
@@ -141,7 +141,7 @@ class MainActivity : ComponentActivity(), Host {
         if (hide) c.hide(WindowInsetsCompat.Type.systemBars()) else c.show(WindowInsetsCompat.Type.systemBars())
     }
 
-    /** Runs once per boot. Each app gets a moment to start before Helm comes back to the front. */
+    /** Runs once per boot. Each app gets a moment to start before Dashscape comes back to the front. */
     private fun startCarApps() {
         if (g.autoStarted) return
         g.autoStarted = true
@@ -262,16 +262,17 @@ class MainActivity : ComponentActivity(), Host {
 
     // --- Backup ---
 
-    private val plainBackup get() = File(getExternalFilesDir(null) ?: filesDir, "helm-backup.json")
+    private val plainBackup get() = File(getExternalFilesDir(null) ?: filesDir, "dashscape-backup.json")
 
-    override fun exportBackup() = launchOr({ saveFile.launch("helm-backup.json") }) {
+    override fun exportBackup() = launchOr({ saveFile.launch("dashscape-backup.json") }) {
         // Many head units have no file picker, so fall back to a plain file the user can copy.
         if (runCatching { plainBackup.writeText(g.store.export(g.plays.everyone, g.trips.drives.value)) }.isSuccess) g.apps.toast("Saved to ${plainBackup.path}") else g.apps.toast("Couldn't save the backup")
     }
 
     override fun importBackup() = launchOr({ openFile.launch("*/*") }) {
-        val text = runCatching { plainBackup.readText() }.getOrNull()
-        if (text == null) g.apps.toast("Put helm-backup.json in ${plainBackup.parent}") else restore(text)
+        // helm-backup.json is what the app wrote before it was called Dashscape.
+        val text = listOf(plainBackup, File(plainBackup.parentFile, "helm-backup.json")).firstNotNullOfOrNull { f -> runCatching { f.readText() }.getOrNull() }
+        if (text == null) g.apps.toast("Put dashscape-backup.json in ${plainBackup.parent}") else restore(text)
     }
 
     private fun writeBackup(uri: Uri) {
@@ -287,7 +288,7 @@ class MainActivity : ComponentActivity(), Host {
     private fun restore(text: String) {
         val ok = g.store.import(text)
         if (ok) { ConfigStore.songsIn(text)?.let(g.plays::replace); ConfigStore.tripsIn(text)?.let(g.trips::replace) }
-        g.apps.toast(if (ok) "Your setup is back" else "That file isn't a Helm backup")
+        g.apps.toast(if (ok) "Your setup is back" else "That file isn't a Dashscape backup")
     }
 
     private fun launchOr(first: () -> Unit, otherwise: () -> Unit) = try { first() } catch (e: ActivityNotFoundException) { otherwise() }
@@ -351,7 +352,7 @@ class MainActivity : ComponentActivity(), Host {
         private fun back(context: Context, talk: Boolean) = Intent(context, MainActivity::class.java).setAction(if (talk) Intent.ACTION_VOICE_COMMAND else RETURN)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
-        /** Brings Helm back from behind another app, just as it was left. */
+        /** Brings Dashscape back from behind another app, just as it was left. */
         fun front(context: Context, talk: Boolean = false): Boolean = runCatching { context.startActivity(back(context, talk)) }.isSuccess
         fun opener(context: Context): PendingIntent = PendingIntent.getActivity(context, 1, back(context, false), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }

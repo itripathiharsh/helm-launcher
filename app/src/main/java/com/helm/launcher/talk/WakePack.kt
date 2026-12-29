@@ -26,14 +26,14 @@ import java.util.zip.ZipInputStream
 /** One download: what it is called, and exactly what it must be. */
 class Pack(val file: String, val bytes: Long, val unpacked: Long, val sha256: String)
 
-/** Where the "Hey Helm" extra stands. [part] runs from 0 to 1 while it downloads. */
+/** Where the "Hey Dashscape" extra stands. [part] runs from 0 to 1 while it downloads. */
 data class Extra(val ready: Boolean = false, val part: Float? = null, val trouble: String? = null, val megabytes: Int = 10) {
     val busy get() = part != null
 }
 
 /**
- * What "Hey Helm" needs to hear its name: an engine and a model, far larger than the rest of Helm together. Only drivers
- * who want it download it, once. It holds program code, so a file is only used when it is exactly the one this Helm was built for.
+ * What "Hey Dashscape" needs to hear its name: an engine and a model, far larger than the rest of Dashscape together. Only drivers
+ * who want it download it, once. It holds program code, so a file is only used when it is exactly the one this Dashscape was built for.
  */
 class WakePack(context: Context, scope: CoroutineScope, private val from: String = BuildConfig.VOICE_FROM, private val pack: Pack? = forThisUnit()) {
     private val home = File(context.noBackupFilesDir, "voice")
@@ -48,7 +48,7 @@ class WakePack(context: Context, scope: CoroutineScope, private val from: String
     val fits get() = pack != null
     /** The driver asked for it, so it goes on by itself once it is here. */
     @Volatile var wanted = false
-    /** The microphone was used: the moment "Hey Helm" starts to make sense. */
+    /** The microphone was used: the moment "Hey Dashscape" starts to make sense. */
     @Volatile var talked = false
 
     fun offerOnce(): Boolean {
@@ -74,7 +74,7 @@ class WakePack(context: Context, scope: CoroutineScope, private val from: String
             } catch (e: Trouble) {
                 Extra(trouble = e.text, megabytes = size)
             } catch (e: Exception) {
-                Log.i("Helm", "Voice download: ${e.javaClass.simpleName}")
+                Log.i("Dashscape", "Voice download: ${e.javaClass.simpleName}")
                 Extra(trouble = "The download stopped. Check your internet connection and try again: it carries on from here.", megabytes = size)
             }
         }

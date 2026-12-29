@@ -279,7 +279,7 @@ object Themes {
 
     val all: List<HelmTheme> = classic + signatureThemes() + crispThemes() + modernThemes()
 
-    /** Names from Helm 1, so an updated unit opens in the closest new look instead of a random one. */
+    /** Names from Dashscape 1, so an updated unit opens in the closest new look instead of a random one. */
     private val renamed = mapOf(
         "plumbline" to "obsidian", "horizon" to "aurora", "rally" to "apex", "ember" to "heritage", "gridstone" to "titanium", "veil" to "aurora", "tidepool" to "titanium",
         "blueprint" to "aurora", "velvet" to "heritage", "phosphor" to "heritage", "adapt" to "nocturne", "paper" to "dune", "paper_night" to "heritage", "concrete" to "porcelain", "concrete_night" to "obsidian",

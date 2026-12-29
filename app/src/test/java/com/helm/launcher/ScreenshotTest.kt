@@ -300,7 +300,7 @@ class BoardShots : Shots() {
     }
 }
 
-/** All five spaces on every shape of screen Helm supports. */
+/** All five spaces on every shape of screen Dashscape supports. */
 class SizeShots : Shots() {
     private fun all(name: String, theme: String, form: FormFactor) = Themes.byId(theme).let { t ->
         Space.entries.forEach { cabin("$name-${it.name}", t, it, form) }

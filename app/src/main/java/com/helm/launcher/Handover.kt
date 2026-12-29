@@ -7,7 +7,7 @@ import android.os.Bundle
 
 /**
  * An empty screen that opens another app and is gone at once. Android lets an app come back to the front by itself only
- * within ten seconds of opening a screen of its own; this is that screen, so Helm can return once the song is on.
+ * within ten seconds of opening a screen of its own; this is that screen, so Dashscape can return once the song is on.
  */
 class Handover : Activity() {
     override fun onCreate(state: Bundle?) {

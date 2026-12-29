@@ -30,11 +30,11 @@ internal object Http {
         return try {
             c.connectTimeout = 8000
             c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "Helm-launcher/2.3 (Android)")
+            c.setRequestProperty("User-Agent", "Dashscape-launcher/2.9 (Android)")
             if (c.responseCode != 200) null
             else c.inputStream.use { s -> s.readBytes().takeIf { it.size <= limit } }
         } catch (e: Exception) {
-            Log.i("Helm", "Request failed: ${e.javaClass.simpleName}")
+            Log.i("Dashscape", "Request failed: ${e.javaClass.simpleName}")
             null
         } finally { c.disconnect() }
     }

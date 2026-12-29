@@ -60,7 +60,7 @@ import com.helm.launcher.theme.kept
 import com.helm.launcher.theme.still
 import com.helm.launcher.theme.tileBody
 
-/** The arrangements of the modern themes. Everything on them is real: what Helm doesn't know, it leaves out. */
+/** The arrangements of the modern themes. Everything on them is real: what Dashscape doesn't know, it leaves out. */
 @Composable
 internal fun ModernCabin(c: Cabin, style: CabinStyle, w: Dp, h: Dp, bar: Dp) {
     if (c.portrait) return Upright(c, w, bar, style)
@@ -706,7 +706,7 @@ private fun Rose(heading: () -> Float?, modifier: Modifier) {
         val r = square(2.dp.toPx())
         val o = r.center
         val rad = r.width / 2
-        // North, east, south, west: the same letters on every compass and in every language Helm speaks.
+        // North, east, south, west: the same letters on every compass and in every language Dashscape speaks.
         val letters = listOf("N", "E", "S", "W").map { measurer.measure(it, t.number((rad / density * 0.24f).coerceIn(12f, 28f).sp, if (it == "N") c.primary else c.text)) }
         fun leaf(s: Float) = Path().apply { moveTo(o.x, o.y - rad * 0.50f); lineTo(o.x + s * rad * 0.10f, o.y); lineTo(o.x, o.y + rad * 0.50f); close() }
         val light = leaf(1f); val dark = leaf(-1f)

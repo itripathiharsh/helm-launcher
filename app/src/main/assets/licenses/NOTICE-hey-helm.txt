@@ -1,10 +1,10 @@
-"Hey Helm" uses two works by the k2-fsa project (https://github.com/k2-fsa), both under the Apache License 2.0.
+"Hey Dashscape" uses two works by the k2-fsa project (https://github.com/k2-fsa), both under the Apache License 2.0.
 The licence text is in Apache-2.0-sherpa-onnx.txt.
 
 1. sherpa-onnx 2.0.4, unchanged.
 2. The keyword model sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01 (small int8 version).
 
-Changes made for Helm to the model's encoder.onnx:
+Changes made for Dashscape to the model's encoder.onnx:
 The six steps named /downsample*/Concat_1 no longer append a copy of the last frame. The model always works on
 16 frames, which need no padding, and with the copy (17 frames) sherpa-onnx 2.0.4 stopped with an error.
-Nothing else in the model was changed. keywords.txt was written for Helm.
+Nothing else in the model was changed. keywords.txt was written for Dashscape.

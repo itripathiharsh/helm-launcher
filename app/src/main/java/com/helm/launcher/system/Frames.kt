@@ -9,7 +9,7 @@ import android.view.Window
 import com.helm.launcher.data.Motion
 import kotlinx.coroutines.delay
 
-/** How fast Helm draws here. [ms] is the work in a usual picture, [worst] in one of the slowest (nineteen in twenty are quicker). */
+/** How fast Dashscape draws here. [ms] is the work in a usual picture, [worst] in one of the slowest (nineteen in twenty are quicker). */
 data class Pace(val fps: Int, val ms: Int, val worst: Int, val pictures: Int) {
     /** Too much work for a picture to keep up with a moving map. */
     val slow: Boolean get() = pictures >= 15 && ms > 45
@@ -33,7 +33,7 @@ data class SpeedResult(val full: Pace, val off: Pace) {
     }
 }
 
-/** Android itself counts the pictures of Helm's window, and tells how long each one took. */
+/** Android itself counts the pictures of Dashscape's window, and tells how long each one took. */
 class Frames(private val window: Window) {
     private val parts = intArrayOf(
         FrameMetrics.INPUT_HANDLING_DURATION, FrameMetrics.ANIMATION_DURATION, FrameMetrics.LAYOUT_MEASURE_DURATION, FrameMetrics.DRAW_DURATION,

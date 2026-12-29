@@ -47,7 +47,8 @@ class OnlineStream(var ptr: Long = 0) {
 class KeywordSpotter(val config: KeywordSpotterConfig) {
     private var ptr: Long = newFromFile(config).also { check(it != 0L) { "The engine refused its model" } }
 
-    fun createStream(keywords: String = "") = OnlineStream(createStream(ptr, keywords))
+    /** The engine answers 0 when it cannot read the words, and would stop the whole app if that were used. */
+    fun createStream(keywords: String = "") = OnlineStream(createStream(ptr, keywords).also { check(it != 0L) { "The engine refused its words" } })
     fun decode(s: OnlineStream) = decode(ptr, s.ptr)
     fun reset(s: OnlineStream) = reset(ptr, s.ptr)
     fun isReady(s: OnlineStream) = isReady(ptr, s.ptr)

@@ -80,7 +80,7 @@ fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: 
         }
     }
     ToggleRow("Keep my trips", "Distance, times, and where each drive started and ended. All of it stays on this unit.", config.keepTrips) { on -> a.change { it.copy(keepTrips = on) } }
-    ToggleRow("Save my parking spot by itself", "When a drive ends, Helm remembers where the car is", config.autoPark) { on -> a.change { it.copy(autoPark = on) } }
+    ToggleRow("Save my parking spot by itself", "When a drive ends, Dashscape remembers where the car is", config.autoPark) { on -> a.change { it.copy(autoPark = on) } }
 
     SectionTitle("Fuel log")
     val best = CarBook.mileage(config.fills, trips)
@@ -97,7 +97,7 @@ fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: 
     PapersPart(config, a, now)
     HealthPart(config, health, a)
     a.hasReadout?.let { there ->
-        SettingRow("CarReadout", if (there) "Looks deeper into your car. Helm lets go of the adapter while it is open." else "A free app that looks deeper into your car: fault codes, live values, and checks for a used or new car") {
+        SettingRow("CarReadout", if (there) "Looks deeper into your car. Dashscape lets go of the adapter while it is open." else "A free app that looks deeper into your car: fault codes, live values, and checks for a used or new car") {
             ReadoutIcon(56.dp)
             PillButton(if (there) "Open" else "Take a look", icon = if (there) null else Icon.Info, onClick = a::readout)
         }
@@ -111,7 +111,7 @@ fun CarPage(config: HelmConfig, trips: List<Drive>, a: SettingsActions, health: 
     Stepper("Or after", "Whichever comes first", "${s.everyMonths} months", { a.change { it.copy(service = s.copy(everyMonths = (s.everyMonths - 1).coerceAtLeast(1))) } }) { a.change { it.copy(service = s.copy(everyMonths = (s.everyMonths + 1).coerceAtMost(36))) } }
     val due = CarBook.due(s, km)
     SettingRow(
-        "Last service", if (due == null) "Tap the button on the day of a service, and Helm reminds you of the next one" else listOfNotNull(
+        "Last service", if (due == null) "Tap the button on the day of a service, and Dashscape reminds you of the next one" else listOfNotNull(
             Words.tr("Done on ${day(s.lastAt)}"), if (due.km <= 0 || due.at < now) Words.tr("Due now") else listOfNotNull(Words.tr("${due.km} km left").takeIf { due.km != Int.MAX_VALUE }, Words.tr("due by ${day(due.at)}")).joinToString(", "),
         ).joinToString(" · "), plain = due != null,
     ) { PillButton("Done today", icon = Icon.Check) { a.change { it.copy(service = Service(s.everyKm, s.everyMonths, System.currentTimeMillis(), km ?: 0)) } } }
@@ -149,7 +149,7 @@ private fun PapersPart(config: HelmConfig, a: SettingsActions, now: Long) {
         val p = config.papers.firstOrNull { it.kind == kind }
         val left = p?.let { Papers.daysLeft(it.until, now) }
         SettingRow(kind.title, when {
-            p == null || left == null -> "Enter the date once, and Helm reminds you before it runs out"
+            p == null || left == null -> "Enter the date once, and Dashscape reminds you before it runs out"
             left < 0 -> "It has run out"
             left == 0 -> "Valid until today"
             else -> "Valid until ${SimpleDateFormat("d MMM yyyy", Words.locale).format(Date(Papers.millis(p.until)))}"
@@ -161,7 +161,7 @@ private fun PapersPart(config: HelmConfig, a: SettingsActions, now: Long) {
     val tag = config.tag
     SettingRow(
         if (tag == null) "FASTag" else "FASTag: ${money(tag.balance)}",
-        if (tag == null) "Helm reminds you when it gets low. Bank messages about tolls keep it up to date, if this unit gets them." else "As of ${day(tag.at)}. Reminds you below ${money(tag.low.toDouble())}.",
+        if (tag == null) "Dashscape reminds you when it gets low. Bank messages about tolls keep it up to date, if this unit gets them." else "As of ${day(tag.at)}. Reminds you below ${money(tag.low.toDouble())}.",
     ) {
         if (tag?.isLow == true) HelmIcon(Icon.Sos, LocalHelm.current.colors.danger, 34.dp, description = "Runs out soon")
         PillButton(if (tag == null) "Set" else "Edit", icon = Icon.Edit, onClick = a::editTag)
@@ -192,5 +192,5 @@ private fun HealthPart(config: HelmConfig, h: Health, a: SettingsActions) {
     if (codes == null) return
     if (codes.isEmpty()) return SettingRow("No problems found", if (h.warning) "But the engine light is on. A garage can read more." else "The car's computer has nothing to report") { HelmIcon(Icon.Check, t.colors.primary, 40.dp, Modifier.padding(18.dp), "Ready") }
     codes.forEach { c -> SettingRow(c, Obd.meaning(c)) { HelmIcon(Icon.Engine, t.colors.danger, 36.dp) } }
-    HText("Show these codes to your garage. Helm only reads the car and never changes anything in it.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+    HText("Show these codes to your garage. Dashscape only reads the car and never changes anything in it.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
 }

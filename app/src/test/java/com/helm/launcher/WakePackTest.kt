@@ -157,7 +157,7 @@ class WakePackTest {
         assertTrue("another version", u.tell(Update("9.1.0", v.url), 9 * day))
     }
 
-    // --- Helm's own update, over the same bad connection ---
+    // --- Dashscape's own update, over the same bad connection ---
 
     private val app = Random(5).nextBytes(300_000)
     private val updates = File(context.noBackupFilesDir, "update")
@@ -231,7 +231,7 @@ class WakePackTest {
         assertTrue(u.finish().ready); assertEquals(listOf(null, "bytes=100000-"), asked.toList())
         assertTrue("another file than GitHub's", update(sum = "00").finish().let { !it.ready && it.trouble!!.contains("one piece") })
         assertEquals(0, updates.listFiles().orEmpty().size)
-        assertFalse("not a newer Helm", update(fits = false).finish().ready)
+        assertFalse("not a newer Dashscape", update(fits = false).finish().ready)
         assertFalse("and rubbish isn't an app at all", com.helm.launcher.system.Installer.fits(context, File(context.cacheDir, "x").apply { writeBytes(app) }))
         assertTrue(installed.isEmpty())
     }

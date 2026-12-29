@@ -114,7 +114,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     fun refresh() {
         if (!hasAccess()) {
             artJob?.cancel(); artKey = null
-            // The light Helm can never get it, so it doesn't ask.
+            // The light Dashscape can never get it, so it doesn't ask.
             _now.value = NowPlaying(connected = BuildConfig.LIGHT)
             return
         }
@@ -142,12 +142,12 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         if (_now.value.playing || controllers.any { it.packageName == pkg } || wokenAt != 0L && now - wokenAt < 300_000 || (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice) return
         wokenAt = now
         scope.launch {
-            delay(1_500) // Helm's own screen comes first
+            delay(1_500) // Dashscape's own screen comes first
             val service = runCatching { context.packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0).firstOrNull()?.serviceInfo }.getOrNull() ?: return@launch
             rest()
             runCatching {
                 browser = MediaBrowser(context, ComponentName(service.packageName, service.name), object : MediaBrowser.ConnectionCallback() {
-                    // Many players turn Helm away here. By then they are running, which is what this is for.
+                    // Many players turn Dashscape away here. By then they are running, which is what this is for.
                     override fun onConnected() { woken = runCatching { MediaController(context, browser!!.sessionToken) }.getOrNull() }
                     override fun onConnectionFailed() = rest()
                     override fun onConnectionSuspended() { woken = null }
@@ -303,12 +303,12 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     /** The song that was asked for and isn't on yet. */
     val coming: StateFlow<Song?> = _coming.asStateFlow()
     private val _opening = MutableStateFlow(false)
-    /** The player's own screen is being opened behind the curtain, so Helm can't be used for a moment. */
+    /** The player's own screen is being opened behind the curtain, so Dashscape can't be used for a moment. */
     val opening: StateFlow<Boolean> = _opening.asStateFlow()
 
     /**
      * Starts one particular song. Players ignore that request from other apps unless it comes through their own screen, so
-     * where there is no quieter way the player is opened, and Helm returns to the front as soon as the song is on.
+     * where there is no quieter way the player is opened, and Dashscape returns to the front as soon as the song is on.
      */
     fun start(song: Song, curtain: Curtain?, onFail: () -> Unit) {
         if (!_now.value.resting && isOn(song) && use(song.pkg)) { starting?.cancel(); active?.transportControls?.seekTo(0); return }
@@ -381,7 +381,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         _coming.value = song; _opening.value = true
         val covered = curtain?.close() == true
         if (!Handover.to(context, ask.setPackage(song.pkg))) return false
-        // Uncovered, Helm may only return by itself within ten seconds. Behind the curtain a player that is slow to wake gets longer.
+        // Uncovered, Dashscape may only return by itself within ten seconds. Behind the curtain a player that is slow to wake gets longer.
         val on = comesOn(song, if (covered) 12_000 else 8_500)
         runCatching { context.startActivity(Intent(context, com.helm.launcher.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
         return on
@@ -430,7 +430,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
 
     private fun waiting() = if (_now.value.resting) plays.last else null
 
-    /** A song, singer or album Helm doesn't know, looked up by the music app itself. */
+    /** A song, singer or album Dashscape doesn't know, looked up by the music app itself. */
     fun search(words: String, pkg: String, curtain: Curtain?, onFail: () -> Unit) = start(Song(pkg, words, ""), curtain, onFail)
 
     fun playPause(curtain: Curtain? = null, onFail: (Song) -> Unit = {}) =

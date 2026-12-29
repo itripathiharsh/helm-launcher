@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** CarReadout, Helm's sister app. Helm shows the few car values that matter while driving; CarReadout looks into the car properly. */
+/** CarReadout, Dashscape's sister app. Dashscape shows the few car values that matter while driving; CarReadout looks into the car properly. */
 class Readout(private val context: Context, private val scope: CoroutineScope, private val apps: AppsRepo) {
     private val prefs = context.getSharedPreferences("readout", Context.MODE_PRIVATE)
 

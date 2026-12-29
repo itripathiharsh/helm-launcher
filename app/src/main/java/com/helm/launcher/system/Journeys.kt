@@ -155,7 +155,7 @@ class TripLog(context: Context, private val scope: CoroutineScope, private val d
                     val next = File("${file.path}.new")
                     FileOutputStream(next).use { it.write(json.encodeToString(list, _drives.value).toByteArray()); it.fd.sync() }
                     if (!next.renameTo(file)) { file.delete(); next.renameTo(file) }
-                }.onFailure { Log.w("Helm", "Could not save the trips", it) }
+                }.onFailure { Log.w("Dashscape", "Could not save the trips", it) }
             }
         }
     }

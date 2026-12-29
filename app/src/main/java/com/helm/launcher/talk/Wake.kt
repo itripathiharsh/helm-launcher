@@ -36,12 +36,12 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.File
 import kotlin.concurrent.thread
 
-/** Who may use the microphone right now. "Hey Helm" always steps aside for everything else. */
+/** Who may use the microphone right now. "Hey Dashscape" always steps aside for everything else. */
 class Mic {
-    /** Helm's voice card is open, so the driver is already being heard. */
+    /** Dashscape's voice card is open, so the driver is already being heard. */
     @Volatile var talking = false
     @Volatile private var restUntil = 0L
-    /** "Hey Helm" holds the microphone at this moment. */
+    /** "Hey Dashscape" holds the microphone at this moment. */
     @Volatile var held = false
 
     /** For voice typing in a window of its own, which doesn't say when it is done. */
@@ -49,15 +49,15 @@ class Mic {
     fun free() = !talking && SystemClock.elapsedRealtime() > restUntil
 }
 
-/** Finds "Hey Helm" in sound, on the unit itself. No recording is kept or sent. */
+/** Finds "Hey Dashscape" in sound, on the unit itself. No recording is kept or sent. */
 class WakeWord(files: File) {
     private val spotter = KeywordSpotter(KeywordSpotterConfig(
         FeatureConfig(RATE, 80, 0f),
         OnlineModelConfig(transducer = OnlineTransducerModelConfig("$files/encoder.onnx", "$files/decoder.onnx", "$files/joiner.onnx"), tokens = "$files/tokens.txt", numThreads = 1, modelType = "zipformer2"),
-        // How much it leans towards the words, and how sure it must be. Tried with 45 recordings in 5 voices and 12 minutes of other speech.
+        // How much it leans towards the words, and how sure it must be. These two are for the old "Hey Helm"; CALL brings its own.
         4, "$files/keywords.txt", 2f, 0.15f, 1,
     ))
-    private var stream = spotter.createStream("")
+    private var stream = spotter.createStream(CALL)
 
     fun heard(sound: FloatArray): Boolean {
         stream.acceptWaveform(sound, RATE)
@@ -68,13 +68,23 @@ class WakeWord(files: File) {
         return false
     }
 
-    fun forget() { stream.release(); stream = spotter.createStream("") }
+    fun forget() { stream.release(); stream = spotter.createStream(CALL) }
     fun close() { stream.release(); spotter.release() }
 
-    companion object { const val RATE = 16_000 }
+    companion object {
+        const val RATE = 16_000
+
+        /**
+         * "Hey Dashscape" in the parts the model knows, spelled the ways it really hears the name: dash-kip, dash-cape, dash-gape, dus-kip.
+         * The numbers are the lean towards the words and how sure it must be. Tried with 48 recordings in 6 voices (35 heard) and
+         * 23 minutes of other speech (no false call). The download itself only holds the old "Hey Helm", which still works.
+         */
+        val CALL = listOf("▁DA SH K I P", "▁DA S K I P", "▁DA SH K A PE", "▁DA S K A PE", "▁DA SH KE E P", "▁DA SH ▁CA PE", "▁DA SH ▁GA PE", "▁DU S K I P", "▁DE S K I P")
+            .joinToString("/") { "▁HE Y $it :4 #0.1 @HEY_DASHSCAPE" }
+    }
 }
 
-/** Waits for "Hey Helm" in every app. Only runs when the driver switched it on, and Android shows its microphone sign all that time. */
+/** Waits for "Hey Dashscape" in every app. Only runs when the driver switched it on, and Android shows its microphone sign all that time. */
 class WakeService : Service() {
     @Volatile private var alive = false
     private var worker: Thread? = null
@@ -82,8 +92,8 @@ class WakeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, Words.tr("Hey Helm"), NotificationManager.IMPORTANCE_LOW))
-        val note = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_helm).setContentTitle(Words.tr("Say \"Hey Helm\"")).setContentIntent(MainActivity.opener(this)).setOngoing(true).setSilent(true).build()
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, Words.tr("Hey Dashscape"), NotificationManager.IMPORTANCE_LOW))
+        val note = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_helm).setContentTitle(Words.tr("Say \"Hey Dashscape\"")).setContentIntent(MainActivity.opener(this)).setOngoing(true).setSilent(true).build()
         val ok = runCatching { ServiceCompat.startForeground(this, 2, note, if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0) }.isSuccess
         if (!ok) stopSelf() else if (worker == null) { alive = true; worker = thread(name = "wake") { run() } }
         return START_NOT_STICKY
@@ -102,12 +112,12 @@ class WakeService : Service() {
         val prefs = getSharedPreferences("wake", MODE_PRIVATE)
         val tries = prefs.getInt("tries", 0)
         prefs.edit(commit = true) { putInt("tries", if (tries >= 3) 0 else tries + 1) }
-        val word = if (tries >= 3) null else runCatching { WakeWord(graph.wakePack.open()).also { it.heard(FloatArray(WakeWord.RATE)); it.forget() } }.onFailure { Log.w("Helm", "Hey Helm could not start", it) }.getOrNull()
+        val word = if (tries >= 3) null else runCatching { WakeWord(graph.wakePack.open()).also { it.heard(FloatArray(WakeWord.RATE)); it.forget() } }.onFailure { Log.w("Dashscape", "Hey Dashscape could not start", it) }.getOrNull()
         prefs.edit { putInt("tries", 0) }
-        if (word == null) return android.os.Handler(mainLooper).post { graph.store.update { it.copy(wake = false) }; graph.apps.toast("Hey Helm doesn't work on this unit") }.let { stopSelf() }
+        if (word == null) return android.os.Handler(mainLooper).post { graph.store.update { it.copy(wake = false) }; graph.apps.toast("Hey Dashscape doesn't work on this unit") }.let { stopSelf() }
         while (alive) {
             if (!quiet()) { Thread.sleep(150); continue }
-            val heard = runCatching { listen(word) }.onFailure { Log.w("Helm", "Hey Helm lost the microphone", it) }.getOrDefault(false)
+            val heard = runCatching { listen(word) }.onFailure { Log.w("Dashscape", "Hey Dashscape lost the microphone", it) }.getOrDefault(false)
             graph.mic.held = false
             word.forget()
             if (heard && alive) answer() else Thread.sleep(300)
@@ -147,7 +157,7 @@ class WakeService : Service() {
     }
 
     private fun answer() {
-        // Long enough for Helm to come up and open its own microphone. If it can't, the word works again after that.
+        // Long enough for Dashscape to come up and open its own microphone. If it can't, the word works again after that.
         graph.mic.rest(4_000)
         runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 60).let { it.startTone(ToneGenerator.TONE_PROP_ACK, 160); Thread.sleep(220); it.release() } }
         MainActivity.front(this, talk = true)

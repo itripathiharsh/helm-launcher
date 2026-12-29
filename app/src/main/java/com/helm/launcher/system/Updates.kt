@@ -17,18 +17,18 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 
-/** A newer Helm. [bytes] is known when it is a file that Helm can fetch itself; otherwise [url] is a page for the browser. */
+/** A newer Dashscape. [bytes] is known when it is a file that Dashscape can fetch itself; otherwise [url] is a page for the browser. */
 data class Update(val version: String, val url: String, val bytes: Long = 0L, val sha256: String? = null, val page: String = url) {
     val direct get() = bytes > 0
     val megabytes get() = (bytes / 1_000_000f + 0.5f).toInt().coerceAtLeast(1)
 }
 
-/** How far the new Helm has come. [part] runs from 0 to 1 while it downloads. */
+/** How far the new Dashscape has come. [part] runs from 0 to 1 while it downloads. */
 data class Getting(val part: Float? = null, val ready: Boolean = false, val installing: Boolean = false, val trouble: String? = null) {
     val busy get() = part != null
 }
 
-/** Looks for a newer Helm on GitHub, once a day at most. It tells the driver, and fetches and installs it only when they say so. */
+/** Looks for a newer Dashscape on GitHub, once a day at most. It tells the driver, and fetches and installs it only when they say so. */
 class Updates(
     private val context: Context, private val scope: CoroutineScope, private val fits: (File) -> Boolean = { Installer.fits(context, it) }, private val install: (File) -> Unit = { Installer.start(context, it) },
     private val wanted: () -> Boolean,
@@ -47,7 +47,7 @@ class Updates(
     private val downloads = OneAtATime(scope, _getting)
     /** Asked for and not shown to the driver yet as being here. */
     @Volatile var due = false
-    /** The installation under way began before Helm was allowed to install apps. */
+    /** The installation under way began before Dashscape was allowed to install apps. */
     @Volatile private var asksFirst = false
 
     init {
@@ -57,7 +57,7 @@ class Updates(
 
     private fun file(u: Update) = File(home, "helm-${u.version.filter { it.isLetterOrDigit() || it == '.' }}.apk")
 
-    /** Downloads the new Helm. A broken-off download carries on where it stopped. */
+    /** Downloads the new Dashscape. A broken-off download carries on where it stopped. */
     fun get() {
         val u = _found.value?.takeIf { it.direct } ?: return
         due = true
@@ -76,7 +76,7 @@ class Updates(
             } catch (e: Trouble) {
                 Getting(trouble = e.text)
             } catch (e: Exception) {
-                Log.i("Helm", "Update download: ${e.javaClass.simpleName}")
+                Log.i("Dashscape", "Update download: ${e.javaClass.simpleName}")
                 Getting(trouble = "The download stopped. Check your internet connection and try again: it carries on from here.")
             }
         }
@@ -87,7 +87,7 @@ class Updates(
         downloads.stop(Getting())
     }
 
-    /** Helm closes when this works. */
+    /** Dashscape closes when this works. */
     fun install() {
         val u = _found.value ?: return
         if (!_getting.value.ready || _getting.value.installing) return
@@ -98,14 +98,14 @@ class Updates(
         asksFirst = !Installer.allowed(context)
         prefs.edit { putLong(INSTALLING, System.currentTimeMillis()) }
         scope.launch(Dispatchers.IO) {
-            runCatching { install(file(u)) }.onFailure { Log.w("Helm", "Could not install the update", it); refused(PackageInstaller.STATUS_FAILURE) }
+            runCatching { install(file(u)) }.onFailure { Log.w("Dashscape", "Could not install the update", it); refused(PackageInstaller.STATUS_FAILURE) }
         }
     }
 
     /** Android's own question is on the screen, or could not be put there. */
     fun asking(shown: Boolean) { if (shown) _getting.value = Getting(ready = true) else refused(PackageInstaller.STATUS_FAILURE) }
 
-    /** [allowed]: Helm may install apps by now. */
+    /** [allowed]: Dashscape may install apps by now. */
     fun refused(status: Int, allowed: Boolean = false) {
         prefs.edit { remove(INSTALLING) }
         // Android gives up when it sends the driver to its switch for this. They switched it on, so go on where it stopped.
@@ -127,7 +127,7 @@ class Updates(
         if (now - prefs.getLong("at", 0L) in 0..DAY || now - tried in 0..HOUR) return
         tried = now
         scope.launch(Dispatchers.IO) {
-            // No release yet, or no internet: ask again next time Helm opens.
+            // No release yet, or no internet: ask again next time Dashscape opens.
             val text = Http.get(LATEST, 500_000)?.decodeToString() ?: return@launch
             prefs.edit { putString("release", text); putLong("at", now) }
             _found.value = newer(text, installed)
@@ -154,7 +154,7 @@ class Updates(
         private const val SPARE = 20_000_000L
 
         /**
-         * Each kind of Helm takes only its own file. The light one's ends in "-light.bin", because Helms before 2.6 take the
+         * Each kind of Dashscape takes only its own file. The light one's ends in "-light.bin", because Helms before 2.6 take the
          * first .apk they see. Where there is none it goes to the release's page: the full one may be refused by its unit.
          */
         fun newer(release: String, installed: String, light: Boolean = BuildConfig.LIGHT): Update? = runCatching {

@@ -58,7 +58,7 @@ class DriveRepo(private val context: Context, private val scope: CoroutineScope)
 
     private val holders = mutableSetOf<String>()
     private val _awake = MutableStateFlow(false)
-    /** Helm is on the screen, or a drive is being recorded. */
+    /** Dashscape is on the screen, or a drive is being recorded. */
     val awake: StateFlow<Boolean> = _awake.asStateFlow()
     private var watchdog: Job? = null
     private var lastFixAt = 0L

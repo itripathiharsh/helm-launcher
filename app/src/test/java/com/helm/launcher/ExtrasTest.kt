@@ -79,12 +79,12 @@ class ExtrasTest {
         fun release(tag: String, link: String, more: String = "") = """{"tag_name":"$tag","html_url":"https://github.com/a/b"$more,"assets":[{"browser_download_url":"https://github.com/a/notes.txt"},{"browser_download_url":"$link"}]}"""
         val u = Updates.newer(release("v2.2.0", "https://github.com/a/Helm.apk"), "2.1.0")
         assertEquals("2.2.0" to "https://github.com/a/Helm.apk", u?.version to u?.url)
-        assertEquals("the light Helm must not get the full file", "https://github.com/a/b", Updates.newer(release("v2.2.0", "https://github.com/a/Helm.apk"), "2.1.0-light", light = true)?.url)
+        assertEquals("the light Dashscape must not get the full file", "https://github.com/a/b", Updates.newer(release("v2.2.0", "https://github.com/a/Helm.apk"), "2.1.0-light", light = true)?.url)
         fun files(vararg f: String) = """{"tag_name":"v2.7.0","html_url":"https://github.com/a/b","assets":[${f.joinToString(",") { """{"browser_download_url":"https://github.com/a/$it","size":2800000,"digest":"sha256:AB12"}""" }}]}"""
-        val both = files("Helm-2.7.0-light.apk", "Helm-2.7.0-light.bin", "Helm-2.7.0.apk")
-        Updates.newer(both, "2.6.0")!!.let { assertEquals("https://github.com/a/Helm-2.7.0.apk", it.url); assertEquals(2_800_000L, it.bytes); assertEquals("ab12", it.sha256); assertTrue(it.direct); assertEquals(3, it.megabytes) }
-        Updates.newer(both, "2.6.0-light", light = true)!!.let { assertEquals("https://github.com/a/Helm-2.7.0-light.bin", it.url); assertTrue(it.direct); assertEquals("https://github.com/a/b", it.page) }
-        assertFalse("no light file: its page", Updates.newer(files("Helm-2.7.0.apk"), "2.6.0-light", light = true)!!.direct)
+        val both = files("Dashscape-2.7.0-light.apk", "Dashscape-2.7.0-light.bin", "Dashscape-2.7.0.apk")
+        Updates.newer(both, "2.6.0")!!.let { assertEquals("https://github.com/a/Dashscape-2.7.0.apk", it.url); assertEquals(2_800_000L, it.bytes); assertEquals("ab12", it.sha256); assertTrue(it.direct); assertEquals(3, it.megabytes) }
+        Updates.newer(both, "2.6.0-light", light = true)!!.let { assertEquals("https://github.com/a/Dashscape-2.7.0-light.bin", it.url); assertTrue(it.direct); assertEquals("https://github.com/a/b", it.page) }
+        assertFalse("no light file: its page", Updates.newer(files("Dashscape-2.7.0.apk"), "2.6.0-light", light = true)!!.direct)
         assertFalse("no size known: the browser", u!!.direct)
         assertNull("the same version", Updates.newer(release("v2.1.0", "https://github.com/a/Helm.apk"), "2.1.0-light", light = true))
         assertNull("a link to somewhere else", Updates.newer(release("v2.2.0", "https://example.com/Helm.apk"), "2.1.0"))

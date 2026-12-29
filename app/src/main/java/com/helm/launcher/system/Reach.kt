@@ -10,7 +10,7 @@ import com.helm.launcher.data.Words
 import java.util.Locale
 import java.util.TimeZone
 
-/** Messages Helm writes and the driver sends: the text is ready, and the last tap is always theirs. */
+/** Messages Dashscape writes and the driver sends: the text is ready, and the last tap is always theirs. */
 object Reach {
     private val whatsapp = listOf("com.whatsapp", "com.whatsapp.w4b")
 

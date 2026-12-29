@@ -44,7 +44,7 @@ sealed interface Order {
     data class Tell(val fact: Fact) : Order
     /** When a car paper runs out; null means the next one that does. */
     data class Paper(val kind: PaperKind?) : Order
-    /** Back to Helm's own first page. */
+    /** Back to Dashscape's own first page. */
     data object Front : Order
     data class Filled(val cost: Double, val litres: Double, val full: Boolean = false) : Order
     data class Driver(val name: String) : Order
@@ -120,7 +120,7 @@ object Orders {
     private val SPACE = Regex("\\s+")
     private val AND = listOf("and", "then", "aur", "phir", "fir", "और", "फिर").map(::fold)
     private val THEN = listOf("then", "phir", "also", "फिर").map(::fold)
-    private val POLITE = listOf("hey helm", "ok helm", "okay helm", "hello helm", "helm", "please", "can you", "could you", "would you", "will you", "i want you to", "i want to", "i would like to", "id like to", "kripya", "zara", "jara", "bhai", "कृपया", "जरा", "भाई", "प्लीज").map(::fold)
+    private val POLITE = listOf("hey dashscape", "ok dashscape", "okay dashscape", "hello dashscape", "dashscape", "hey dash scape", "dash scape", "hey helm", "ok helm", "okay helm", "hello helm", "helm", "please", "can you", "could you", "would you", "will you", "i want you to", "i want to", "i would like to", "id like to", "kripya", "zara", "jara", "bhai", "कृपया", "जरा", "भाई", "प्लीज").map(::fold)
     private val TAIL = listOf("please", "for me", "now", "right now", "yaar", "na", "bhai", "abhi", "प्लीज", "ना", "भाई", "यार", "अभी").map(::fold)
     private val FUEL = listOf("fuel", "petrol", "diesel", "cng", "filled", "tel", "bharwaya", "पेट्रोल", "डीजल", "सीएनजी", "तेल", "भरवाया").map(::fold)
 
@@ -231,7 +231,7 @@ object Orders {
         on(Order.Tell(Fact.Tag), "(?:whats |what is |tell me |show |check )?(?:my |the )?(?:fastag|fast tag|fas tag)(?: mein| me)?(?: ka)?(?: balance)?(?: left)?(?: (?:kya|kitna)(?: bacha)?(?: hai)?)?", "(?:मेरा |मेरे )?(?:फास्टैग|फास्टटैग|फास्ट टैग)(?: में| का)?(?: बैलेंस)?(?: (?:क्या|कितना)(?: बचा)?(?: है)?)?")
         on(Order.Tell(Fact.Health), "(?:how is|hows|check)(?: my| the)? (?:car|engine)(?: health| doing)?|(?:car|engine|gaadi|gadi) (?:health|check|check karo|problem)|is (?:my |the )?(?:car|engine) (?:ok|okay|fine|all right|alright)|(?:kya )?(?:gaadi|gadi|engine) (?:theek|thik|sahi) hai(?: kya)?", "(?:क्या )?(?:गाड़ी|इंजन) (?:ठीक|सही) है(?: क्या)?|(?:गाड़ी|इंजन) चेक करो")
         on("(?:when (?:does|do|is|will) |tell me (?:when )?)?(?:my |the |car )*$PAPER(?: (?:expire|expires|run out|runs out|end|ends|valid|due|over|expiry|date|validity|kab|kitne din|khatam).*)", "(?:मेरा |मेरी |गाड़ी का |गाड़ी की )*$PAPER (?:कब|कितने दिन|खत्म).*") { g -> Order.Paper(paper(g(1))) }
-        on(Order.Front, "(?:come|go) back(?: to helm)?|back(?: to helm)?|(?:open|show|launch)(?: me)? (?:helm|the launcher|launcher)|wapas(?: helm pe| helm par)? (?:aao|aa jao|chalo|lao)|(?:helm )?kholo", "वापस (?:आओ|आ जाओ|चलो|लाओ)|(?:हेल्म )?खोलो")
+        on(Order.Front, "(?:come|go) back(?: to (?:dash ?scape|helm))?|back(?: to (?:dash ?scape|helm))?|(?:open|show|launch)(?: me)? (?:dash ?scape|helm|the launcher|launcher)|wapas(?: helm pe| helm par)? (?:aao|aa jao|chalo|lao)|(?:helm )?kholo", "वापस (?:आओ|आ जाओ|चलो|लाओ)|(?:हेल्म )?खोलो")
         on(Order.Tell(Fact.Speed), "(?:whats |what is |how )?(?:my |the )?(?:speed|fast am i(?: going| driving)?)|(?:speed|स्पीड) (?:kya|kitni|क्या|कितनी)(?: hai| है)?")
 
         // Names of any kind come last, because they match nearly everything
@@ -244,6 +244,6 @@ object Orders {
         on("(?:open|launch|start|run|show me|show)(?: the| my)? (.+?)(?: app)?", "(.+?)(?: app| ऐप)? (?:kholo|khol do|open $DO|chalu $DO|shuru $DO|खोलो|खोल दो|ओपन $DO|चालू $DO)") { g -> Order.Open(g(1)) }
     }
 
-    /** Things in a car that Helm has no wire to. Better to say so than to play a song called "AC". */
+    /** Things in a car that Dashscape has no wire to. Better to say so than to play a song called "AC". */
     private val NOT_SONGS = listOf("ac", "a c", "air conditioner", "fan", "wiper", "lights", "light", "heater", "gaadi", "gadi", "car", "एसी", "पंखा", "लाइट", "गाड़ी", "हीटर").map(::fold).toSet()
 }
