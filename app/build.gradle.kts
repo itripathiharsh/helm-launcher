@@ -34,8 +34,8 @@ android {
         applicationId = "com.helm.launcher"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "2.11.0"
+        versionCode = 15
+        versionName = "2.11.1"
         buildConfigField("String", "VOICE_FROM", "\"https://github.com/itripathiharsh/helm-launcher/releases/download/voice-1/\"")
         buildConfigField("String", "UPDATE_NEWS", "\"https://api.github.com/repos/itripathiharsh/helm-launcher/releases/latest\"")
         buildConfigField("String", "UPDATE_HOME", "\"https://github.com/\"")

@@ -129,6 +129,8 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     }
 
     private var browser: MediaBrowser? = null
+    /** The app [browser] is starting. The browser itself only tells its name once connected, and throws before that. */
+    private var waking: String? = null
     private var woken: MediaController? = null
     private var wokenAt = 0L
 
@@ -146,6 +148,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
             val service = runCatching { context.packageManager.queryIntentServices(Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0).firstOrNull()?.serviceInfo }.getOrNull() ?: return@launch
             rest()
             runCatching {
+                waking = pkg
                 browser = MediaBrowser(context, ComponentName(service.packageName, service.name), object : MediaBrowser.ConnectionCallback() {
                     // Many players turn Dashscape away here. By then they are running, which is what this is for.
                     override fun onConnected() { woken = runCatching { MediaController(context, browser!!.sessionToken) }.getOrNull() }
@@ -156,7 +159,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         }
     }
 
-    private fun rest() { runCatching { browser?.disconnect() }; browser = null; woken = null }
+    private fun rest() { runCatching { browser?.disconnect() }; browser = null; waking = null; woken = null }
 
     private fun sessionOf(pkg: String) = controllers.firstOrNull { it.packageName == pkg } ?: woken?.takeIf { it.packageName == pkg }
 
@@ -164,7 +167,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         controllers.forEach { it.unregisterCallback(callback) }
         controllers = list
         list.forEach { it.registerCallback(callback, main) }
-        if (browser != null && list.any { it.packageName == browser?.serviceComponent?.packageName }) rest()
+        if (list.any { it.packageName == waking }) rest()
         choose()
     }
 
