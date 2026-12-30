@@ -8,13 +8,16 @@ import com.helm.launcher.theme.Themes.c
 internal fun premiumThemes(): List<HelmTheme> = buildList {
     val m = Family.Premium
     c(0xFF07090C, 0xFF0E1217, 0xFF232A32, 0xFF12D69B, 0xFF7E6BE8, 0xFFF4F6F8, 0xFFA2ABB6, 0xFF3A424D, 0xFFFF7272).let { k ->
-        add(HelmTheme(
+        val first = HelmTheme(
             "viridian", "Viridian", "A cockpit drawn with one line of green light", k,
             HelmType(Fonts.manrope, Fonts.manrope, FontWeight(700), FontWeight(600), tracking = -0.02f),
             BackdropStyle.Flat, TileStyle.Contour, CornerStyle.Round, 20f, GaugeStyle.Cockpit, ClockStyle.Line,
             k.night("viridian", 0xFF9B8CF0, 0xFF0C1A26, 0xFF0D1A17, Marker.Kite).copy(land = k.bg, halo = k.bg, haze = k.bg), 1.9f, 12f,
             look = Look(m, CabinStyle.Visor, PickStyle.Gear, IconStyle.Round, FaceStyle.Flat, BarStyle.Hairline, ArtStyle.Fan, EnterStyle.Zoom, paint = Color(0xFFF1F2F5)),
-        ))
+        )
+        add(first)
+        // The same cockpit without the slanted sides: the line follows the edge of the screen, and nothing is left over in the corners.
+        add(first.copy(id = "viridian-2", name = "Viridian 2.0", mood = "The same green line, out to every corner", look = first.look.copy(full = true)))
     }
     c(0xFF191A21, 0xFF262730, 0xFF34353F, 0xFF6BA6FF, 0xFF1F6BFF, 0xFFF3F4F8, 0xFFB1B3C0, 0xFF4C4E5C, 0xFFFF8A84).let { k ->
         add(HelmTheme(

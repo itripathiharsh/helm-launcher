@@ -172,6 +172,7 @@ internal fun Player(c: Cabin, modifier: Modifier) = BoxWithConstraints(modifier,
     @Composable fun Keys(big: Dp) {
         if (w >= big + Touch * 2 + big * 0.36f) return Transport(k, now, big, Touch, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            if (t.look.full && w >= Touch * 3) IconButton(Icon.Previous, "Previous track", onClick = k::mediaPrevious)
             IconButton(if (now.playing) Icon.Pause else Icon.Play, if (now.playing) "Pause" else "Play", filled = true, onClick = k::mediaPlayPause)
             IconButton(Icon.Next, "Next track", onClick = k::mediaNext)
         }

@@ -74,7 +74,7 @@ fun EnginePage(h: Health, sister: Sister, config: HelmConfig, a: EngineActions, 
     val c = t.colors
     val live = h.link == LinkState.On
     val tall = maxHeight
-    val wide = maxWidth >= 760.dp
+    val wide = maxWidth >= 640.dp
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(80.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconButton(Icon.Back, "Back", iconSize = 32.dp, onClick = onClose)

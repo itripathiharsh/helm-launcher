@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -73,6 +75,10 @@ fun AppsSpace(k: Cockpit, apps: List<AppInfo>, hidden: Set<String>, moving: Bool
         apps.filter { a -> if (q.isEmpty()) a.key !in hidden else a.label.contains(q, ignoreCase = true) }
     }
     val pinned = k.dockApps
+    val grid = rememberLazyGridState()
+    // Next time it starts at the top again, without the last search.
+    val seen = LocalShown.current
+    LaunchedEffect(seen) { snapshotFlow { seen.value }.collect { if (!it) { searching = false; query = ""; grid.scrollToItem(0) } } }
     Column(modifier.fillMaxSize().tileBody(t).padding(horizontal = 16.dp).imePadding()) {
         Row(Modifier.fillMaxWidth().height(88.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (searching) TextEntry(query, "Search apps", Modifier.weight(1f), focus = true) { query = it } else HText("Apps", t.title(32.sp), Modifier.weight(1f).padding(start = 10.dp))
@@ -82,7 +88,7 @@ fun AppsSpace(k: Cockpit, apps: List<AppInfo>, hidden: Set<String>, moving: Bool
         }
         if (shown.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { HText(if (query.isBlank()) "Loading apps" else "No app called \"$query\"", t.body(color = t.colors.muted)) }
         else LazyVerticalGrid(
-            GridCells.Adaptive(142.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp),
+            GridCells.Adaptive(142.dp), Modifier.fillMaxSize(), grid, contentPadding = PaddingValues(bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (query.isBlank() && pinned.isNotEmpty()) {

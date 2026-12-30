@@ -65,7 +65,7 @@ class EngineShots : Shots() {
     private val live = Health(LinkState.On, true, 89, 14.2f, 64, 3.8f, 16.8f, 3.0, false, emptyList(), rpm = 2140, kmh = 62, load = 34, redline = 6200, score = 92, car = "Maruti Suzuki Swift", from = Teller.Readout)
     private val sick = live.copy(coolant = 113, volts = 12.4f, fuelPercent = 9, warning = true, codes = listOf("P0301", "P0420"), rpm = 6400, score = 41)
     private val c = FakeCockpit.sample
-    private fun page(n: String, t: HelmTheme, h: Health, s: Sister = Sister.Ready, own: Boolean = false) = shot(n, t) { Overlay(n, false) { EnginePage(h, s, if (own) c.copy(adapter = Adapter("OBDII", "00:11")) else c, object : EngineActions {}) {} } }
+    private fun page(n: String, t: HelmTheme, h: Health, s: Sister = Sister.Ready, own: Boolean = false) = shot(n, t) { Overlay(n, false) { com.helm.launcher.ui.WithBar(WithEngine(h), if (org.robolectric.RuntimeEnvironment.getApplication().resources.configuration.let { it.screenHeightDp > it.screenWidthDp }) FormFactor.Portrait else FormFactor.Landscape, NoHome) { EnginePage(h, s, if (own) c.copy(adapter = Adapter("OBDII", "00:11")) else c, object : EngineActions {}) {} } } }
 
     @Test fun usual() {
         page("engine-live", Themes.byId("obsidian"), live); page("engine-sick", Themes.byId("obsidian"), sick); page("engine-day", Themes.byId("porcelain"), live); page("engine-demo", Themes.byId("monaco"), live.copy(demo = true))

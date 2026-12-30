@@ -655,7 +655,9 @@ private fun Track(c: Cabin, w: Dp, h: Dp, bar: Dp) {
 
 /** The frame, worked out once for the whole screen in pixels. */
 private class Shell(val w: Float, val h: Float, d: Float, val cut: Float, notch: Boolean) {
-    val m = 7f * d
+    /** No slant at all: a frame along the edge of the screen. */
+    private val full = cut == 0f
+    val m = (if (full) 3f else 7f) * d
     val nw = minOf(w * 0.135f, 190f * d)
     val nh = if (notch) minOf(h * 0.135f, 92f * d) else 0f
     val inner = shape(m + 5f * d, d)
@@ -665,7 +667,7 @@ private class Shell(val w: Float, val h: Float, d: Float, val cut: Float, notch:
     private fun shape(e: Float, d: Float) = Path().apply {
         val c = w / 2
         val y = h / 2
-        val r = minOf(cut * 0.42f, 62f * d) + 18f * d
+        val r = if (full) 34f * d else minOf(cut * 0.42f, 62f * d) + 18f * d
         val s = r * 0.62f
         // Along the slanted side, the same length measured on the slope.
         val dx = cut / kotlin.math.hypot(cut, y - e); val dy = (y - e) / kotlin.math.hypot(cut, y - e)
@@ -709,14 +711,15 @@ private fun com.helm.launcher.theme.HelmColors.dusk(w: Float, h: Float) = Brush.
 
 /** The map runs out into the dark instead of ending at an edge: the light inside the shell, laid over the streets with a hole in it. */
 @Composable
-private fun Fade(shell: (Float) -> Shell, x: Dp, y: Dp) {
+private fun Fade(shell: (Float) -> Shell, x: Dp, y: Dp, edge: Int = 0) {
     val c = LocalHelm.current.colors
     Spacer(Modifier.fillMaxSize().kept().drawWithCache {
         val s = shell(density)
         val dusk = c.dusk(s.w, s.h)
         val w = size.width; val h = size.height
         val clear = Color.Black.copy(alpha = 0f)
-        val sides = listOf(Brush.horizontalGradient(listOf(Color.Black, clear), 0f, w * 0.24f), Brush.horizontalGradient(listOf(clear, Color.Black.copy(alpha = 0.8f)), w * 0.74f, w), Brush.verticalGradient(listOf(Color.Black, clear), 0f, h * 0.22f), Brush.verticalGradient(listOf(clear, Color.Black), h * 0.78f, h))
+        // [edge] is the side where the map meets the frame itself (-1 left, 1 right): there it runs on to the very end.
+        val sides = listOfNotNull(Brush.horizontalGradient(listOf(Color.Black, clear), 0f, w * 0.24f).takeIf { edge != -1 }, Brush.horizontalGradient(listOf(clear, Color.Black.copy(alpha = 0.8f)), w * 0.74f, w).takeIf { edge != 1 }, Brush.verticalGradient(listOf(Color.Black, clear), 0f, h * 0.22f), Brush.verticalGradient(listOf(clear, Color.Black), h * 0.78f, h))
         val all = Rect(0f, 0f, w, h)
         onDrawBehind {
             for (side in sides) {
@@ -772,33 +775,34 @@ private fun Visor(c: Cabin, w: Dp, h: Dp) {
     val low = h < 560.dp
     val busy by remember(c.k, c.space) { derivedStateOf { c.choosing } }
     val open = c.onMap && !low
-    val cut = if (open) w * 0.115f else w * 0.045f
+    val full = t.look.full
+    val cut = if (full) 0.dp else if (open) w * 0.115f else w * 0.045f
     val shell = remember(w, h, cut) { { d: Float -> Shell(w.value * d, h.value * d, d, cut.value * d, true) } }
     val top = minOf(h * 0.135f, 92.dp) + 12.dp
-    val foot = if (low) 86.dp else 96.dp
     val ends = w >= 1160.dp && !low
+    val foot = if (low) 86.dp else 96.dp
     ShellFrame(shell, true, 0.dp, 0.dp, Modifier.fillMaxSize())
 
     val note = t.gauge == GaugeStyle.Cockpit && c.panelled
     val dial = when { !c.panelled -> 0.dp; low -> (w * 0.32f).coerceIn(236.dp, 400.dp); else -> minOf(w * 0.33f, h - top - foot + 10.dp) }
     val song = open && c.panelled && w >= 1000.dp && !busy
-    val player = if (song) (w * 0.175f).coerceIn(176.dp, 300.dp) else 0.dp
-    val side = cut + 6.dp
-    val lead = if (open) cut * 0.62f + 10.dp else side
+    val player = if (song) (w * if (full) 0.205f else 0.175f).coerceIn(176.dp, 340.dp) else 0.dp
+    val side = if (full) 22.dp else cut + 6.dp
+    val lead = if (full) 26.dp else if (open) cut * 0.62f + 10.dp else side
     val near = lead + player + (if (song) 14.dp else 0.dp) + dial + 6.dp
     // Song, dial, map, as drawn: the map always opens towards the far end.
     if (c.onMap) {
         val high = h - top - foot + 26.dp
         val x = if (c.left) near else 0.dp
         Box(Modifier.offset(x = x, y = top - 6.dp).size(w - near, high)) {
-            val safe = if (low) 26.dp else cut * 0.75f
-            MapSpace(c.k, c.map, c.form, if (c.left) 6.dp else safe, if (c.left) safe else 6.dp, c.moving, top = if (low) 0.dp else 14.dp, bottom = if (low) 14.dp else 30.dp, quiet = note, veil = { Fade(shell, x, top - 6.dp) })
+            val safe = if (full) 22.dp else if (low) 26.dp else cut * 0.75f
+            MapSpace(c.k, c.map, c.form, if (c.left) 6.dp else safe, if (c.left) safe else 6.dp, c.moving, top = if (low) 0.dp else 14.dp, bottom = if (low) 14.dp else 30.dp, quiet = note, veil = { Fade(shell, x, top - 6.dp, if (!full) 0 else if (c.left) 1 else -1) })
         }
     }
     val body: @Composable () -> Unit = {
         CompositionLocalProvider(LocalDialNote provides if (note) ({ TurnNote(c) }) else null) {
             Sides(c.left, Modifier.fillMaxSize().padding(start = if (c.left) lead else if (c.onMap) 0.dp else side, end = if (c.left) (if (c.onMap) 0.dp else side) else lead, top = top, bottom = foot), 14.dp,
-                if (!song) null else ({ OpenPlayer(c, h * 0.54f, Modifier.width(player).fillMaxHeight()) }),
+                if (!song) null else ({ OpenPlayer(c, h * if (full) 0.62f else 0.54f, Modifier.width(player).fillMaxHeight()) }),
                 if (!c.panelled) null else ({
                     Column(Modifier.width(dial).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) {
                         Speed(c, Modifier.weight(1f).fillMaxWidth())
@@ -813,12 +817,12 @@ private fun Visor(c: Cabin, w: Dp, h: Dp) {
     if (c.onMap) VisorEdge(shell, if (c.left) near else 0.dp, top - 6.dp, w - near, h - top - foot + 26.dp, !c.left)
 
     // What stands around it: weather and car at the top, trip and clock at the foot.
-    val inset = cut + if (low) 30.dp else 44.dp
+    val inset = if (full) 34.dp else cut + if (low) 30.dp else 44.dp
     Box(Modifier.fillMaxWidth().height(top), Alignment.TopCenter) { Notch(c, top - 12.dp, minOf(w * 0.27f, 380.dp)) }
     if (w >= 960.dp && !low) Row(Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 26.dp), Arrangement.SpaceBetween) { SkySpot(c); if (ends) CarSpot(c) else ClockSpot(c) }
     else Row(Modifier.fillMaxWidth().padding(horizontal = inset).height(top - 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Small(c, true); Small(c, false) }
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = if (low) 40.dp else inset).padding(bottom = if (low) 18.dp else 26.dp).height(if (low) 68.dp else 70.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = if (low && !full) 40.dp else inset).padding(bottom = if (low) 18.dp else 26.dp).height(if (low) 68.dp else 70.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (ends) Box(Modifier.width(150.dp)) { Spot(Icon.Car, Color(0xFF7FA9F0), c.tripText(), "Trip") }
             ThemedRail(c.items, false, Modifier.weight(1f).widthIn(max = 640.dp).fillMaxHeight())
             if (ends) Box(Modifier.width(150.dp), Alignment.CenterEnd) { ClockSpot(c) }
@@ -855,10 +859,10 @@ internal fun ShowSketch(t: HelmTheme, w: Dp, speed: @Composable (Modifier) -> Un
     @Composable fun Under(high: Dp = 72.dp, body: @Composable RowScope.() -> Unit) = Column(full, Arrangement.spacedBy(gap)) { Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap), content = body); rail(Modifier.fillMaxWidth().height(high), false) }
     when (t.look.cabin) {
         CabinStyle.Visor -> {
-            val shell = remember(w, h) { { d: Float -> Shell(w.value * d, h.value * d, d, w.value * d * 0.115f, true) } }
+            val shell = remember(w, h) { { d: Float -> Shell(w.value * d, h.value * d, d, if (t.look.full) 0f else w.value * d * 0.115f, true) } }
             ShellFrame(shell, true, 0.dp, 0.dp, Modifier.fillMaxSize())
             val d = minOf(h * 0.70f, w * 0.44f)
-            Box(Modifier.offset(x = w * 0.50f, y = h * 0.16f).size(w * 0.50f, h * 0.66f)) { map(Modifier.fillMaxSize()); Fade(shell, w * 0.50f, h * 0.16f) }
+            Box(Modifier.offset(x = w * 0.50f, y = h * 0.16f).size(w * 0.50f, h * 0.66f)) { map(Modifier.fillMaxSize()); Fade(shell, w * 0.50f, h * 0.16f, if (t.look.full) 1 else 0) }
             VisorEdge(shell, w * 0.50f, h * 0.16f, w * 0.50f, h * 0.66f, false)
             speed(Modifier.offset(x = w * 0.10f, y = h * 0.15f).size(d))
             Box(Modifier.fillMaxSize().padding(horizontal = w * 0.16f, vertical = 24.dp), Alignment.BottomCenter) { rail(Modifier.fillMaxWidth().height(56.dp), false) }

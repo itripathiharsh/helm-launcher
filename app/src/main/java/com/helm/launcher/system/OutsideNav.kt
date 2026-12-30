@@ -55,7 +55,7 @@ class OutsideNav(private val context: Context, private val scope: CoroutineScope
         // Uncovered, Dashscape may only return by itself within ten seconds of the driver's tap.
         val here = arrives(navApp, old, if (covered) 9_000 else 7_500)
         runCatching {
-            context.startActivity(Intent(context, MainActivity::class.java).addFlags(
+            context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.RETURN).addFlags(
                 // The last one keeps the other app from shrinking into a floating window over Dashscape.
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_NO_USER_ACTION,
             ))

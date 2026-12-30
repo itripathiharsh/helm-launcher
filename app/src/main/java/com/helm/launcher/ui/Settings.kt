@@ -267,10 +267,11 @@ private fun HomePage(config: HelmConfig, form: FormFactor, a: SettingsActions) {
         }
         Group("Seat and menu") {
             Pick("Driver's side", listOf(Side.Left to "Left", Side.Right to "Right"), config.driverSide) { s -> a.change { it.copy(driverSide = s) } }
-            if (form != FormFactor.Portrait) Pick(
-                "Menu bar", listOf(DockPlace.DriverSide to "Next to me", DockPlace.PassengerSide to "Far side", DockPlace.Bottom to "Bottom"), config.dockPlace,
-                if (t().look.cabin != com.helm.launcher.theme.CabinStyle.Console) "The theme you use now has its own place for it" else null,
+            if (form != FormFactor.Portrait && t().look.cabin == com.helm.launcher.theme.CabinStyle.Console) Pick(
+                "Side of the menu bar", listOf(DockPlace.DriverSide to "Next to me", DockPlace.PassengerSide to "Far side", DockPlace.Bottom to "Bottom"), config.dockPlace,
             ) { p -> a.change { it.copy(dockPlace = p) } }
+            val how = "Press and hold an icon in the bar, then slide it to its new place"
+            if (config.barOrder.isEmpty()) SettingRow("Menu bar", how) {} else Link("Menu bar", how, "Usual order") { a.change { it.copy(barOrder = emptyList()) } }
         }
     }) {
         Group("Screen") {

@@ -179,14 +179,16 @@ fun MapSpace(
     veil?.invoke()
     FollowCar(k, map, 48f)
     val ready = trek as? Trek.Ready
+    val seen = LocalShown.current
     LaunchedEffect(ready?.route, maxWidth, maxHeight) {
         // The card at the bottom takes 338 dp; the route goes in the middle of what is left above it.
-        if (ready != null) with(density) { map.frame(ready.route, Size((free - 200.dp).toPx(), (if (short) (high - foot - 60.dp).coerceAtLeast(70.dp) else (high - 438.dp).coerceAtLeast(110.dp)).toPx()), this.density, (maxHeight * focus.y - top - (high - foot + 14.dp) / 2).toPx()) }
+        if (ready != null) snapshotFlow { seen.value }.collect { if (it) with(density) { map.frame(ready.route, Size((free - 200.dp).toPx(), (if (short) (high - foot - 60.dp).coerceAtLeast(70.dp) else (high - 438.dp).coerceAtLeast(110.dp)).toPx()), this.density, (maxHeight * focus.y - top - (high - foot + 14.dp) / 2).toPx()) } }
     }
-    LaunchedEffect(trek is Trek.Going, trek is Trek.Idle) { map.following = trek !is Trek.Ready }
+    // Also when the driver comes back from another page.
+    LaunchedEffect(trek is Trek.Going, trek is Trek.Idle) { snapshotFlow { seen.value }.collect { if (it) map.following = trek !is Trek.Ready } }
 
     Box(Modifier.padding(start = start, end = end, top = top, bottom = bottom).fillMaxSize().padding(14.dp)) {
-        if (k.desk.searching) { SearchPanel(k, moving); return@Box }
+        if (k.desk.searching && seen.value) { SearchPanel(k, moving); return@Box }
         val outside = k.nextTurn()
         val first = Modifier.align(Alignment.TopStart)
         when {

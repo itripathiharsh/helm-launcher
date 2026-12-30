@@ -1,5 +1,7 @@
 package com.helm.launcher.ui
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -322,12 +324,17 @@ private fun Cassette(now: NowPlaying, size: Dp, modifier: Modifier) {
     }
 }
 
+/** Four cores or fewer: painting a whole page several times to fade it in only shows as a delay there. */
+private val fewCores = Runtime.getRuntime().availableProcessors() <= 4
+
 /** How a page arrives in this theme. Old themes and the ones for weak units simply appear. */
 fun Modifier.enter(key: Any): Modifier = composed {
     val style = LocalHelm.current.look.enter
-    if (style == EnterStyle.None || !LocalMotion.current) return@composed Modifier
+    if (fewCores || style == EnterStyle.None || !LocalMotion.current) return@composed Modifier
     val p = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) { p.animateTo(1f, tween(if (style == EnterStyle.Zoom) 260 else 220)) }
+    // A page that waits behind another one is ready to come in again.
+    val shown = LocalShown.current
+    LaunchedEffect(key) { snapshotFlow { shown.value }.collectLatest { if (it) p.animateTo(1f, tween(150)) else p.snapTo(0f) } }
     Modifier.graphicsLayer {
         val left = 1f - p.value
         alpha = 1f - left * 0.85f

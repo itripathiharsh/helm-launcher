@@ -43,7 +43,7 @@ import com.helm.launcher.theme.face
 import com.helm.launcher.theme.tileBody
 
 /** One place the menu bar can take you to. */
-internal class RailItem(val icon: Icon, val title: String, val on: Boolean = false, val badge: Boolean = false, /** Left out where the keys would get too small to hit. */ val spare: Boolean = false, val onClick: () -> Unit = {})
+internal class RailItem(val icon: Icon, val title: String, val on: Boolean = false, val badge: Boolean = false, /** Left out where the keys would get too small to hit. */ val spare: Boolean = false, /** Its place before the driver moved anything, for bars that give every key a colour. */ val home: Int = 0, val onClick: () -> Unit = {})
 
 /** What fits on a bar this [long], with keys no finger misses. */
 internal fun List<RailItem>.fitting(long: Dp) = if (long / size >= 72.dp) this else filterNot { it.spare }
@@ -83,8 +83,8 @@ internal fun ThemedRail(all: List<RailItem>, vertical: Boolean, modifier: Modifi
         // Wide enough down the side for the name to stand next to its picture.
         val words = named && pick != PickStyle.Gear && pick != PickStyle.Ring
         val rows = vertical && pick == PickStyle.Rows && maxWidth >= 130.dp
-        val cells: @Composable (Modifier) -> Unit = { m -> items.forEachIndexed { i, it -> Cell(t, it, i, words, room, live, m, rows, vertical) } }
-        if (vertical) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(space)) { cells(Modifier.weight(1f).fillMaxWidth()) }
+        val cells: @Composable (Modifier) -> Unit = { m -> Keys(all, items, vertical, space, live, m) { it, key -> Cell(t, it, it.home, words, room, live, key, rows, vertical) } }
+        if (vertical) cells(Modifier.fillMaxSize())
         else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(space), Alignment.CenterVertically) {
             if (lead != null) Box(Modifier.size(118.dp, high), Alignment.Center) { lead() }
             cells(Modifier.weight(1f).fillMaxHeight())

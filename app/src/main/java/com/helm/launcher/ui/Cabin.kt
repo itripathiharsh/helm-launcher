@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.helm.launcher.data.*
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import com.helm.launcher.map.*
 import com.helm.launcher.system.*
 import com.helm.launcher.theme.*
@@ -40,12 +42,40 @@ internal fun Space.icon() = when (this) { Space.Map -> Icon.Navigate; Space.Musi
 fun CockpitScreen(
     k: Cockpit, map: MapState, space: Space, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, moving: Boolean,
     apps: List<AppInfo>, actions: HomeActions, modifier: Modifier = Modifier,
-) = CompositionLocalProvider(LocalKept provides !editing) { Spaces(k, map, space, pages, form, pager, editing, canUndo, moving, apps, actions, modifier) }
+) {
+    if (editing) return CompositionLocalProvider(LocalKept provides false) { Spaces(k, map, space, pages, form, pager, true, canUndo, moving, apps, actions, emptyList(), modifier) }
+    var before by remember { mutableStateOf(Space.Map) }
+    LaunchedEffect(space) { if (space != Space.Apps) before = space }
+    var followed by remember { mutableStateOf(true) }
+    val slide = { if (space == Space.Apps) k.show(before) else k.show(Space.Apps) }
+    val past = rememberPastEnd(LocalDensity.current) { if (space == Space.Board) k.show(Space.Apps) }
+    CompositionLocalProvider(LocalKept provides true, LocalBarOrder provides rememberOrder(k, moving)) {
+        BoxWithConstraints(modifier.fillMaxSize().slides(space, { followed = map.following }) { if (followed) map.following = true; slide() }.nestedScroll(past)) {
+            ReadyPages(k, map, space, pages, form, pager, moving, apps, actions, maxWidth, maxHeight)
+        }
+    }
+}
+
+/** Arranging things is for a car that stands still. */
+@Composable
+private fun rememberOrder(k: Cockpit, moving: Boolean): BarOrder {
+    val drives by rememberUpdatedState(moving)
+    return remember(k) { BarOrder({ !drives && !k.config.lockLayout }) { k.orderBar(it) } }
+}
+
+/** The engine page with the menu bar around it, so every other page stays one tap away. */
+@Composable
+internal fun WithBar(k: Cockpit, form: FormFactor, actions: HomeActions, moving: Boolean = false, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBarOrder provides rememberOrder(k, moving)) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val items = railItems(k, null, actions)
+        Beside(ownEdge(LocalHelm.current, k.config, form == FormFactor.Portrait, maxHeight), maxWidth, maxHeight, { up, m -> AnyRail(items, up, m) }, content)
+    }
+}
 
 @Composable
-private fun Spaces(
+internal fun Spaces(
     k: Cockpit, map: MapState, space: Space, pages: List<Page>, form: FormFactor, pager: PagerState, editing: Boolean, canUndo: Boolean, moving: Boolean,
-    apps: List<AppInfo>, actions: HomeActions, modifier: Modifier,
+    apps: List<AppInfo>, actions: HomeActions, items: List<RailItem>, modifier: Modifier,
 ) {
     val t = LocalHelm.current
     val gap = t.gap.dp
@@ -63,14 +93,14 @@ private fun Spaces(
             }
         }
     }
-    if (t.look.cabin != CabinStyle.Console) return ThemedCabin(Cabin(k, map, space, form, moving, railItems(k, space, actions), panelled, main), t.look.cabin, modifier)
+    if (t.look.cabin != CabinStyle.Console) return ThemedCabin(Cabin(k, map, space, form, moving, items, panelled, main), t.look.cabin, modifier)
     val left = k.config.driverSide == Side.Left
     if (form == FormFactor.Portrait) return Column(modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (space == Space.Map) Box(Modifier.fillMaxSize().tileBody(t, live = true).clip(t.shape)) { MapSpace(k, map, form, 0.dp, 0.dp, moving) } else main(Modifier.fillMaxSize())
         }
         if (panelled) LowPanel(k, space, left, Modifier.fillMaxWidth().height(236.dp))
-        Rail(k, space, false, actions, Modifier.fillMaxWidth().height(100.dp))
+        AnyRail(items, false, Modifier.fillMaxWidth().height(100.dp))
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val ultra = form == FormFactor.UltraWide
@@ -88,35 +118,38 @@ private fun Spaces(
         Column(Modifier.fillMaxSize().padding(gap), Arrangement.spacedBy(gap)) {
             Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(gap)) {
                 val parts = buildList<@Composable () -> Unit> {
-                    if (railNearDriver && !bottomRail) add { Rail(k, space, true, actions, Modifier.width(railWidth).fillMaxHeight()) }
+                    if (railNearDriver && !bottomRail) add { AnyRail(items, true, Modifier.width(railWidth).fillMaxHeight()) }
                     if (panelled) add { TallPanel(k, space, Modifier.width(panel).fillMaxHeight()) }
                     add { main(Modifier.weight(1f).fillMaxHeight()) }
                     if (companion > 0.dp) add { Companion(k, space, moving, Modifier.width(companion).fillMaxHeight()) }
-                    if (!railNearDriver && !bottomRail) add { Rail(k, space, true, actions, Modifier.width(railWidth).fillMaxHeight()) }
+                    if (!railNearDriver && !bottomRail) add { AnyRail(items, true, Modifier.width(railWidth).fillMaxHeight()) }
                 }
                 (if (left) parts else parts.asReversed()).forEach { it() }
             }
-            if (bottomRail) Rail(k, space, false, actions, Modifier.fillMaxWidth().height(100.dp))
+            if (bottomRail) AnyRail(items, false, Modifier.fillMaxWidth().height(100.dp))
         }
     }
 }
 
-private fun railItems(k: Cockpit, space: Space, actions: HomeActions): List<RailItem> =
-    Space.entries.map { s -> RailItem(s.icon(), s.title, s == space, s == Space.Phone && s != space && k.messages().isNotEmpty()) { k.show(s) } } +
-        listOfNotNull(RailItem(Icon.Engine, "Car", badge = k.health().let { !it.demo && (it.warning || !it.codes.isNullOrEmpty()) }, spare = true) { k.openEngine() }.takeIf { k.hasEngine }) +
-        RailItem(Icon.Mic, "Talk") { k.talk() } + RailItem(Icon.Settings, "Settings", badge = k.updateReady, onClick = actions::openSettings)
+/** Without a [space] it is the engine page that is open. */
+internal fun railItems(k: Cockpit, space: Space?, actions: HomeActions): List<RailItem> = buildList {
+    Space.entries.forEach { s -> add(RailItem(s.icon(), s.title, s == space, s == Space.Phone && s != space && k.messages().isNotEmpty(), home = size) { k.show(s) }) }
+    if (k.hasEngine) add(RailItem(Icon.Engine, "Car", space == null, badge = k.health().let { !it.demo && (it.warning || !it.codes.isNullOrEmpty()) }, spare = true, home = size) { k.openEngine() })
+    add(RailItem(Icon.Mic, "Talk", home = size) { k.talk() })
+    add(RailItem(Icon.Settings, "Settings", badge = k.updateReady, home = size, onClick = actions::openSettings))
+}.inOrder(k.config.barOrder)
 
 @Composable
-private fun Rail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActions, modifier: Modifier) =
-    if (LocalHelm.current.look.pick != PickStyle.Fill) ThemedRail(railItems(k, space, actions), vertical, modifier) else ClassicRail(k, space, vertical, actions, modifier)
+private fun AnyRail(items: List<RailItem>, vertical: Boolean, modifier: Modifier, live: Boolean = true, lead: (@Composable () -> Unit)? = null) =
+    if (LocalHelm.current.look.pick != PickStyle.Fill) ThemedRail(items, vertical, modifier, live, if (vertical) null else lead) else ClassicRail(items, vertical, modifier, live)
 
 @Composable
-private fun ClassicRail(k: Cockpit, space: Space, vertical: Boolean, actions: HomeActions, modifier: Modifier) = BoxWithConstraints(modifier.tileBody(LocalHelm.current).padding(horizontal = if (vertical) 6.dp else 8.dp, vertical = if (vertical) 0.dp else 6.dp)) {
+private fun ClassicRail(all: List<RailItem>, vertical: Boolean, modifier: Modifier, live: Boolean) = BoxWithConstraints(modifier.tileBody(LocalHelm.current).padding(horizontal = if (vertical) 6.dp else 8.dp, vertical = if (vertical) 0.dp else 6.dp)) {
     val t = LocalHelm.current
     val c = t.colors
-    val items = railItems(k, space, actions).fitting(if (vertical) maxHeight else maxWidth)
+    val items = all.fitting(if (vertical) maxHeight else maxWidth)
     val count = items.size
-    val named = if (vertical) maxHeight / count >= 96.dp && maxWidth >= 88.dp else maxWidth / count >= 96.dp
+    val named = if (vertical) maxHeight / count >= 96.dp && maxWidth >= 88.dp else maxWidth / count >= 96.dp && maxHeight >= 78.dp
     @Composable fun Item(icon: Icon, title: String, on: Boolean, badge: Boolean, m: Modifier, tint: Color = c.text, onClick: () -> Unit) = Box(m.tap(title, onClick = onClick).semantics { selected = on; contentDescription = Words.tr(title) }, Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.size(if (named) 70.dp else 64.dp, if (named) 50.dp else 60.dp).background(if (on) c.primary else Color.Transparent, t.smallShape), Alignment.Center) {
@@ -126,8 +159,7 @@ private fun ClassicRail(k: Cockpit, space: Space, vertical: Boolean, actions: Ho
             if (named) HText(title, t.body(18.sp, if (on) c.text else c.muted))
         }
     }
-    val cells: @Composable (Modifier) -> Unit = { m -> items.forEach { Item(it.icon, it.title, it.on, it.badge, m, if (it.icon == Icon.Mic) c.primary else c.text, it.onClick) } }
-    if (vertical) Column(Modifier.fillMaxSize()) { cells(Modifier.weight(1f).fillMaxWidth()) } else Row(Modifier.fillMaxSize()) { cells(Modifier.weight(1f).fillMaxHeight()) }
+    Keys(all, items, vertical, 0.dp, live, Modifier.fillMaxSize()) { it, m -> Item(it.icon, it.title, it.on, it.badge, m, if (it.icon == Icon.Mic) c.primary else c.text, it.onClick) }
 }
 
 /** [rests]: before the first GPS fix the instrument stays where it is, with nothing on it, because the cabin is built around it. */

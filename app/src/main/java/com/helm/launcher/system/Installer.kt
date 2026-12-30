@@ -75,6 +75,6 @@ class Replaced : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(Updates.PREFS, Context.MODE_PRIVATE)
         val asked = prefs.getLong(Updates.INSTALLING, 0L)
         prefs.edit { remove(Updates.INSTALLING) }
-        if (System.currentTimeMillis() - asked in 0..600_000) runCatching { context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (System.currentTimeMillis() - asked in 0..600_000) runCatching { context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.RETURN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }

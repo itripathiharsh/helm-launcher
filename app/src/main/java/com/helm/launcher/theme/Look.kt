@@ -107,6 +107,8 @@ data class Look(
     val paint: Color = Color(0xFF4A505C),
     /** The next turn on the map stands on this colour, if there is one. */
     val turn: Color = Color.Unspecified,
+    /** For [CabinStyle.Visor]: the frame follows the edge of the screen instead of slanting in at the sides. */
+    val full: Boolean = false,
     /** What is known about the real car just now. Not part of the design. */
     val signs: CarSigns = CarSigns(),
 )

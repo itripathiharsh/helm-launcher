@@ -80,9 +80,11 @@ class MainActivity : ComponentActivity(), Host {
         startCarApps()
     }
 
+    override fun onUserInteraction() { com.helm.launcher.ui.LastTouch.at = android.os.SystemClock.uptimeMillis() }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (!asked(intent) && (intent.hasCategory(Intent.CATEGORY_HOME) || intent.action == Intent.ACTION_MAIN)) homePressed.tryEmit(Unit)
+        if (!asked(intent) && isHome(intent)) homePressed.tryEmit(Unit)
     }
 
     /** A voice button, or something shared with Dashscape. */
@@ -346,8 +348,11 @@ class MainActivity : ComponentActivity(), Host {
         private const val BIND = 11
         private const val CONFIGURE = 12
         private const val SPEECH = 13
-        /** Not MAIN, which would also go back to the first page. */
-        private const val RETURN = "com.helm.launcher.RETURN"
+        /** The Home key. Some head units name Dashscape and nothing else, without the action or the category Android promises. */
+        fun isHome(i: Intent) = i.hasCategory(Intent.CATEGORY_HOME) || i.action == Intent.ACTION_MAIN || i.action == null
+
+        /** Dashscape coming back to the front by itself. Not MAIN and never empty, so the driver stays on the page they were on. */
+        const val RETURN = "com.helm.launcher.RETURN"
 
         private fun back(context: Context, talk: Boolean) = Intent(context, MainActivity::class.java).setAction(if (talk) Intent.ACTION_VOICE_COMMAND else RETURN)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

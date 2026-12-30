@@ -15,6 +15,8 @@ data class HelmConfig(
     val tweaks: ThemeTweaks = ThemeTweaks(),
     val driverSide: Side = Side.Left,
     val dockPlace: DockPlace = DockPlace.DriverSide,
+    /** The keys of the menu bar as the driver arranged them. Empty: as Dashscape brings them. */
+    val barOrder: List<String> = emptyList(),
     val dock: List<String> = emptyList(),
     val hiddenApps: Set<String> = emptySet(),
     val layouts: Map<FormFactor, List<Page>> = emptyMap(),
@@ -159,6 +161,8 @@ enum class SpeedUnit(val label: String, val perMps: Float, val dialMax: Int) {
 @Serializable
 data class ThemeTweaks(
     val accent: Long? = null,
+    /** The second colour of the theme: halos, scales and the start of a sweep. */
+    val second: Long? = null,
     val backdrop: String? = null,
     val gauge: String? = null,
     val clock: String? = null,

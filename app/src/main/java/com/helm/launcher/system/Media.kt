@@ -83,6 +83,32 @@ data class NowPlaying(
     }
 }
 
+/** Some players report where they are several times a second. As long as that is where the song would be anyway, nothing is new. */
+internal const val DRIFT = 1_200L
+
+/** This song as it was already shown [before], if only its place in the song was measured again. */
+internal fun NowPlaying.steady(before: NowPlaying): NowPlaying {
+    if (pkg != before.pkg || title != before.title || artist != before.artist || playing != before.playing || rate != before.rate || durationMs != before.durationMs) return this
+    if (kotlin.math.abs(position(positionAt) - before.position(positionAt)) > DRIFT) return this
+    return copy(positionMs = before.positionMs, positionAt = before.positionAt)
+}
+
+/** Whether a player that said [last] is simply playing on. */
+internal fun PlaybackState.goesOn(last: PlaybackState?): Boolean {
+    if (last == null || state != PlaybackState.STATE_PLAYING || last.state != state || playbackSpeed != last.playbackSpeed || activeQueueItemId != last.activeQueueItemId) return false
+    if (lastPositionUpdateTime <= 0 || last.lastPositionUpdateTime <= 0) return false
+    val due = last.position + ((lastPositionUpdateTime - last.lastPositionUpdateTime) * playbackSpeed).toLong()
+    fun PlaybackState.buttons() = customActions.map { Triple(it.action, it.name?.toString(), it.icon) }
+    return kotlin.math.abs(position - due) <= DRIFT && buttons() == last.buttons()
+}
+
+/** The same for two copies of one cover: a player's cover arrives as a new picture each time it is asked for. */
+internal fun Bitmap.look(): Any = runCatching {
+    var sum = 17
+    for (y in 0 until 12) for (x in 0 until 12) sum = sum * 31 + getPixel((x * 2 + 1) * width / 24, (y * 2 + 1) * height / 24)
+    Triple(width, height, sum)
+}.getOrElse { generationId }
+
 /** Follows whichever app is really playing, instead of a fixed list of supported players. */
 class MediaRepo(private val context: Context, private val scope: CoroutineScope, private val plays: Plays, private val chosen: () -> String?) {
     private val sessions = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -99,12 +125,19 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     private var artKey: Any? = null
     private var listening = false
 
-    private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = choose()
+    /** What the player on screen last said that was shown. */
+    private var told: PlaybackState? = null
+
+    private inner class Ear(private val of: MediaController) : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            if (state != null && _now.value.playing && !_now.value.resting && of.sessionToken == active?.sessionToken && state.goesOn(told)) return
+            choose()
+        }
         override fun onMetadataChanged(metadata: MediaMetadata?) = choose()
         override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) = choose()
         override fun onSessionDestroyed() = refresh()
     }
+    private var ears = emptyList<Pair<MediaController, Ear>>()
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { attach(it.orEmpty()) }
 
     fun hasAccess(): Boolean =
@@ -164,9 +197,9 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
     private fun sessionOf(pkg: String) = controllers.firstOrNull { it.packageName == pkg } ?: woken?.takeIf { it.packageName == pkg }
 
     private fun attach(list: List<MediaController>) {
-        controllers.forEach { it.unregisterCallback(callback) }
+        ears.forEach { (c, ear) -> c.unregisterCallback(ear) }
         controllers = list
-        list.forEach { it.registerCallback(callback, main) }
+        ears = list.map { it to Ear(it) }.onEach { (c, ear) -> c.registerCallback(ear, main) }
         if (list.any { it.packageName == waking }) rest()
         choose()
     }
@@ -242,7 +275,8 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         // Bluetooth and radio on a head unit are often listed all the time with nothing to show.
         if (c == null || title.isEmpty() && artist.isEmpty() && !s.isPlaying()) return offerLast()
         val bitmap = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        val key = listOf(c.packageName, title, artist, bitmap?.generationId)
+        val key = listOf(c.packageName, title, artist, bitmap?.look())
+        told = s
         val sameArt = key == artKey
         // Players often send the same cover twice. The one on screen stays until the new copy is ready, or it would blink.
         val keep = sameArt || _now.value.let { it.pkg == c.packageName && it.title == title && it.artist == artist }
@@ -262,7 +296,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
             positionMs = s?.position?.coerceAtLeast(0L) ?: 0L,
             positionAt = s?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime(),
             rate = s?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
-        )
+        ).steady(_now.value)
         listen(c)
         if (sameArt) return
         artKey = key
@@ -386,7 +420,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         if (!Handover.to(context, ask.setPackage(song.pkg))) return false
         // Uncovered, Dashscape may only return by itself within ten seconds. Behind the curtain a player that is slow to wake gets longer.
         val on = comesOn(song, if (covered) 12_000 else 8_500)
-        runCatching { context.startActivity(Intent(context, com.helm.launcher.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
+        runCatching { context.startActivity(Intent(context, com.helm.launcher.MainActivity::class.java).setAction(com.helm.launcher.MainActivity.RETURN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
         return on
     }
 

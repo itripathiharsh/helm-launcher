@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import kotlinx.coroutines.flow.collectLatest
 import com.helm.launcher.Beats
 import com.helm.launcher.BuildConfig
 import com.helm.launcher.Curtain
@@ -50,7 +51,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun rememberTick(now: NowPlaying): Long {
     var tick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(now.playing, now.positionAt) { while (true) { tick = SystemClock.elapsedRealtime(); if (!now.playing) break; delay(1000) } }
+    val shown = LocalShown.current
+    LaunchedEffect(now.playing, now.positionAt) { snapshotFlow { shown.value }.collectLatest { while (it) { tick = SystemClock.elapsedRealtime(); if (!now.playing) break; delay(1000) } } }
     return tick
 }
 
@@ -258,7 +260,7 @@ private fun FavouriteStrip(k: Cockpit, songs: List<Song>, modifier: Modifier = M
 @Composable
 private fun Beating(curtain: Curtain?) {
     val c = LocalHelm.current.colors
-    val ms by if (LocalMotion.current) produceState(0L) { while (true) withInfiniteAnimationFrameMillis { value = SystemClock.uptimeMillis() } } else remember { mutableLongStateOf(0L) }
+    val ms by if (LocalMotion.current && LocalShown.current.value) produceState(0L) { while (true) withInfiniteAnimationFrameMillis { value = SystemClock.uptimeMillis() } } else remember { mutableLongStateOf(0L) }
     DisposableEffect(curtain) { onDispose { curtain?.beat = null } }
     Spacer(
         Modifier.size(62.dp, 34.dp).onGloballyPositioned { p ->

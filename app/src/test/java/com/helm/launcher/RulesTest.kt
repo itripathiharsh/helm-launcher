@@ -88,7 +88,11 @@ class RulesTest {
 
     /** The first eight keep the Dashscape 2 look. Every later one has to change more than colour: its place for things, its dial, its menu bar. */
     @Test fun newThemesChangeMoreThanColour() {
-        val (old, new) = Themes.all.partition { it.look.family == Family.Classic }
+        // Viridian 2.0 is meant to be Viridian, only without the slanted sides.
+        val again = Themes.byId("viridian-2")
+        val first = Themes.byId("viridian")
+        assertEquals(first.copy(id = again.id, name = again.name, mood = again.mood, look = first.look.copy(full = true)), again)
+        val (old, new) = Themes.all.filter { it != again }.partition { it.look.family == Family.Classic }
         assertEquals(8, old.size)
         assertTrue(old.all { it.look == Look() && it.map.bold == 1f && it.map.marker == Marker.Arrow && !it.map.flat && !it.map.dashed })
         assertEquals(new.size, new.map { it.gauge }.toSet().size)

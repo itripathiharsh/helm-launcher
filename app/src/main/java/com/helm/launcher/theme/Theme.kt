@@ -116,7 +116,10 @@ data class HelmTheme(
     fun label(size: TextUnit = 18.sp, color: Color = colors.muted) = body(size, color)
 
     fun with(t: ThemeTweaks): HelmTheme = copy(
-        colors = t.accent?.let { a -> colors.copy(primary = legibleAccent(Color(a or 0xFF000000L), colors)) } ?: colors,
+        colors = colors.copy(
+            primary = t.accent?.let { legibleAccent(Color(it or 0xFF000000L), colors) } ?: colors.primary,
+            secondary = t.second?.let { legibleAccent(Color(it or 0xFF000000L), colors) } ?: colors.secondary,
+        ),
         map = t.accent?.let { a -> map.copy(route = legibleAccent(Color(a or 0xFF000000L), colors)) } ?: map,
         backdrop = BackdropStyle.entries.firstOrNull { it.name == t.backdrop } ?: backdrop,
         gauge = GaugeStyle.entries.firstOrNull { it.name == t.gauge } ?: gauge,

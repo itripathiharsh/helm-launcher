@@ -1,5 +1,7 @@
 package com.helm.launcher.ui
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import com.helm.launcher.data.Words
 import android.appwidget.AppWidgetHostView
 import android.os.SystemClock
@@ -108,6 +110,8 @@ interface Cockpit {
     /** There is somewhere for the car's values to come from: CarReadout, or an adapter of Dashscape's own. */
     val hasEngine: Boolean get() = false
     fun openEngine() = Unit
+    /** Keeps the menu bar the way the driver arranged it. */
+    fun orderBar(names: List<String>) = Unit
     /** A newer Dashscape is out. */
     val updateReady: Boolean get() = false
     /** Most played first. */
@@ -329,7 +333,8 @@ private fun MusicWidget(k: Cockpit) = BoxWithConstraints(Modifier.fillMaxSize())
     @Composable fun Progress(m: Modifier = Modifier.fillMaxWidth()) {
         if (now.durationMs <= 0L) return
         var tick by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-        LaunchedEffect(now.playing, now.positionAt) { while (true) { tick = SystemClock.elapsedRealtime(); if (!now.playing) break; delay(1000) } }
+        val shown = LocalShown.current
+        LaunchedEffect(now.playing, now.positionAt) { snapshotFlow { shown.value }.collectLatest { while (it) { tick = SystemClock.elapsedRealtime(); if (!now.playing) break; delay(1000) } } }
         if (t.look.bar != BarStyle.Round) Spacer(m.height(14.dp).drawBehind { level(t, now.progress(tick), 7.dp.toPx(), false) })
         else Spacer(m.height(6.dp).drawBehind {
             val y = size.height / 2

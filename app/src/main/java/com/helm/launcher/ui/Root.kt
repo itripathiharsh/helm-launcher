@@ -175,6 +175,7 @@ private class LiveCockpit(
     override val health = { healthState.value }
     override val hasEngine get() = graph.sister.sister.value != com.helm.launcher.system.Sister.None || config.adapter != null
     override fun openEngine() = onEngine()
+    override fun orderBar(names: List<String>) = graph.store.update { it.copy(barOrder = names) }
     override val updateReady get() = updateState.value != null
     override fun stopTrek() = graph.nav.stop()
     override fun handOff(place: Place) { graph.nav.stop(); graph.outside.open(place, nav) }
@@ -643,12 +644,12 @@ fun HelmRoot(graph: AppGraph, host: Host, homePressed: SharedFlow<Unit>, talkPre
                         Screen.Setup -> SetupScreen(config, form, night.value, rememberAccess(host, minute.value), settings) {
                             graph.store.update { it.copy(onboarded = true) }; graph.store.flush(); screen = Screen.Home; space = graph.store.config.value.openOn
                         }
-                        Screen.Engine -> EnginePage(health.value, sister, config, object : EngineActions {
+                        Screen.Engine -> WithBar(cockpit, form, home, moving) { EnginePage(health.value, sister, config, object : EngineActions {
                             override fun retry() = graph.sister.retry()
                             override fun readout() = settings.readout()
                             override fun getReadout() = graph.readout.get()
                             override fun pickAdapter() { if (locked) graph.apps.toast("Settings open when you stop") else settings.pickAdapter() }
-                        }) { screen = Screen.Home }
+                        }) { screen = Screen.Home } }
                         Screen.Home -> Unit
                     }
                 }

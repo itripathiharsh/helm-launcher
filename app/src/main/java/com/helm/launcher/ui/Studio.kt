@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toArgb
 import com.helm.launcher.data.FormFactor
 import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.LayoutPreset
@@ -231,11 +232,13 @@ fun AppearancePage(config: HelmConfig, night: Boolean, onPickWallpaper: () -> Un
 
 /** Changes on top of whichever theme is active, each picked from a picture of itself. */
 @Composable
-private fun Mine(config: HelmConfig, own: HelmTheme, onPickWallpaper: () -> Unit, change: ((HelmConfig) -> HelmConfig) -> Unit) {
+internal fun Mine(config: HelmConfig, own: HelmTheme, onPickWallpaper: () -> Unit, change: ((HelmConfig) -> HelmConfig) -> Unit) {
     val t = LocalHelm.current
     val c = t.colors
     fun tweak(f: (ThemeTweaks) -> ThemeTweaks) = change { it.copy(tweaks = f(it.tweaks)) }
     val w = config.tweaks
+    var mixing by remember { mutableStateOf(false) }
+    var second by remember { mutableStateOf(false) }
     Group("Colour and shape") {
         FlowRow(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
             (listOf<Long?>(null) + Themes.accents).forEachIndexed { i, a ->
@@ -247,6 +250,25 @@ private fun Mine(config: HelmConfig, own: HelmTheme, onPickWallpaper: () -> Unit
                     Alignment.Center,
                 ) { if (on) HelmIcon(Icon.Check, com.helm.launcher.theme.readableOn(ink), 28.dp) else if (a == null) HelmIcon(Icon.Palette, com.helm.launcher.theme.readableOn(ink), 26.dp) }
             }
+            val mine = w.accent?.takeIf { it !in Themes.accents }?.let { Color(it) }
+            Box(
+                Modifier.size(70.dp).tap("Your own colour", androidx.compose.foundation.shape.CircleShape) { mixing = !mixing }.semantics { selected = mine != null; contentDescription = Words.tr("Your own colour") }
+                    .drawBehind { val r = size.minDimension / 2; wheel(mine, r * 0.66f); if (mine != null) drawCircle(c.text, r * 0.88f, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())) },
+                Alignment.Center,
+            ) { if (mine != null) HelmIcon(Icon.Check, com.helm.launcher.theme.readableOn(mine), 28.dp) else HelmIcon(Icon.Plus, c.text, 24.dp) }
+        }
+        if (mixing) Column(Modifier.padding(top = 12.dp)) {
+            Box(Modifier.padding(horizontal = 12.dp)) { Segments(listOf(false to "Main colour", true to "Second colour"), second) { second = it } }
+            val made = if (second) w.second else w.accent
+            val from = if (second) own.colors.secondary else own.colors.primary
+            androidx.compose.runtime.key(second) {
+                ColourPicker(made?.let { Color(it) } ?: from, { com.helm.launcher.theme.legibleAccent(it, own.colors) }) { p ->
+                    val a = p.toArgb().toLong() and 0xFFFFFFFFL
+                    tweak { if (second) it.copy(second = a) else it.copy(accent = a) }
+                }
+            }
+            HText("Very dark or very pale picks are shifted a little, so you can still read them on this theme.", t.label(18.sp), Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp), maxLines = 3)
+            if (made != null) Link(if (second) "Second colour" else "Main colour", null, "Back to the theme's own") { tweak { if (second) it.copy(second = null) else it.copy(accent = null) } }
         }
         SettingLevel("Corner roundness", w.cornerScale / 2f) { v -> tweak { it.copy(cornerScale = v * 2f) } }
         SettingLevel("Panel solidity", (w.tileOpacity - 0.3f) / 0.7f) { v -> tweak { it.copy(tileOpacity = 0.3f + v * 0.7f) } }

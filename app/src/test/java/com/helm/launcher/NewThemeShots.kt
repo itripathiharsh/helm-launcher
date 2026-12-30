@@ -71,3 +71,10 @@ class PremiumShotsToo : NewThemeShots(Family.Premium, 1, 2)
 class GalleryShots : Shots() {
     @Test @Config(qualifiers = "w1280dp-h2800dp-port-mdpi") fun gallery() = shot("new-gallery", Themes.byId("obsidian")) { Box(Modifier.fillMaxSize().padding(24.dp)) { ThemeGallery("monaco", Themes.all) {} } }
 }
+
+/** The menu bar in the driver's own order, and the colours of one's own. */
+class CarriedBarShots : Shots() {
+    private val order = listOf("Music", "Map", "Settings", "Phone", "Apps", "Board", "Talk")
+    @Test fun moved() = listOf("viridian-2", "obsidian", "signal").forEach { cabin("bar-$it", Themes.byId(it), Space.Map, FormFactor.Landscape, FakeCockpit(FakeCockpit.sample.copy(barOrder = order))) }
+    @Test fun colours() = listOf("viridian-2", "breeze").forEach { val t = Themes.byId(it).with(com.helm.launcher.data.ThemeTweaks(accent = 0xFFFF3B8D, second = 0xFF35C2FF)); cabin("own-$it", t, Space.Map, FormFactor.Landscape) }
+}

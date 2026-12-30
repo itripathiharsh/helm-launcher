@@ -43,7 +43,7 @@ Drivers with a Teyes, Junsun, FYT, Topway, Joying or similar unit who find the s
 
 | Part | Rule |
 |---|---|
-| Menu bar | Map, Music, Phone, Board, Apps, Talk, Settings. Always there, always in the same order |
+| Menu bar | Map, Music, Phone, Board, Apps, Talk, Settings. Always there, on the engine page too. Press and hold an icon and slide it to its new place; the order stays the same on every page and in every theme. Not while driving |
 | Instrument panel | Clock, weather, speed. Never moves between Map, Music and Phone |
 | Shelf in the panel | Shows the job you left: the song while on the map, the next turn while in the music |
 | Calls | Come up over any screen |
@@ -99,8 +99,8 @@ Run your own copies or use a paid provider. The addresses are constants in `map/
 ## Scope of 2.6
 
 **In:** home role, live map with search, routes and spoken turns, music with queue and player switching, calls and messages from any app,
-41 themes that also colour the map, 33 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
-12 widgets including Android widgets, menu bar on either side, app drawer, driver side, media control, next-turn card,
+42 themes that also colour the map, 34 of them with their own layout and 3 of those for 480-pixel screens, theme tweaks, 5 layouts for each of 3 screen shapes, grid editor with undo,
+12 widgets including Android widgets, menu bar in your own order, any colour of your own, a slide sideways to the apps, app drawer, driver side, media control, next-turn card,
 GPS speed and trip, weather, parked-car saver, backup and restore, start apps on boot, setup assistant,
 most played songs, route choice, stops, toll-free routes, saved map areas, update notice, English and Hindi,
 voice control, another app's guidance behind Dashscape, automatic parking spot, pinned songs and playlists, SOS card, sharing the arrival time,
