@@ -37,7 +37,8 @@ class Controls(private val context: Context) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                VOLUME_CHANGED -> _volume.value = readVolume()
+                // A unit that wakes up reports every kind of volume at once. Only this one is shown.
+                VOLUME_CHANGED -> if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", AudioManager.STREAM_MUSIC) == AudioManager.STREAM_MUSIC) _volume.value = readVolume()
                 HeadUnit.TOPWAY_DARK_ON -> _headlights.value = true
                 HeadUnit.TOPWAY_DARK_OFF -> _headlights.value = false
             }

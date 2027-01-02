@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -140,7 +142,7 @@ fun LiveMap(k: Cockpit, map: MapState, focus: Offset, modifier: Modifier = Modif
     if (tiles == null) return Spacer(modifier.fillMaxSize().drawBehind { mapSketch(t.map, focus) })
     val resolver = LocalFontFamilyResolver.current
     val face = remember(t.type.body) { resolver.resolve(t.type.body, FontWeight(600)).value as? Typeface }
-    MapView(tiles, map, t.map, face, k.trek().route, { (k.trek() as? Trek.Going)?.progress?.done ?: 0.0 }, focus, { k.drive().lat != null }, modifier, interactive, labels, clear, cards)
+    MapView(tiles, map, t.map, face, k.trek().route ?: k.track?.route, { (k.trek() as? Trek.Going)?.progress?.done ?: k.track?.done ?: 0.0 }, focus, { k.drive().lat != null }, modifier, interactive, labels, clear, cards)
 }
 
 /** [start], [end], [top] and [bottom] are what other panels cover; [footStart] and [footEnd] cover only the row of cards at the bottom. */
@@ -188,7 +190,7 @@ fun MapSpace(
     LaunchedEffect(trek is Trek.Going, trek is Trek.Idle) { snapshotFlow { seen.value }.collect { if (it) map.following = trek !is Trek.Ready } }
 
     Box(Modifier.padding(start = start, end = end, top = top, bottom = bottom).fillMaxSize().padding(14.dp)) {
-        if (k.desk.searching && seen.value) { SearchPanel(k, moving); return@Box }
+        if (k.desk.searching && seen.value) { if (moving) SearchPanel(k, true); return@Box }
         val outside = k.nextTurn()
         val first = Modifier.align(Alignment.TopStart)
         when {
@@ -201,6 +203,7 @@ fun MapSpace(
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = footStart, end = footEnd), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.padding(start = 6.dp), Arrangement.spacedBy(14.dp), Alignment.Bottom) {
                 HText("© OpenStreetMap", t().body(14.sp, t().map.label))
+                if (trek is Trek.Idle && k.track != null) HText("Approximate line", t().body(14.sp, t().map.label))
                 if (k.tiles?.let { it.version; it.starved } == true) HText(if (k.config.mapOnline) "No internet for this part of the map" else "Map downloads are off in Settings", t().body(18.sp, t().map.place))
             }
             when (trek) {
@@ -447,13 +450,14 @@ private fun OutsideBar(k: Cockpit, n: NextTurn) {
     val t = t()
     val at = com.helm.launcher.system.Reach.arrivalIn(n)
     val app = k.appOf(n.pkg)
-    Row(Modifier.widthIn(max = 760.dp).fillMaxWidth().height(100.dp).tileBody(t).padding(start = 26.dp, end = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    BoxWithConstraints(Modifier.widthIn(max = 760.dp).fillMaxWidth()) { Row(Modifier.fillMaxWidth().height(100.dp).tileBody(t).padding(start = 26.dp, end = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         if (at != null) Column(Modifier.weight(1f)) { Label("Arriving"); Plain(at, t.title(32.sp)) }
         else HText(if (app != null) "${app.label} is guiding" else "Another app is guiding", t.body(24.sp), Modifier.weight(1f))
-        if (at != null) IconButton(Icon.Share, "Share my arrival time") { k.shareArrival() }
+        // On a narrow map the time itself matters more than sharing it.
+        if (at != null && this@BoxWithConstraints.maxWidth >= 360.dp) IconButton(Icon.Share, "Share my arrival time") { k.shareArrival() }
         PillButton("Open", onClick = k::openNavigation)
         if (n.stop != null) PillButton("End", danger = true) { k.stopOutside() }
-    }
+    } }
 }
 
 /** Google Maps, Waze or another app is guiding: show its turn here, one tap from the app itself. */
@@ -473,8 +477,16 @@ private fun OutsideTurn(k: Cockpit, n: NextTurn, modifier: Modifier) = Compositi
     }
 }
 
+/** Typing takes the whole screen: on a low one the keyboard covers more than half, and what is found has to stay in sight above it. */
 @Composable
-private fun SearchPanel(k: Cockpit, moving: Boolean) {
+internal fun SearchSheet(k: Cockpit) {
+    val t = t()
+    Box(Modifier.fillMaxSize().background(t.colors.bg).pointerInput(Unit) { detectTapGestures { } }.padding(8.dp)) { SearchPanel(k, false) }
+}
+
+@Composable
+private fun SearchPanel(k: Cockpit, moving: Boolean) = BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+    val tight = maxHeight < 330.dp
     val t = t()
     val c = t.colors
     var text by remember { mutableStateOf("") }
@@ -482,6 +494,7 @@ private fun SearchPanel(k: Cockpit, moving: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val tag = k.desk.tag
+    LaunchedEffect(Unit) { k.warmSearch() }
     LaunchedEffect(text, tag) {
         failed = false
         if (tag == null && text.trim().length < 3) { results = null; busy = false; return@LaunchedEffect }
@@ -492,7 +505,7 @@ private fun SearchPanel(k: Cockpit, moving: Boolean) {
         failed = got == null; results = got; busy = false
     }
     fun go(p: Place) { val stop = k.desk.stop; k.desk.close(); if (stop) k.addStop(p) else k.navigate(p) }
-    Column(Modifier.fillMaxSize().imePadding().tileBody(t).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().tileBody(t).padding(if (tight) 8.dp else 16.dp), Arrangement.spacedBy(if (tight) 4.dp else 12.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconButton(Icon.Back, "Back to the map") { k.desk.close() }
             if (tag != null) HText("${nearby.firstOrNull { it.tag == tag }?.title ?: "Places"} near you", t.title(28.sp), Modifier.weight(1f))
@@ -506,15 +519,17 @@ private fun SearchPanel(k: Cockpit, moving: Boolean) {
         }
         val saved = k.config.places.filter { it.isSet }.map { Found(it, "Saved place", null) }
         val recent = k.config.recent.map { Found(it, "Recent", null) }
-        val list = results ?: if (busy || failed) emptyList() else saved + recent
+        // Places the driver knows are there at once, before the internet answers.
+        val known = if (tag != null || text.trim().length < 3) emptyList() else (saved + recent).filter { Words.name(it.place.name).contains(text.trim(), true) || it.place.name.contains(text.trim(), true) }.distinctBy { it.place.name }
+        val list = results?.let { r -> known + r.filter { f -> known.none { it.place.name == f.place.name && it.place.lat == f.place.lat } } } ?: if (busy || failed) known else saved + recent
         when {
-            busy -> Hint("Searching")
-            failed -> Hint(if (k.drive().lat == null && tag != null) "Dashscape can't tell where you are yet. Go near a window or outside." else "Couldn't search. Check your internet connection.")
+            busy && list.isEmpty() -> Hint("Searching")
+            failed && list.isEmpty() -> Hint(if (k.drive().lat == null && tag != null) "Dashscape can't tell where you are yet. Go near a window or outside." else "Couldn't search. Check your internet connection.")
             list.isEmpty() -> Hint(if (results != null) "Nothing found nearby" else "Places you visit will appear here")
             else -> LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(list) { f ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).tap("Go to ${f.place.name}") { go(f.place) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                        Box(Modifier.size(52.dp).face(c.surfaceHigh), Alignment.Center) { HelmIcon(if (f.detail == "Recent") Icon.Clock else if (f.detail == "Saved place") Icon.Star else nearby.firstOrNull { it.tag == tag }?.icon ?: Icon.Pin, c.primary, 28.dp) }
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (tight) 64.dp else 84.dp).tap("Go to ${f.place.name}") { go(f.place) }.padding(horizontal = 12.dp, vertical = if (tight) 2.dp else 8.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                        Box(Modifier.size(if (tight) 44.dp else 52.dp).face(c.surfaceHigh), Alignment.Center) { HelmIcon(if (f.detail == "Recent") Icon.Clock else if (f.detail == "Saved place") Icon.Star else nearby.firstOrNull { it.tag == tag }?.icon ?: Icon.Pin, c.primary, 28.dp) }
                         Column(Modifier.weight(1f)) { Plain(Words.name(f.place.name), t.body(24.sp)); if (f.detail.isNotEmpty()) PlainLabel(if (f.detail == "Recent" || f.detail == "Saved place") Words.tr(f.detail) else f.detail) }
                         f.meters?.let { m -> Guide.shown(m, k.config.speedUnit).let { (v, u) -> HText("$v $u", t.body(22.sp, c.muted)) } }
                     }

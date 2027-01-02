@@ -1,5 +1,6 @@
 package com.helm.launcher.talk
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -9,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
@@ -21,6 +24,8 @@ class Ear(private val context: Context) {
         data object Silence : Heard
         data object Offline : Heard
         data object Failed : Heard
+        /** The speech app itself may not use the microphone. */
+        data object Refused : Heard
     }
 
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -30,6 +35,13 @@ class Ear(private val context: Context) {
     private var focus: AudioFocusRequest? = null
     private val giveUp = Runnable { finish(Heard.Silence) }
 
+    /** Null leaves the choice to Android. Some units never made one, although a speech app is there: then the first one is taken. */
+    private fun service(): ComponentName? {
+        val chosen = runCatching { Settings.Secure.getString(context.contentResolver, "voice_recognition_service") }.getOrNull()
+        if (!chosen.isNullOrBlank()) return null
+        return context.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0).firstOrNull()?.serviceInfo?.let { ComponentName(it.packageName, it.name) }
+    }
+
     fun available() = SpeechRecognizer.isRecognitionAvailable(context)
 
     fun hear(language: String, onPart: (String) -> Unit, onLevel: (Float) -> Unit, onDone: (Heard) -> Unit) = begin(language, onPart, onLevel, onDone, 0)
@@ -37,7 +49,7 @@ class Ear(private val context: Context) {
     private fun begin(language: String, onPart: (String) -> Unit, onLevel: (Float) -> Unit, onDone: (Heard) -> Unit, tries: Int) {
         cancel()
         done = onDone
-        val r = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull() ?: return finish(Heard.Failed)
+        val r = runCatching { SpeechRecognizer.createSpeechRecognizer(context, service()) }.getOrNull() ?: return finish(Heard.Failed)
         recogniser = r
         quiet()
         var part = ""
@@ -61,6 +73,7 @@ class Ear(private val context: Context) {
                     part.isNotBlank() -> Heard.Words(listOf(part))
                     error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> Heard.Silence
                     error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || error == SpeechRecognizer.ERROR_SERVER -> Heard.Offline
+                    error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> Heard.Refused
                     else -> Heard.Failed
                 })
             }

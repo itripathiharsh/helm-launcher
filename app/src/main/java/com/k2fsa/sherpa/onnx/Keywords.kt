@@ -65,3 +65,37 @@ class KeywordSpotter(val config: KeywordSpotterConfig) {
     private external fun reset(ptr: Long, streamPtr: Long)
     private external fun getResult(ptr: Long, streamPtr: Long): KeywordSpotterResult
 }
+
+// The same engine writing down what it hears, for learning a name the way its driver says it. The engine reads these fields by name.
+class HomophoneReplacerConfig(var dictDir: String = "", var lexicon: String = "", var ruleFsts: String = "")
+class OnlineLMConfig(var model: String = "", var scale: Float = 0.5f)
+class OnlineCtcFstDecoderConfig(var graph: String = "", var maxActive: Int = 3000)
+class EndpointRule(var mustContainNonSilence: Boolean, var minTrailingSilence: Float, var minUtteranceLength: Float)
+class EndpointConfig(var rule1: EndpointRule = EndpointRule(false, 2.4f, 0f), var rule2: EndpointRule = EndpointRule(true, 1.4f, 0f), var rule3: EndpointRule = EndpointRule(false, 0f, 20f))
+
+class OnlineRecognizerConfig(
+    var featConfig: FeatureConfig, var modelConfig: OnlineModelConfig, var lmConfig: OnlineLMConfig = OnlineLMConfig(),
+    var ctcFstDecoderConfig: OnlineCtcFstDecoderConfig = OnlineCtcFstDecoderConfig(), var hr: HomophoneReplacerConfig = HomophoneReplacerConfig(),
+    var endpointConfig: EndpointConfig = EndpointConfig(), var enableEndpoint: Boolean = false, var decodingMethod: String = "modified_beam_search", var maxActivePaths: Int = 4,
+    var hotwordsFile: String = "", var hotwordsScore: Float = 1.5f, var ruleFsts: String = "", var ruleFars: String = "", var blankPenalty: Float = 0f,
+)
+
+class OnlineRecognizerResult(val text: String, val tokens: Array<String>, val timestamps: FloatArray, val ysProbs: FloatArray)
+
+class OnlineRecognizer(config: OnlineRecognizerConfig) {
+    private var ptr: Long = newFromFile(config).also { check(it != 0L) { "The engine refused its model" } }
+
+    fun createStream() = OnlineStream(createStream(ptr, "").also { check(it != 0L) { "The engine gave no stream" } })
+    fun decode(s: OnlineStream) = decode(ptr, s.ptr)
+    fun isReady(s: OnlineStream) = isReady(ptr, s.ptr)
+    fun getResult(s: OnlineStream) = getResult(ptr, s.ptr)
+    fun release() { if (ptr != 0L) { delete(ptr); ptr = 0 } }
+    protected fun finalize() = release()
+
+    private external fun delete(ptr: Long)
+    private external fun newFromFile(config: OnlineRecognizerConfig): Long
+    private external fun createStream(ptr: Long, hotwords: String): Long
+    private external fun decode(ptr: Long, streamPtr: Long)
+    private external fun isReady(ptr: Long, streamPtr: Long): Boolean
+    private external fun getResult(ptr: Long, streamPtr: Long): OnlineRecognizerResult
+}

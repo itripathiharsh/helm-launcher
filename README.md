@@ -2,7 +2,7 @@
 
 One cockpit for Android car head units. Map with spoken turns, music, calls, messages and your dashboard share one screen, so there is nothing to switch between while driving.
 
-**[Download the APK (Dashscape 2.13.0, 3 MB)](dist/Dashscape-2.13.0.apk)**
+**[Download the APK (Dashscape 2.13.1, 3 MB)](dist/Dashscape-2.13.1.apk)**
 
 ![The 11 premium themes](docs/themes-premium.jpg)
 
@@ -57,7 +57,7 @@ Add `"-Proborazzi.test.record=true"` to the test command to save a picture of ev
 
 **Adding a text:** write it in English where it is shown, then add its line to `data/Hindi.kt`. A test fails while one is missing.
 
-**Releasing a new version:** raise `versionCode` and `versionName`, build it with the key in `signing.properties`, and attach the APK to a GitHub release tagged like `v2.13.0`. Dashscape looks there every three hours, and every two minutes while it has no internet. It downloads the new one by itself, tells the driver while the car is parked, and hands it to Android when they tap Install. Attach the light Dashscape too, renamed to end in `-light.bin`: only the light Dashscape looks for that name, and older versions would take a second `.apk` by mistake. Pre-releases are never offered.
+**Releasing a new version:** raise `versionCode` and `versionName`, build it with the key in `signing.properties`, and attach the APK to a GitHub release tagged like `v2.13.1`. Dashscape looks there every three hours, and every two minutes while it has no internet. It downloads the new one by itself, tells the driver while the car is parked, and hands it to Android when they tap Install. Attach the light Dashscape too, renamed to end in `-light.bin`: only the light Dashscape looks for that name, and older versions would take a second `.apk` by mistake. Pre-releases are never offered.
 
 **"Hey Dashscape"** lives in a release of its own, `voice-1`, marked as a pre-release so nobody is told to update to it. `voice/pack.sh` makes its files. Dashscape only accepts the exact files listed in `WakePack.kt`, so don't replace them: a changed one needs a new number.
 

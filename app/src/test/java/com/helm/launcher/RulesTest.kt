@@ -125,6 +125,9 @@ class RulesTest {
         assertEquals(2, old.version)
         assertEquals(HelmConfig().themeMode, ConfigStore.decode("""{"themeMode":"Sideways"}""")!!.themeMode)
         assertEquals(1.6f, ConfigStore.decode("""{"uiScale":99}""")!!.uiScale)
+        // A new unit starts a little smaller and without Android's bars; what a driver has already saved stays as it was.
+        ConfigStore.decode("{}")!!.let { assertEquals(listOf(0.9f, 0.9f, 0.85f), listOf(it.tweaks.textScale, it.tweaks.iconScale, it.uiScale)); assertTrue(it.hideSystemBars) }
+        ConfigStore.decode("""{"uiScale":1.0,"hideSystemBars":false,"tweaks":{"textScale":1.0,"iconScale":1.0}}""")!!.let { assertEquals(listOf(1f, 1f, 1f), listOf(it.tweaks.textScale, it.tweaks.iconScale, it.uiScale)); assertFalse(it.hideSystemBars) }
         assertNull(ConfigStore.decode("not json"))
         assertTrue(HelmConfig().pagesFor(FormFactor.Landscape).isNotEmpty())
     }

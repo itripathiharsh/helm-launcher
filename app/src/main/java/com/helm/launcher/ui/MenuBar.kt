@@ -36,6 +36,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -210,13 +211,16 @@ internal fun Modifier.slides(space: Space, onTouch: () -> Unit, onSlide: () -> U
                 val e = awaitPointerEvent(if (edge) PointerEventPass.Initial else PointerEventPass.Final)
                 val c = e.changes.firstOrNull { it.id == down.id }
                 if (c == null || !c.pressed || e.changes.size > 1 || order?.held == true) return@awaitEachGesture
+                // The touch itself doesn't count: every button takes that, before anyone knows whether it is a tap or a slide.
+                if (c.changedToDownIgnoreConsumed()) continue
                 // A key taken along by the finger is let go, but whoever follows the finger has it.
                 if (!edge && c.isConsumed) return@awaitEachGesture
                 if (!c.positionChanged()) continue
                 val by = c.position - down.position
                 if (!mine && abs(by.y) > viewConfiguration.touchSlop && abs(by.y) > abs(by.x)) return@awaitEachGesture
                 if (abs(by.x) > viewConfiguration.touchSlop / 2 && abs(by.x) > 1.5f * abs(by.y)) mine = true
-                if (edge && mine) c.consume()
+                // By twice the usual distance a row of keys has taken the finger. Nobody did, so a button below is no longer held.
+                if (mine && (edge || abs(by.x) > viewConfiguration.touchSlop * 2)) c.consume()
                 if (abs(by.x) > FAR.toPx() && abs(by.x) > 2f * abs(by.y)) { c.consume(); go(); rest(down.id); return@awaitEachGesture }
             }
         }

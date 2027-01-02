@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How far Dashscape can see into CarReadout. */
-enum class Sister { /** Not installed. */ None, /** Installed, but from before it could share. */ Old, /** Shares, but was never connected to a car. */ NoAdapter, Ready }
+enum class Sister { /** Not installed. */ None, /** Installed, but from before it could share. */ Old, /** New enough, but it shares only with a released Dashscape, and this is a test version. */ Refused, /** Shares, but was never connected to a car. */ NoAdapter, Ready }
 
 /**
  * Brings the car's values over from CarReadout, which stays in the background. While Dashscape holds on to it, Android keeps
@@ -51,12 +51,13 @@ class ReadoutLink(private val context: Context, scope: CoroutineScope, installed
         try {
             while (true) {
                 if (client == null) client = runCatching { context.contentResolver.acquireUnstableContentProviderClient(AUTHORITY) }.getOrNull()
-                val said = client?.let { c -> runCatching { c.call("read", null, null) }.onFailure { Log.i("Dashscape", "CarReadout: ${it.javaClass.simpleName}") }.getOrNull() }
+                var refused = false
+                val said = client?.let { c -> runCatching { c.call("read", null, null) }.onFailure { refused = it is SecurityException; Log.i("Dashscape", "CarReadout: ${it.javaClass.simpleName}") }.getOrNull() }
                 if (said == null) {
                     // Updated or stopped just now, or a version that can't share.
                     client?.close(); client = null
-                    _sister.value = Sister.Old; _health.value = Health()
-                    delay(20_000); continue
+                    _sister.value = if (refused) Sister.Refused else Sister.Old; _health.value = Health()
+                    delay(if (refused) 300_000 else 20_000); continue
                 }
                 val h = read(said)
                 _sister.value = if (said.getBoolean("hasAdapter") || h.link == LinkState.On) Sister.Ready else Sister.NoAdapter

@@ -76,8 +76,9 @@ class Navigator(private val scope: CoroutineScope, private val drive: StateFlow<
             suspend fun onMap(p: Place) = if (p.lat != null && p.lon != null) p else Search.find(p.query, here)?.firstOrNull()?.place?.let { p.copy(lat = it.lat, lon = it.lon) }
             val to = onMap(place) ?: return@launch fail(place, "Couldn't find that address. Check it, or your internet.")
             val by = via.map { onMap(it) ?: return@launch fail(place, "Couldn't find that address. Check it, or your internet.") }
-            val routes = Router.find(here, d.headingDeg.takeIf { (d.speedMps ?: 0f) > 2f }, to, by, config.value.avoidTolls)
-            if (routes.isEmpty()) return@launch fail(place, "No route right now. Check your internet connection.")
+            val ways = Router.find(here, d.headingDeg.takeIf { (d.speedMps ?: 0f) > 2f }, to, by, config.value.avoidTolls)
+            val routes = ways.routes
+            if (routes.isEmpty()) return@launch fail(place, why(ways.trouble))
             _trek.value = Trek.Ready(routes.first(), routes)
             if (start) { atOnce = false; go() }
         }
@@ -124,7 +125,7 @@ class Navigator(private val scope: CoroutineScope, private val drive: StateFlow<
         lastAsk = System.currentTimeMillis()
         (_trek.value as? Trek.Going)?.let { _trek.value = it.copy(rerouting = true) }
         job = scope.launch {
-            val r = Router.find(LatLng(d.lat!!, d.lon!!), d.headingDeg.takeIf { (d.speedMps ?: 0f) > 2f }, old.route.dest, old.route.vias.filter { it.along > old.progress.done }.map { it.place }, config.value.avoidTolls).firstOrNull()
+            val r = Router.find(LatLng(d.lat!!, d.lon!!), d.headingDeg.takeIf { (d.speedMps ?: 0f) > 2f }, old.route.dest, old.route.vias.filter { it.along > old.progress.done }.map { it.place }, config.value.avoidTolls).routes.firstOrNull()
             val going = _trek.value as? Trek.Going ?: return@launch
             // No internet: keep the old line on the map and try again later.
             if (r == null) { wait = (wait * 2).coerceAtMost(180_000L); _trek.value = going.copy(rerouting = false); return@launch }
@@ -135,7 +136,15 @@ class Navigator(private val scope: CoroutineScope, private val drive: StateFlow<
         }
     }
 
-    private companion object { const val MAX_STOPS = 3 }
+    internal companion object {
+        private const val MAX_STOPS = 3
+
+        fun why(t: Trouble?) = when (t) {
+            Trouble.TooOld -> "This unit's Android is too old for the route service. Update Google Play services, or use another app."
+            Trouble.Refused -> "No way there by road was found. Try a place close to it."
+            else -> "No route right now. Check your internet connection."
+        }
+    }
 }
 
 /** Speaks over the music by asking it to go quieter for a moment. Uses whichever voice the unit has. */

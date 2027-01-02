@@ -80,6 +80,9 @@ abstract class Smoke {
     }
 
     private fun setUpHelm() {
+        // A tap during the opening only skips it.
+        rule.waitUntil(20_000) { !app.graph.welcome.on.value }
+        rule.waitForIdle()
         sees("First, switch these on"); press("Next")
         sees("Where do you sit?"); press("On the right"); press("mph"); press("Next")
         sees("Pick a look"); press("Next")

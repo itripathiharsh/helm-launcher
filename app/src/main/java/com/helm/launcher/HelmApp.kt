@@ -22,6 +22,7 @@ import com.helm.launcher.map.Navigator
 import com.helm.launcher.map.OfflineMap
 import com.helm.launcher.map.OnlineTiles
 import com.helm.launcher.map.TileStore
+import com.helm.launcher.map.Trail
 import com.helm.launcher.map.Trek
 import com.helm.launcher.map.Voice
 import com.helm.launcher.system.AppsRepo
@@ -55,6 +56,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+/** What the voice card needs when it opens over another app. */
+class Stage(val assistant: com.helm.launcher.talk.Assistant, val talk: () -> Unit) {
+    var theme: com.helm.launcher.theme.HelmTheme? = null
+    var scale = 1f
+}
+
 /** Everything long-lived, built once. Small enough that a dependency-injection library would only slow the start. */
 class AppGraph(val app: Context) {
     private val context get() = app
@@ -62,10 +69,11 @@ class AppGraph(val app: Context) {
     val store = ConfigStore(context, scope)
     val drive = DriveRepo(context, scope)
     val plays = Plays(context, scope, store.config.value.driver)
-    val media = MediaRepo(context, scope, plays) { store.config.value.musicApp }
+    val media = MediaRepo(context, scope, plays, { away }, { nextTurn.value?.pkg?.let(apps::launchPackage) }) { store.config.value.musicApp }
     val apps = AppsRepo(context, scope)
     val weather = WeatherRepo(context)
     val controls = Controls(context)
+    val sound = com.helm.launcher.sound.SoundDna(scope, store.config.map { it.sound })
     val nextTurn = MutableStateFlow<NextTurn?>(null)
     val comms = Comms(context)
     val voice = Voice(context)
@@ -75,8 +83,14 @@ class AppGraph(val app: Context) {
     val updates = Updates(context, scope) { store.config.value.updateNews }
     val nav = Navigator(scope, drive.state, store.config, voice)
     val outside = OutsideNav(context, scope, apps, nextTurn)
+    val trail = Trail(scope, drive.state, nextTurn, { outside.dest.takeIf { outside.coming.value == null } }) { store.config.value.avoidTolls }
     val trips = TripLog(context, scope, drive, store)
     val mic = Mic()
+    /** Another app is on the screen. */
+    @Volatile var away = false
+    /** Dashscape's voice, ready to answer over another app. Null until its own screen has been there once. */
+    @Volatile var stage: Stage? = null
+    val welcome = com.helm.launcher.system.Welcome(context, scope)
     val wakePack = WakePack(context, scope)
     val roads = Roads(context, scope, store.config)
     val sister = ReadoutLink(context, scope, apps.apps, drive.awake)
@@ -90,8 +104,11 @@ class AppGraph(val app: Context) {
     val widgetHost = AppWidgetHost(context, 1)
     /** Set once per process so "start with the car" apps open once per boot, not on every Home press. */
     var autoStarted = false
+    /** They are being opened at this moment, so nothing pushes in front of them. */
+    var openingApps = false
 
     init {
+        scope.launch(Dispatchers.IO) { if (store.config.value.mapOnline) com.helm.launcher.map.Net.learn(com.helm.launcher.map.Router.hosts) }
         // Before the first screen is drawn, so it never flashes up in the other language.
         Words.use(store.config.value.language)
         scope.launch { store.config.map { it.language }.distinctUntilChanged().collect(Words::use) }
@@ -105,9 +122,24 @@ class HelmApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.helm.launcher.map.Secure.context = this
         graph = AppGraph(this)
         graph.apps.start()
         graph.controls.start()
+        registerReceiver(object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_SCREEN_OFF) graph.welcome.dark() else comeUp() }
+        }, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
+        // Many units close every app as the key is turned off, the home screen too, and wake up on their own launcher. Android starts this
+        // process again a second later for the music, in the dark. That is the moment to be back on top, ready for the key.
+        if (!lit()) { graph.welcome.dark(); graph.scope.launch { kotlinx.coroutines.delay(1_500); if (!lit()) comeUp() } }
+    }
+
+    private fun lit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
+
+    /** The key was turned, or is about to be. Only the home screen the driver chose comes up by itself, and never over a call. */
+    internal fun comeUp() {
+        if (!com.helm.launcher.system.HomeRole.isDefault(this) || graph.comms.call.value != null) return
+        MainActivity.front(this)
     }
 
     override fun onTrimMemory(level: Int) {

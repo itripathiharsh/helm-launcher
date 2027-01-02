@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.edit
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.map.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +16,8 @@ import kotlinx.coroutines.withContext
 class Readout(private val context: Context, private val scope: CoroutineScope, private val apps: AppsRepo) {
     private val prefs = context.getSharedPreferences("readout", Context.MODE_PRIVATE)
 
-    /** Null when this Android is too old for it. */
-    val installed: Boolean? get() = if (Build.VERSION.SDK_INT < 26) null else apps.apps.value.any { it.pkg == PKG }
+    /** Null when this Android is too old for it, or when the Dashscape from Google Play has nothing to offer. */
+    val installed: Boolean? get() = if (Build.VERSION.SDK_INT < 26) null else apps.apps.value.any { it.pkg == PKG }.takeIf { it || !BuildConfig.PLAY }
 
     /** True a single time, and not on the first day's first look around. After that it only waits in Settings, My car. */
     fun offerOnce(now: Long): Boolean {
@@ -31,6 +32,7 @@ class Readout(private val context: Context, private val scope: CoroutineScope, p
 
     /** The browser downloads it and Android asks before installing. Without an answer from GitHub, its website opens. */
     fun get() {
+        if (BuildConfig.PLAY) return
         apps.toast("Opening the download…")
         scope.launch {
             val url = withContext(Dispatchers.IO) { Http.get(LATEST, 500_000)?.decodeToString()?.let(::download) } ?: "https://$SITE/"

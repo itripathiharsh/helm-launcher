@@ -47,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,11 +71,14 @@ class MainActivity : ComponentActivity(), Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { HelmRoot(g, this, homePressed, talkPressed) }
+        setContent { com.helm.launcher.ui.WithWelcome(g) { HelmRoot(g, this, homePressed, talkPressed) } }
+        // A call and a drive come before any opening.
+        lifecycleScope.launch { combine(g.comms.call, g.drive.state) { c, d -> c != null || (d.speedMps ?: 0f) > 2f }.distinctUntilChanged().collect { if (it) g.welcome.over() } }
+        lifecycleScope.launch { talkPressed.collect { g.welcome.over() } }
         if (savedInstanceState == null) asked(intent)
         lifecycleScope.launch { g.store.config.map { it.hideSystemBars }.distinctUntilChanged().collect(::showBars) }
         // A drive that has begun is counted to its end, or the parking spot would be wrong whenever another app is in front.
-        lifecycleScope.launch { combine(g.store.config, g.nav.trek, g.trips.driving) { c, t, d -> c.backgroundTrip || t is Trek.Going || d != null && (c.autoPark || c.keepTrips) }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
+        lifecycleScope.launch { combine(g.store.config, g.nav.trek, g.trips.driving) { c, t, d -> c.backgroundTrip || t is Trek.Going || !BuildConfig.PLAY && d != null && (c.autoPark || c.keepTrips) }.distinctUntilChanged().collect { on -> if (on && (g.drive.state.value.speedMps ?: 0f) < 1f && g.nav.trek.value !is Trek.Going) askNotifications(); TripService.sync(this@MainActivity, on) } }
         // Android only lets the microphone be switched on while Dashscape is on the screen. After that it may stay on.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { combine(g.store.config, g.wakePack.state) { c, x -> c.wake && x.ready }.distinctUntilChanged().collect { WakeService.sync(this@MainActivity) } } }
         startCarApps()
@@ -86,6 +90,9 @@ class MainActivity : ComponentActivity(), Host {
         super.onNewIntent(intent)
         if (!asked(intent) && isHome(intent)) homePressed.tryEmit(Unit)
     }
+
+    /** Started for a job of its own, so nothing should stand in its way. */
+    private fun wanted(i: Intent?) = i?.action in setOf(Intent.ACTION_VOICE_COMMAND, Intent.ACTION_ASSIST, Intent.ACTION_SEND, "android.speech.action.VOICE_SEARCH_HANDS_FREE")
 
     /** A voice button, or something shared with Dashscape. */
     private fun asked(i: Intent?): Boolean {
@@ -114,22 +121,47 @@ class MainActivity : ComponentActivity(), Host {
     }
 
     override fun onStart() {
+        g.away = false
         super.onStart()
+        val c = g.store.config.value
+        g.welcome.arrive(c.welcome && c.motion != com.helm.launcher.data.Motion.Off && !wanted(intent) && g.comms.call.value == null && (g.drive.state.value.speedMps ?: 0f) < 2f)
         g.bubble.hide()
         g.car.lent.value = false
         g.drive.acquire(UI)
         g.media.refresh()
         g.controls.refresh()
+        g.sound.check()
         g.updates.tick()
         runCatching { g.widgetHost.startListening() }
     }
 
     override fun onStop() {
+        g.away = true
         g.store.flush()
+        g.welcome.leave()
         g.drive.release(UI)
         runCatching { g.widgetHost.stopListening() }
         if (!isFinishing) g.bubble.show()
         super.onStop()
+        stayInFront()
+    }
+
+    private var stayed = 0
+
+    /**
+     * Turning the key on, many units open the radio or whatever was on last over their home screen. Nobody asked for that, so Dashscape comes
+     * back, for the first seconds only and never once the driver has touched it or for a call.
+     */
+    private fun stayInFront() {
+        val on = g.welcome.keyOn
+        if (on < 0 || !HomeRole.isDefault(this) || isFinishing) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - on > KEY_ON) return
+        if (now - on < 1_000) stayed = 0
+        if (stayed >= 3 || com.helm.launcher.ui.LastTouch.at > 0 && android.os.SystemClock.uptimeMillis() - com.helm.launcher.ui.LastTouch.at < now - on) return
+        if (g.openingApps || g.comms.call.value != null || !(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) return
+        stayed++
+        g.scope.launch { delay(400); if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) front(this@MainActivity) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -151,12 +183,15 @@ class MainActivity : ComponentActivity(), Host {
         val prefs = getSharedPreferences("boot", MODE_PRIVATE)
         if (boot != -1 && prefs.getInt("count", -2) == boot) return
         prefs.edit { putInt("count", boot) }
-        val wanted = g.store.config.value.autoStart
+        // Another Dashscape next to this one would only cover it.
+        val wanted = g.store.config.value.autoStart.filterNot { it.substringBefore('/') in DASHSCAPES }
         if (wanted.isEmpty()) return
         g.scope.launch {
             delay(2500)
-            for (key in wanted) if (g.apps.launch(key)) delay(3000)
-            front(this@MainActivity)
+            // Whatever covered the opening for a moment, it is shown to its end first.
+            do { g.welcome.on.first { !it }; delay(1500) } while (g.welcome.on.value)
+            g.openingApps = true
+            try { for (key in wanted) if (g.apps.launch(key)) delay(3000); front(this@MainActivity); delay(1000) } finally { g.openingApps = false }
         }
     }
 
@@ -201,29 +236,29 @@ class MainActivity : ComponentActivity(), Host {
 
     private var heard: ((String) -> Unit)? = null
 
-    override fun listen(onText: (String) -> Unit) {
+    override fun listen(onNone: () -> Unit, onText: (String) -> Unit) {
         heard = onText
         val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PROMPT, Words.tr("Where to?"))
-        g.mic.rest(15_000)
         @Suppress("DEPRECATION")
-        launchOr({ startActivityForResult(ask, SPEECH) }) { g.apps.toast("This unit has no voice typing. The Google app adds it.") }
+        launchOr({ startActivityForResult(ask, SPEECH); g.mic.rest(15_000) }, onNone)
     }
 
     private fun granted(p: String) = checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
     private var allowed: (() -> Unit)? = null
+    private var refused: (() -> Unit)? = null
     private var wanted = ""
     private val askOne = registerForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
-        if (yes) allowed?.invoke() else if (!shouldShowRequestPermissionRationale(wanted)) g.apps.details(packageName)
-        allowed = null
+        if (yes) allowed?.invoke() else if (refused != null) refused?.invoke() else if (!shouldShowRequestPermissionRationale(wanted)) g.apps.details(packageName)
+        allowed = null; refused = null
     }
 
-    private fun once(permission: String, then: () -> Unit) {
+    private fun once(permission: String, then: () -> Unit, no: (() -> Unit)? = null) {
         if (granted(permission)) return then()
-        allowed = then; wanted = permission
+        allowed = then; refused = no; wanted = permission
         askOne.launch(permission)
     }
 
-    override fun withMic(then: () -> Unit) = once(Manifest.permission.RECORD_AUDIO, then)
+    override fun withMic(refused: (() -> Unit)?, then: () -> Unit) = once(Manifest.permission.RECORD_AUDIO, then, refused)
     override fun withBluetooth(then: () -> Unit) = if (Build.VERSION.SDK_INT < 31) then() else once(Manifest.permission.BLUETOOTH_CONNECT, then)
     override fun openBluetooth() { if (!g.apps.start(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))) openAndroidSettings() }
     override fun allowCalls(then: () -> Unit) = once(Manifest.permission.CALL_PHONE, then)
@@ -345,6 +380,8 @@ class MainActivity : ComponentActivity(), Host {
 
     companion object {
         private const val UI = "ui"
+        private const val KEY_ON = 15_000L
+        private val DASHSCAPES = setOf("com.helm.launcher", "com.helm.launcher.trial", "com.dashscape.launcher")
         private const val BIND = 11
         private const val CONFIGURE = 12
         private const val SPEECH = 13
@@ -358,7 +395,11 @@ class MainActivity : ComponentActivity(), Host {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
         /** Brings Dashscape back from behind another app, just as it was left. */
-        fun front(context: Context, talk: Boolean = false): Boolean = runCatching { context.startActivity(back(context, talk)) }.isSuccess
+        fun front(context: Context, talk: Boolean = false): Boolean = runCatching {
+            val g = context.graph
+            val over = talk && g.away && g.stage?.let { it.theme != null && it.assistant.available() } == true
+            context.startActivity(if (over) Intent(context, TalkOver::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION) else back(context, talk))
+        }.isSuccess
         fun opener(context: Context): PendingIntent = PendingIntent.getActivity(context, 1, back(context, false), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

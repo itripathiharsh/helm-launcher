@@ -179,6 +179,7 @@ fun MusicSpace(k: Cockpit, modifier: Modifier = Modifier) {
                 ) { AppIcon(app, 44.dp, k); if (i == 0 && named) Plain(app.label, t.body(20.sp)) }
             }
             if (songs.isNotEmpty()) IconButton(Icon.Star, "Most played") { often = true }
+            IconButton(Icon.Sound, "Sound DNA", onClick = k::openSoundDna)
             now.extras.forEach { e -> Box(Modifier.size(Touch).tap(e.label) { k.extra(e.id) }.semantics { contentDescription = e.label }, Alignment.Center) { if (e.icon != null) Image(e.icon, null, Modifier.size(34.dp), colorFilter = ColorFilter.tint(c.text)) else HelmIcon(Icon.Star, c.text, 34.dp) } }
             if (list.isNotEmpty() && !roomForList) IconButton(Icon.Queue, if (queue) "Hide what is next" else "Show what is next", filled = queue) { queue = !queue }
         } }

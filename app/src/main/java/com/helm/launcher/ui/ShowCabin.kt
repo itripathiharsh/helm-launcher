@@ -682,7 +682,9 @@ private class Shell(val w: Float, val h: Float, d: Float, val cut: Float, notch:
     }
 }
 
-/** The bezel and the line of light. [from] is where this piece starts on the screen: over the map only that part is drawn again. */
+/**
+ * The bezel and the line of light, painted once and then shown as a picture: its wide strokes run around the whole screen, and
+ * a weak graphics chip needed a tenth of a second for them each time the map came or went. [from] is where this piece starts on the screen: over the map only that part is drawn again. */
 @Composable
 private fun ShellFrame(shell: (Float) -> Shell, whole: Boolean, from: Dp, top: Dp, modifier: Modifier) {
     val t = LocalHelm.current
@@ -693,9 +695,9 @@ private fun ShellFrame(shell: (Float) -> Shell, whole: Boolean, from: Dp, top: D
         val out = Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(-2f, -2f, s.w + 2f, s.h + 2f)); addPath(s.outer) }
         val lip = Path().apply { val e = s.m + 5f * density; val b = s.h - e; val a = s.w * 0.20f; val y = b - (if (s.h < 560 * density) 7f else 17f) * density; moveTo(s.w / 2 - a, b); cubicTo(s.w / 2 - a * 0.7f, b, s.w / 2 - a * 0.7f, y, s.w / 2 - a * 0.45f, y); lineTo(s.w / 2 + a * 0.45f, y); cubicTo(s.w / 2 + a * 0.7f, y, s.w / 2 + a * 0.7f, b, s.w / 2 + a, b); close() }
         val x = from.toPx(); val y = top.toPx()
-        onDrawBehind {
+        val all = still("shell $whole $x $y ${s.w} ${s.h} ${s.cut}", t, 0f, large = true) {
             translate(-x, -y) {
-                if (whole) { drawRect(c.bg); drawPath(s.inner, c.dusk(s.w, s.h)) }
+                if (whole) { drawRect(c.bg, size = Size(s.w, s.h)); drawPath(s.inner, c.dusk(s.w, s.h)) }
                 drawPath(s.around, slate)
                 drawPath(out, lerp(c.bg, Color.Black, 0.45f))
                 for ((k, a) in listOf(26f to 0.035f, 15f to 0.06f, 7f to 0.13f)) drawPath(s.inner, c.primary, alpha = a, style = Stroke(k * density))
@@ -703,6 +705,7 @@ private fun ShellFrame(shell: (Float) -> Shell, whole: Boolean, from: Dp, top: D
                 if (whole) drawPath(lip, Brush.verticalGradient(listOf(c.primary, lerp(c.primary, Color.Black, 0.15f)), s.h - 34f * density, s.h))
             }
         }
+        onDrawBehind { all() }
     })
 }
 
@@ -712,7 +715,8 @@ private fun com.helm.launcher.theme.HelmColors.dusk(w: Float, h: Float) = Brush.
 /** The map runs out into the dark instead of ending at an edge: the light inside the shell, laid over the streets with a hole in it. */
 @Composable
 private fun Fade(shell: (Float) -> Shell, x: Dp, y: Dp, edge: Int = 0) {
-    val c = LocalHelm.current.colors
+    val t = LocalHelm.current
+    val c = t.colors
     Spacer(Modifier.fillMaxSize().kept().drawWithCache {
         val s = shell(density)
         val dusk = c.dusk(s.w, s.h)
@@ -721,7 +725,8 @@ private fun Fade(shell: (Float) -> Shell, x: Dp, y: Dp, edge: Int = 0) {
         // [edge] is the side where the map meets the frame itself (-1 left, 1 right): there it runs on to the very end.
         val sides = listOfNotNull(Brush.horizontalGradient(listOf(Color.Black, clear), 0f, w * 0.24f).takeIf { edge != -1 }, Brush.horizontalGradient(listOf(clear, Color.Black.copy(alpha = 0.8f)), w * 0.74f, w).takeIf { edge != 1 }, Brush.verticalGradient(listOf(Color.Black, clear), 0f, h * 0.22f), Brush.verticalGradient(listOf(clear, Color.Black), h * 0.78f, h))
         val all = Rect(0f, 0f, w, h)
-        onDrawBehind {
+        // Four see-through layers over the whole map, so these are painted once too.
+        val dark = still("shell fade $edge ${x.toPx()} ${y.toPx()} ${s.w} ${s.h}", t, 0f, large = true) {
             for (side in sides) {
                 drawContext.canvas.saveLayer(all, androidx.compose.ui.graphics.Paint())
                 translate(-x.toPx(), -y.toPx()) { drawRect(dusk, size = Size(s.w, s.h)) }
@@ -729,6 +734,7 @@ private fun Fade(shell: (Float) -> Shell, x: Dp, y: Dp, edge: Int = 0) {
                 drawContext.canvas.restore()
             }
         }
+        onDrawBehind { dark() }
     })
 }
 

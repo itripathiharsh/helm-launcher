@@ -110,6 +110,8 @@ interface Cockpit {
     /** There is somewhere for the car's values to come from: CarReadout, or an adapter of Dashscape's own. */
     val hasEngine: Boolean get() = false
     fun openEngine() = Unit
+    /** Bass, voices and the rest, for everything that plays. */
+    fun openSoundDna() = Unit
     /** Keeps the menu bar the way the driver arranged it. */
     fun orderBar(names: List<String>) = Unit
     /** A newer Dashscape is out. */
@@ -174,6 +176,10 @@ interface Cockpit {
     fun goNow(place: Place) = navigate(place)
     /** Where another navigation app was sent, when Dashscape did the sending. */
     val outsideDest: Place? get() = null
+    /** The way to [outsideDest], drawn while another app guides. */
+    val track: com.helm.launcher.map.Track? get() = null
+    /** The driver is about to search. */
+    suspend fun warmSearch() = Unit
     fun stopOutside() = false
     fun sos() = Unit
     fun shareArrival() = Unit
@@ -183,7 +189,9 @@ interface Cockpit {
     fun ring(number: String) = dial(number)
     fun pinSong(song: Song, on: Boolean) = Unit
     fun pinCurrent() = false
-    fun playWords(words: String) = false
+    fun playWords(words: String, pkg: String? = null) = false
+    /** The music app that is in use, playing or paused. */
+    val playerInUse: String? get() = null
     fun pauseMusic() = mediaPlayPause()
     fun resumeMusic() = mediaPlayPause()
     fun toggleMute() = Unit

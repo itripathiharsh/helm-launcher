@@ -52,6 +52,7 @@ fun CockpitScreen(
     CompositionLocalProvider(LocalKept provides true, LocalBarOrder provides rememberOrder(k, moving)) {
         BoxWithConstraints(modifier.fillMaxSize().slides(space, { followed = map.following }) { if (followed) map.following = true; slide() }.nestedScroll(past)) {
             ReadyPages(k, map, space, pages, form, pager, moving, apps, actions, maxWidth, maxHeight)
+            if (!moving && space == Space.Map && k.desk.searching) SearchSheet(k)
         }
     }
 }
@@ -63,11 +64,11 @@ private fun rememberOrder(k: Cockpit, moving: Boolean): BarOrder {
     return remember(k) { BarOrder({ !drives && !k.config.lockLayout }) { k.orderBar(it) } }
 }
 
-/** The engine page with the menu bar around it, so every other page stays one tap away. */
+/** The engine page, or one that belongs to [space], with the menu bar around it, so every other page stays one tap away. */
 @Composable
-internal fun WithBar(k: Cockpit, form: FormFactor, actions: HomeActions, moving: Boolean = false, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBarOrder provides rememberOrder(k, moving)) {
+internal fun WithBar(k: Cockpit, form: FormFactor, actions: HomeActions, moving: Boolean = false, space: Space? = null, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBarOrder provides rememberOrder(k, moving)) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val items = railItems(k, null, actions)
+        val items = railItems(k, space, actions)
         Beside(ownEdge(LocalHelm.current, k.config, form == FormFactor.Portrait, maxHeight), maxWidth, maxHeight, { up, m -> AnyRail(items, up, m) }, content)
     }
 }

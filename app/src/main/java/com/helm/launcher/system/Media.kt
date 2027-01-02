@@ -42,6 +42,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -110,7 +114,22 @@ internal fun Bitmap.look(): Any = runCatching {
 }.getOrElse { generationId }
 
 /** Follows whichever app is really playing, instead of a fixed list of supported players. */
-class MediaRepo(private val context: Context, private val scope: CoroutineScope, private val plays: Plays, private val chosen: () -> String?) {
+class MediaRepo(private val context: Context, private val scope: CoroutineScope, private val plays: Plays, private val away: () -> Boolean = { false }, private val goBack: () -> Unit = {}, private val chosen: () -> String?) {
+    /** How far the last song had got, for when the player has forgotten it. */
+    private val spot = context.getSharedPreferences("spot", Context.MODE_PRIVATE)
+
+    private fun note() {
+        val n = _now.value
+        val song = active?.takeIf { !n.resting }?.let(::songOn) ?: return
+        spot.edit { putString("song", song.key); putLong("at", n.position(SystemClock.elapsedRealtime())) }
+    }
+
+    /** The player was asked for the song and began it anew: on to where the driver left it. */
+    private fun goOn(song: Song) {
+        val at = spot.getLong("at", 0L)
+        if (spot.getString("song", null) == song.key && isOn(song) && at > 10_000 && at < _now.value.durationMs - 10_000) active?.transportControls?.seekTo(at)
+    }
+
     private val sessions = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val component = ComponentName(context, HelmListener::class.java)
@@ -308,6 +327,15 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         }
     }
 
+    init {
+        scope.launch {
+            _now.map { it.playing && !it.resting }.distinctUntilChanged().collectLatest { on ->
+                if (!on) return@collectLatest note()
+                while (true) { delay(15_000); note() }
+            }
+        }
+    }
+
     private val clock = PlayClock()
     private val recount = Runnable { listen(active) }
 
@@ -358,7 +386,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         begin(song, 350, curtain, onFail) {
             val session = sessionOf(song.pkg)
             if (session != null) session.transportControls.play() else press(KeyEvent.KEYCODE_MEDIA_PLAY)
-            wakesUp(song.pkg) || bring(song, curtain)
+            wakesUp(song.pkg) || bring(song, curtain).also { if (it) goOn(song) }
         }
     }
 
@@ -394,7 +422,7 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         val ready = wokenAt != 0L && from - wokenAt > 6_000
         while (!_now.value.playing) {
             val now = SystemClock.elapsedRealtime()
-            val patience = when { controllers.any { it.packageName == pkg } -> 5_000; ready -> 1_500; else -> 3_500 }
+            val patience = when { controllers.any { it.packageName == pkg } -> 5_000; ready -> 3_500; else -> 5_000 }
             if (now - from > patience) return false
             delay(100)
         }
@@ -416,10 +444,16 @@ class MediaRepo(private val context: Context, private val scope: CoroutineScope,
         else Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
             .putExtra(MediaStore.EXTRA_MEDIA_TITLE, song.title).putExtra(MediaStore.EXTRA_MEDIA_ARTIST, song.artist).putExtra(SearchManager.QUERY, words)
         _coming.value = song; _opening.value = true
-        val covered = curtain?.close() == true
+        val elsewhere = away()
+        // Spotify often answers a search with a list and plays nothing, so the driver gets to see that list.
+        val search = song.uri == null && song.artist.isEmpty()
+        val covered = !search && curtain?.close() == true
         if (!Handover.to(context, ask.setPackage(song.pkg))) return false
         // Uncovered, Dashscape may only return by itself within ten seconds. Behind the curtain a player that is slow to wake gets longer.
         val on = comesOn(song, if (covered) 12_000 else 8_500)
+        if (search && !on) return false
+        // Asked from inside another app, Dashscape doesn't push itself in front.
+        if (elsewhere) { if (on) goBack(); return on }
         runCatching { context.startActivity(Intent(context, com.helm.launcher.MainActivity::class.java).setAction(com.helm.launcher.MainActivity.RETURN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
         return on
     }

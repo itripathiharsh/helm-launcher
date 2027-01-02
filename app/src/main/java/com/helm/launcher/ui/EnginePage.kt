@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.data.HelmConfig
 import com.helm.launcher.data.SpeedUnit
 import com.helm.launcher.data.Words
@@ -265,7 +266,9 @@ private fun Waiting(h: Health, sister: Sister, config: HelmConfig, a: EngineActi
                 else -> "Not connected to your car" to "The engine, battery and fuel show here once the adapter answers"
             }
             sister == Sister.Old -> "CarReadout needs an update" to "The newer one can show your car's values here"
+            sister == Sister.Refused -> "CarReadout can't share with this test version" to "CarReadout is fine. It shares its values only with the released Dashscape."
             sister == Sister.NoAdapter -> "One step left, in CarReadout" to "Connect your adapter there once. After that the values come here by themselves."
+            BuildConfig.PLAY -> "See what your engine is doing" to "A small OBD2 Bluetooth plug (ELM327) under the dashboard"
             else -> "See what your engine is doing" to "CarReadout reads your car through a small OBD2 plug, and its values show here without opening it"
         }
         HText(head, t.title(32.sp), Modifier.padding(top = 8.dp), maxLines = 2, align = TextAlign.Center)
@@ -274,8 +277,9 @@ private fun Waiting(h: Health, sister: Sister, config: HelmConfig, a: EngineActi
             when {
                 sister == Sister.Ready -> { if (h.link != LinkState.Looking) PillButton("Try again", primary = true, onClick = a::retry); PillButton("Open CarReadout", onClick = a::readout) }
                 own -> PillButton("Change the adapter", onClick = a::pickAdapter)
-                sister == Sister.Old -> { PillButton("Get the update", primary = true, onClick = a::getReadout); PillButton("Open CarReadout", onClick = a::readout) }
-                sister == Sister.NoAdapter -> PillButton("Open CarReadout", primary = true, onClick = a::readout)
+                sister == Sister.Old -> { if (!BuildConfig.PLAY) PillButton("Get the update", primary = true, onClick = a::getReadout); PillButton("Open CarReadout", onClick = a::readout) }
+                sister == Sister.Refused || sister == Sister.NoAdapter -> PillButton("Open CarReadout", primary = true, onClick = a::readout)
+                BuildConfig.PLAY -> PillButton("Connect an adapter", primary = true, onClick = a::pickAdapter)
                 else -> { PillButton("Get CarReadout", primary = true, onClick = a::readout); PillButton("Use only an adapter", onClick = a::pickAdapter) }
             }
         }

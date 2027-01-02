@@ -35,12 +35,12 @@ data class Extra(val ready: Boolean = false, val part: Float? = null, val troubl
  * What "Hey Dashscape" needs to hear its name: an engine and a model, far larger than the rest of Dashscape together. Only drivers
  * who want it download it, once. It holds program code, so a file is only used when it is exactly the one this Dashscape was built for.
  */
-class WakePack(context: Context, scope: CoroutineScope, private val from: String = BuildConfig.VOICE_FROM, private val pack: Pack? = forThisUnit()) {
+class WakePack(context: Context, scope: CoroutineScope, private val from: String = BuildConfig.VOICE_FROM, private val pack: Pack? = if (BuildConfig.PLAY) null else forThisUnit()) {
     private val home = File(context.noBackupFilesDir, "voice")
     private val folder = File(home, "pack-$NUMBER")
     private val prefs = context.getSharedPreferences("wake", Context.MODE_PRIVATE)
     private val size = ((pack?.bytes ?: 0) / 1_000_000f + 0.5f).toInt()
-    private val _state = MutableStateFlow(Extra(folder.isDirectory, megabytes = size))
+    private val _state = MutableStateFlow(Extra(!BuildConfig.PLAY && folder.isDirectory, megabytes = size))
     val state: StateFlow<Extra> = _state.asStateFlow()
     private val downloads = OneAtATime(scope, _state)
 
@@ -61,6 +61,7 @@ class WakePack(context: Context, scope: CoroutineScope, private val from: String
     fun seen() = prefs.edit { putBoolean("offered", true) }
 
     fun get() {
+        if (BuildConfig.PLAY) return
         val p = pack ?: return
         if (_state.value.ready) return
         wanted = true
@@ -122,6 +123,8 @@ class WakePack(context: Context, scope: CoroutineScope, private val from: String
     /** The files, with the engine loaded. Throws when it isn't there or can't run. */
     @SuppressLint("UnsafeDynamicallyLoadedCode")
     fun open(): File {
+        // Google Play allows no program code that came from somewhere else.
+        if (BuildConfig.PLAY) error("Not downloaded")
         check(_state.value.ready) { "Not downloaded" }
         synchronized(LOCK) { if (!loaded) { System.load(File(folder, ENGINE).path); loaded = true } }
         return folder

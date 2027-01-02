@@ -44,7 +44,7 @@ class ButlerTest {
         val did = ArrayList<String>()
         override val songs = { listOf(Song("p", "Sindoor Se", "Arijit Singh", plays = 9), Song("p", "Mirch Masala", "Band", plays = 3)) }
         override fun playSong(song: Song) { did += "play ${song.title}" }
-        override fun playWords(words: String): Boolean { did += "find song $words"; return true }
+        override fun playWords(words: String, pkg: String?): Boolean { did += "find song $words" + (pkg?.let { " in $it" } ?: ""); return true }
         override fun goNow(place: Place) { did += "go ${place.name}" }
         override suspend fun search(text: String): List<Found>? = when (text) { "nowhere" -> emptyList(); "offline" -> null; else -> listOf(Found(Place("Hazratganj", lat = 1.0, lon = 1.0), "Lucknow", 1.0), Found(Place("Hazratganj Market", lat = 1.0, lon = 2.0), "Lucknow", 2.0)) }
         override fun ring(number: String) { did += "ring $number" }
@@ -68,6 +68,33 @@ class ButlerTest {
         override val health = { car }
         val butler = Butler(this)
         fun say(vararg s: String, place: Boolean = false): Answer = runBlocking { butler.handle(s.toList(), place) }
+    }
+
+    @Test fun `the music app that was named or is in use gets the song`() {
+        val saavn = AppInfo("j", "com.jio.media.jiobeats", "JioSaavn"); val spotify = AppInfo("s", "com.spotify.music", "Spotify"); val maps = AppInfo("m", "com.google.android.apps.maps", "Maps")
+        class Unit2(val using: String?) : Car2() {
+            override val musicApps get() = listOf(spotify, saavn)
+            override val allApps get() = listOf(maps, spotify, saavn)
+            override val playerInUse get() = using
+        }
+        fun of(using: String?, vararg s: String) = Unit2(using).also { u -> runBlocking { Butler(u).handle(s.toList()) } }.did
+        for (s in listOf("open JioSaavn", "open jio savan", "jio saavn", "play jio saavn", "geo sawan kholo", "जियो सावन खोलो", "jio saavn chalao")) assertEquals(s, listOf("open JioSaavn"), of(null, s))
+        assertEquals(listOf("open JioSaavn"), of(null, "open geo seven one", "open jio saavn"))
+        for (s in listOf("play Kesariya on JioSaavn", "play kesariya in jio savan", "jio saavn pe kesariya chalao", "open jio saavn and play kesariya")) assertEquals(s, listOf("find song kesariya in com.jio.media.jiobeats"), of("com.spotify.music", s).map { it.lowercase() })
+        assertEquals(listOf("find song Kesariya in com.spotify.music"), of("com.jio.media.jiobeats", "play Kesariya on Spotify"))
+        // A song Spotify knows isn't fetched from there while the driver is in JioSaavn.
+        assertEquals(listOf("play Tum Hi Ho"), of("com.spotify.music", "play tum hi ho"))
+        assertEquals(listOf("find song tum hi ho"), of("com.jio.media.jiobeats", "play tum hi ho"))
+        assertEquals(listOf("find song Dil Se in com.spotify.music"), of(null, "play Dil Se on Spotify"))
+        assertEquals(listOf("find song Dil Se"), of(null, "play Dil Se"))
+    }
+
+    private open class Car2 : FakeCockpit(base) {
+        val did = ArrayList<String>()
+        override val songs = { listOf(Song("com.spotify.music", "Tum Hi Ho", "Arijit Singh", plays = 9)) }
+        override fun playSong(song: Song) { did += "play ${song.title}" }
+        override fun playWords(words: String, pkg: String?): Boolean { did += "find song $words" + (pkg?.let { " in $it" } ?: ""); return true }
+        override fun launch(app: AppInfo) { did += "open ${app.label}" }
     }
 
     private companion object {

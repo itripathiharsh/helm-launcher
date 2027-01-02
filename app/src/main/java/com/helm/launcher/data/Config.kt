@@ -39,9 +39,9 @@ data class HelmConfig(
     val still: Boolean = false,
     /** Dashscape offers that by itself a single time. */
     val slowAsked: Boolean = false,
-    val hideSystemBars: Boolean = false,
+    val hideSystemBars: Boolean = true,
     /** On top of the automatic scale; lets big screens with wrong density get finger-sized buttons. */
-    val uiScale: Float = 1f,
+    val uiScale: Float = 0.85f,
     val lockLayout: Boolean = false,
     /** What the main area shows when Dashscape opens. */
     val openOn: Space = Space.Map,
@@ -74,6 +74,10 @@ data class HelmConfig(
     val backButton: Boolean = true,
     /** Waits for "Hey Dashscape" without a tap. */
     val wake: Boolean = false,
+    /** What the driver calls Dashscape after "Hey". Empty is Dashscape. */
+    val wakeName: String = "",
+    /** How the driver says the name, in the parts the engine heard. */
+    val wakeTaught: List<String> = emptyList(),
     val roadLimits: Boolean = true,
     /** Drivers may not use camera warnings in some countries, so there they start switched off. */
     val cameras: Boolean = java.util.TimeZone.getDefault().id !in NO_CAMERAS,
@@ -87,6 +91,9 @@ data class HelmConfig(
     val adapter: Adapter? = null,
     /** Themes the driver keeps in front, in the order they were pinned. */
     val pinnedThemes: List<String> = emptyList(),
+    val sound: com.helm.launcher.sound.SoundConfig = com.helm.launcher.sound.SoundConfig(),
+    /** The opening with music, once for each drive. */
+    val welcome: Boolean = true,
 ) {
     val motion: Motion get() = if (still) Motion.Off else if (reduceMotion) Motion.Less else Motion.Full
     fun moving(m: Motion): HelmConfig = copy(reduceMotion = m != Motion.Full, still = m == Motion.Off)
@@ -127,7 +134,7 @@ private val NO_CAMERAS = setOf("Europe/Berlin", "Europe/Busingen", "Europe/Paris
 data class DriverLook(
     val nightTheme: String = "obsidian", val dayTheme: String = "porcelain", val themeMode: ThemeMode = ThemeMode.Auto, val tweaks: ThemeTweaks = ThemeTweaks(),
     val openOn: Space = Space.Map, val places: List<Place> = emptyList(), val people: List<Person> = emptyList(), val recent: List<Place> = emptyList(),
-    val musicApp: String? = null, val uiScale: Float = 1f, val pinnedThemes: List<String> = emptyList(),
+    val musicApp: String? = null, val uiScale: Float = 0.85f, val pinnedThemes: List<String> = emptyList(),
 )
 
 @Serializable
@@ -167,8 +174,8 @@ data class ThemeTweaks(
     val gauge: String? = null,
     val clock: String? = null,
     val cornerScale: Float = 1f,
-    val textScale: Float = 1f,
-    val iconScale: Float = 1f,
+    val textScale: Float = 0.9f,
+    val iconScale: Float = 0.9f,
     val tileOpacity: Float = 1f,
     /** File name inside the app's private storage, so a removed SD card can't break the home screen. */
     val wallpaper: String? = null,

@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
 import androidx.core.content.pm.PackageInfoCompat
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.MainActivity
 import com.helm.launcher.graph
 import java.io.File
@@ -28,10 +29,11 @@ object Installer {
     }.getOrDefault(false)
 
     /** False until the driver has allowed Dashscape to install apps, which Android asks for the first time. */
-    fun allowed(context: Context) = Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+    fun allowed(context: Context) = !BuildConfig.PLAY && (Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls())
 
     /** Blocking; call it off the main thread. What came of it arrives at [InstallResult]. */
     fun start(context: Context, f: File) {
+        if (BuildConfig.PLAY) return
         val installer = context.packageManager.packageInstaller
         session = 0
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }

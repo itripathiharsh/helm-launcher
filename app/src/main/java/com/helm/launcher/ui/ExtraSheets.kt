@@ -1,6 +1,13 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.talk.CallName
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.helm.launcher.system.Getting
 import com.helm.launcher.system.Update
 import com.helm.launcher.talk.Extra
+import com.helm.launcher.talk.MicHelp
+import com.helm.launcher.talk.MicTrouble
 import com.helm.launcher.theme.LocalHelm
 
 @Composable
@@ -68,8 +77,37 @@ fun WakeSheet(x: Extra, again: Boolean, onGet: () -> Unit, onStop: () -> Unit, o
         }
         Point(Icon.Mic, "Say \"Hey Dashscape\" in any app: Dashscape comes back to the front and listens")
         Point(Icon.Save, "A free download of ${x.megabytes} MB, once. After that it works without internet.")
-        HText("You don't need it for the microphone button. That works already.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+        HText("The microphone button works without this download.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
     }
+
+/** The microphone button can't work yet: why, and what to do about it. */
+@Composable
+fun MicSheet(why: MicTrouble, onClose: () -> Unit, onFix: () -> Unit) = Sheet("The microphone isn't ready yet", onClose, when (why) {
+    MicTrouble.Missing -> "Your unit has no app that turns speech into text. The free Google app adds it."
+    MicTrouble.SwitchedOff -> "The Google app turns speech into text, but it is switched off on this unit."
+    MicTrouble.GoogleBlocked -> "The Google app turns speech into text, but it can't listen yet."
+    MicTrouble.Blocked -> "Dashscape isn't allowed to use the microphone."
+}, wide = true) {
+    val t = LocalHelm.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+        PillButton(if (why == MicTrouble.Missing) "Open the Play Store" else "Open its settings", Modifier.weight(1f), if (why == MicTrouble.Missing) Icon.Save else Icon.Tools, primary = true) { onClose(); onFix() }
+        PillButton("Not now", Modifier.weight(1f), onClick = onClose)
+    }
+    when (why) {
+        MicTrouble.Missing -> {
+            Point(Icon.Save, "Install \"Google\", made by Google LLC")
+            Point(Icon.Check, "Open it once and allow the microphone")
+            Point(Icon.Mic, "Come back here and tap the microphone again")
+            Plain(MicHelp.PAGE.removePrefix("https://"), t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+        }
+        MicTrouble.SwitchedOff -> { Point(Icon.Check, "Tap Enable there"); Point(Icon.Mic, "Come back here and tap the microphone again") }
+        MicTrouble.GoogleBlocked -> {
+            Point(Icon.Check, "Tap Permissions there and allow the microphone")
+            Point(Icon.Save, "If it still doesn't listen, update the Google app in the Play Store")
+        }
+        MicTrouble.Blocked -> { Point(Icon.Check, "Tap Permissions there and allow the microphone"); Point(Icon.Mic, "Come back here and tap the microphone again") }
+    }
+}
 
 interface UpdateActions {
     fun get()
@@ -116,3 +154,47 @@ fun UpdateSheet(u: Update, installed: String, x: Getting, a: UpdateActions, onCl
     Point(Icon.Check, "Your setup, places and songs stay")
     if (!x.ready) HText("You can also do it later in Settings, Setup.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
 }
+
+/**
+ * The driver's own name for Dashscape. They say it three times, so Dashscape knows how it sounds from them, and try it out right there.
+ * [lesson] is how many of the three it has, or null when it isn't learning. [heard] counts how often it was heard since then.
+ */
+@Composable
+fun CallNameSheet(now: String, on: Boolean, heard: Int, lesson: Int?, thinking: Boolean, taught: Boolean, onSave: (String) -> Unit, onTeach: () -> Unit, onSwitchOn: () -> Unit, onClose: () -> Unit) =
+    Sheet("What do you want to call it?", onClose, "You say \"Hey\" and then this name", wide = true) {
+        val t = LocalHelm.current
+        var typed by remember { mutableStateOf(now) }
+        val name = CallName.clean(typed)
+        val wrong = if (name.isEmpty()) null else CallName.wrong(name)
+        val saved = name == now
+        val called = now.ifEmpty { CallName.OURS }
+        val focus = LocalFocusManager.current
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Plain("Hey", t.title(30.sp), Modifier.padding(horizontal = 12.dp))
+            TextEntry(typed, "Name", Modifier.weight(1f), focus = now.isEmpty()) { typed = it.take(CallName.LONGEST) }
+            PillButton("Save", icon = Icon.Check, primary = true, enabled = name.isNotEmpty() && wrong == null && !saved) { typed = name; focus.clearFocus(); onSave(if (name.equals(CallName.OURS, true)) "" else name) }
+        }
+        when {
+            wrong == CallName.Wrong.Letters -> HText("Write it in English letters, without numbers", t.body(22.sp, t.colors.danger), Modifier.padding(12.dp), maxLines = 3)
+            wrong == CallName.Wrong.Short -> HText("Take at least 4 letters. A shorter name turns up in ordinary talk, and it would answer all the time.", t.body(22.sp, t.colors.danger), Modifier.padding(12.dp), maxLines = 3)
+            !saved -> Unit
+            !on -> PillButton("Switch it on", Modifier.fillMaxWidth().padding(vertical = 8.dp), Icon.Mic, primary = true, onClick = onSwitchOn)
+            lesson != null -> {
+                Point(Icon.Mic, if (thinking) "One moment" else if (lesson == 0) "Now teach it your voice: say \"Hey $called\"" else "Got it. Say \"Hey $called\" again")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp)) {
+                    repeat(CallName.LESSONS) { Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(if (it < lesson) t.colors.primary else t.colors.primary.copy(alpha = 0.2f))) }
+                }
+                HText("${CallName.LESSONS} times in all. Stop the music first, and wait for the next step after each one.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+            }
+            heard > 0 -> Point(Icon.Check, if (heard == 1) "Heard you! Say it once more to be sure." else "Heard you $heard times. This name works.")
+            taught -> {
+                Point(Icon.Mic, "Now try it: say \"Hey $called\"")
+                HText("Not heard after a few tries? Teach it again, or take a longer name.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 3)
+            }
+        }
+        if (now.isNotEmpty()) HText("\"Hey Dashscape\" stays on too.", t.label(), Modifier.padding(horizontal = 12.dp), maxLines = 2)
+        if (saved && on && lesson == null || now.isNotEmpty()) Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {
+            if (saved && on && lesson == null) PillButton(if (taught) "Teach it again" else "Teach it my voice", icon = Icon.Mic, onClick = onTeach)
+            if (now.isNotEmpty()) PillButton("Use only \"Hey Dashscape\"") { typed = ""; onSave("") }
+        }
+    }

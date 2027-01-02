@@ -34,12 +34,13 @@ android {
         applicationId = "com.helm.launcher"
         minSdk = 24
         targetSdk = 36
-        versionCode = 17
-        versionName = "2.13.0"
+        versionCode = 18
+        versionName = "2.13.1"
         buildConfigField("String", "VOICE_FROM", "\"https://github.com/itripathiharsh/helm-launcher/releases/download/voice-1/\"")
         buildConfigField("String", "UPDATE_NEWS", "\"https://api.github.com/repos/itripathiharsh/helm-launcher/releases/latest\"")
         buildConfigField("String", "UPDATE_HOME", "\"https://github.com/\"")
         buildConfigField("boolean", "LIGHT", "false")
+        buildConfigField("boolean", "PLAY", "false")
     }
     if (!signing.isEmpty) signingConfigs.create("own") {
         storeFile = rootProject.file(signing.getProperty("storeFile"))
@@ -61,12 +62,17 @@ android {
             matchingFallbacks += "release"
             buildConfigField("boolean", "LIGHT", "true")
         }
-        // The release, installed next to the real Dashscape, with "Hey Dashscape" and its updates from this PC: adb reverse tcp:8099 tcp:8099
+        // For Google Play, which allows no updates and no program code from anywhere else: without the updater, the "Hey Dashscape" download and the CarReadout download.
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "PLAY", "true")
+        }
+        // The release, installed next to the real Dashscape, with its updates from this PC: adb reverse tcp:8099 tcp:8099. "Hey Dashscape" comes from its real place, so it works on a unit without the PC.
         create("trial") {
             initWith(getByName("release"))
             applicationIdSuffix = ".trial"
             matchingFallbacks += "release"
-            buildConfigField("String", "VOICE_FROM", "\"http://127.0.0.1:8099/\"")
             buildConfigField("String", "UPDATE_NEWS", "\"http://127.0.0.1:8099/latest\"")
             buildConfigField("String", "UPDATE_HOME", "\"http://127.0.0.1:8099/\"")
         }
@@ -106,6 +112,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xz)
+    // Kotlin 2 has everything of stdlib-common in stdlib itself.
+    implementation(libs.okhttp) { exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-common") }
+    // Only for its newer secure connections (TLS 1.3): Android 9 and older have none, and the route server takes nothing else.
+    implementation(libs.play.basement) { exclude(group = "androidx.fragment") }
     // Finds "Hey Dashscape" in sound, on the unit itself. Comes from its makers' own release page: see settings.gradle.kts.
     voiceEngine("k2-fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
 
@@ -120,6 +130,9 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// On Google Play the app has carried the name Dashscape from the start. The one from GitHub keeps its old id, or its updates would stop.
+androidComponents { onVariants(selector().withBuildType("play")) { it.applicationId.set("com.dashscape.launcher") } }
 
 // Head units are all ARM.
 androidComponents { onVariants(selector().all()) { it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**") } }

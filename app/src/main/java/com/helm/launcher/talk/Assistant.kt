@@ -27,6 +27,8 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
     /** How loud the driver is, for the moving ring around the microphone. */
     val level: StateFlow<Float> = _level.asStateFlow()
     private var job: Job? = null
+    /** The speech app may not listen, which only the driver can change. */
+    var blocked: () -> Unit = {}
 
     /** While the card is up, "Hey Dashscape" leaves the microphone alone. */
     private fun put(t: Talk?) { mic.talking = t != null; _talk.value = t }
@@ -52,7 +54,8 @@ class Assistant(context: Context, private val scope: CoroutineScope, private val
                 is Ear.Heard.Words -> act(h.said, place)
                 Ear.Heard.Silence -> { butler.forget(); say("", Answer("I didn't hear anything")) }
                 Ear.Heard.Offline -> say("", Answer("Voice needs the internet here", aloud = true))
-                Ear.Heard.Failed -> say("", Answer("The microphone didn't start. Try again in a moment."))
+                Ear.Heard.Refused -> { put(null); blocked() }
+                Ear.Heard.Failed -> say("", Answer("The microphone didn't start. Another app may be using it. Try again in a moment."))
             }
         }
     }

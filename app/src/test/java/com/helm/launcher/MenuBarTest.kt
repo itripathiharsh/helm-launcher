@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.helm.launcher.system.AppInfo
 import com.helm.launcher.data.FormFactor
 import com.helm.launcher.data.LayoutPreset
 import com.helm.launcher.data.Space
@@ -57,6 +58,9 @@ class MenuBarTest {
         val opened = mutableListOf<Space>()
         override val config get() = mine
         override fun show(space: Space) { opened += space; this.space = space }
+        val launched = mutableListOf<String>(); var pressed = 0
+        override fun launch(app: AppInfo) { launched += app.label }
+        override fun mediaPlayPause() { pressed++ }
         override fun orderBar(names: List<String>) { mine = mine.copy(barOrder = names) }
     }
 
@@ -146,6 +150,31 @@ class MenuBarTest {
         val k = open("viridian-2")
         swipe(Offset(560f, 200f), Offset(330f, 205f)); assertEquals(Space.Apps, k.space)
         swipe(Offset(500f, 60f), Offset(800f, 62f)); assertEquals(Space.Map, k.space)
+    }
+
+    /** An app or a button takes the touch at once, but only a tap is for it. */
+    @Test fun slidingBackMayStartOnAnApp() {
+        val k = open("viridian-2")
+        for (far in listOf(230f, -230f)) for (pause in listOf(16L, 60L, 130L)) {
+            k.space = Space.Apps; rule.waitForIdle()
+            val from = rule.onNodeWithText("Camera").getBoundsInRoot().let { Offset((it.left + it.right).value / 2, (it.top + it.bottom).value / 2) }
+            rule.onRoot().performTouchInput { down(from); for (i in 1..12) { advanceEventTime(pause); moveTo(from + Offset(far, 4f) * (i / 12f)) }; up() }
+            rule.waitForIdle()
+            assertEquals("$far $pause", Space.Map, k.space)
+        }
+        assertTrue("a slide opens no app", k.launched.isEmpty())
+        k.space = Space.Apps; rule.waitForIdle()
+        rule.onNodeWithText("Camera").performTouchInput { click() }; rule.waitForIdle()
+        assertEquals(listOf("Camera"), k.launched)
+    }
+
+    @Test fun slidingMayStartOnAButtonButNotOnTheSong() {
+        val k = open("viridian-2", start = Space.Music)
+        val song = at("Song position")
+        swipe(song, song + Offset(-200f, 2f)); assertEquals("the song's position keeps the finger", Space.Music, k.space)
+        val play = at("Pause")
+        swipe(play, play + Offset(-200f, 2f)); assertEquals(Space.Apps, k.space)
+        assertEquals("a slide presses nothing", 0, k.pressed)
     }
 
     @Test fun theMapKeepsItsFingerExceptAtTheEdge() {

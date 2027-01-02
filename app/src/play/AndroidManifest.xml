@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google Play brings the updates and allows no program code from elsewhere, so the updater and the "Hey Dashscape" download stay out. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <application>
+        <service android:name=".talk.WakeService" tools:node="remove" />
+        <receiver android:name=".system.InstallResult" tools:node="remove" />
+        <receiver android:name=".system.Replaced" tools:node="remove" />
+    </application>
+</manifest>

@@ -4,6 +4,7 @@ import com.helm.launcher.BuildConfig
 import com.helm.launcher.data.Words
 import com.helm.launcher.system.Health
 import com.helm.launcher.system.Update
+import com.helm.launcher.talk.CallName
 import com.helm.launcher.talk.Extra
 import com.helm.launcher.map.Offline
 import com.helm.launcher.data.Drive
@@ -93,6 +94,8 @@ interface SettingsActions {
     fun clearTrips() = Unit
     /** Asks for the microphone first when it is needed. */
     fun wake(on: Boolean) = Unit
+    fun nameIt() = Unit
+    fun teachIt() = Unit
     fun editPaper(kind: PaperKind) = Unit
     fun editTag() = Unit
     fun pickAdapter() = Unit
@@ -111,6 +114,7 @@ interface SettingsActions {
     fun pickAutoStart()
     fun manageHidden()
     fun openSound()
+    fun openSoundDna() = Unit
     fun openCarSettings()
     fun openAndroidSettings()
     fun exportBackup()
@@ -123,6 +127,7 @@ interface SettingsActions {
     val news: News get() = News.None
     fun checkUpdate() = Unit
     fun checkSpeed() = Unit
+    fun playWelcome() = Unit
     /** Whether the "Hey Dashscape" extra is here. Null when this unit can't run it. */
     val wakeExtra: Extra? get() = Extra(ready = true)
     fun getWake() = Unit
@@ -148,14 +153,19 @@ fun SettingsScreen(
         Column(Modifier.width(railWide).fillMaxHeight().padding(bottom = 14.dp)) {
             Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(Icon.Back, "Back", iconSize = 32.dp, onClick = onClose); HText("Settings", t.title(28.sp)) }
             Column(Modifier.weight(1f).fillMaxWidth().pane().padding(8.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
-                SettingsPage.entries.forEach { p -> Tab(p, p == page, Modifier.fillMaxWidth(), state(p, config, access, appName, health)) { onPage(p) } }
+                SettingsPage.entries.forEach { p ->
+                    Tab(p.title, p.icon, p == page, Modifier.fillMaxWidth(), state(p, config, access, appName, health)) { onPage(p) }
+                    if (p == SettingsPage.Talk) Tab("Sound DNA", Icon.Sound, false, Modifier.fillMaxWidth(), Words.tr(if (config.sound.on) config.sound.feel.title else "Original sound"), actions::openSoundDna)
+                }
             }
         }
         body(Modifier.weight(1f))
     } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(80.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Icon.Back, "Back", iconSize = 32.dp, onClick = onClose)
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { SettingsPage.entries.forEach { p -> Tab(p, p == page, Modifier, null) { onPage(p) } } }
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { 
+                SettingsPage.entries.forEach { p -> Tab(p.title, p.icon, p == page, Modifier, null) { onPage(p) }; if (p == SettingsPage.Talk) Tab("Sound DNA", Icon.Sound, false, Modifier, null, actions::openSoundDna) }
+            }
         }
         body(Modifier.weight(1f))
     }
@@ -186,18 +196,18 @@ private fun state(p: SettingsPage, c: HelmConfig, a: Access, appName: (String?) 
 private fun Access.steps() = listOfNotNull(home, location, if (mediaBlocked) null else media, brightness, onTop, mic)
 
 @Composable
-private fun Tab(page: SettingsPage, on: Boolean, modifier: Modifier, state: String?, onClick: () -> Unit) {
+private fun Tab(title: String, icon: Icon, on: Boolean, modifier: Modifier, state: String?, onClick: () -> Unit) {
     val t = LocalHelm.current
     val c = t.colors
     val seen = remember { BringIntoViewRequester() }
     LaunchedEffect(on) { if (on) seen.bringIntoView() }
     Row(
-        modifier.bringIntoViewRequester(seen).heightIn(min = 66.dp).tap(page.title, onClick = onClick).face(if (on) c.primary.copy(alpha = if (c.isLight) 0.16f else 0.20f) else Color.Transparent).semantics { selected = on }
+        modifier.bringIntoViewRequester(seen).heightIn(min = 66.dp).tap(title, onClick = onClick).face(if (on) c.primary.copy(alpha = if (c.isLight) 0.16f else 0.20f) else Color.Transparent).semantics { selected = on }
             .drawBehind { if (on) drawLine(c.primary, Offset(3.dp.toPx(), size.height * 0.26f), Offset(3.dp.toPx(), size.height * 0.74f), 4.dp.toPx(), StrokeCap.Round) }.padding(start = 18.dp, end = 12.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        HelmIcon(page.icon, if (on) c.primary else c.muted, 28.dp)
-        Column { HText(page.title, t.body(21.sp, if (on) c.text else c.text.copy(alpha = 0.82f))); if (state != null) Plain(state, t.label(16.sp)) }
+        HelmIcon(icon, if (on) c.primary else c.muted, 28.dp)
+        Column { HText(title, t.body(21.sp, if (on) c.text else c.text.copy(alpha = 0.82f))); if (state != null) Plain(state, t.label(16.sp)) }
     }
 }
 
@@ -284,6 +294,8 @@ private fun HomePage(config: HelmConfig, form: FormFactor, a: SettingsActions) {
                 Motion.Less -> "The map and the dials move once a second"
                 Motion.Off -> "Everything is drawn flat and stands still. The fastest."
             }) { m -> a.change { it.moving(m) } }
+            ToggleRow("Welcome", "Dashscape's opening with music when a drive begins. A tap skips it.", config.welcome) { on -> a.change { it.copy(welcome = on) } }
+            Link("See the welcome", null, "Play", onClick = a::playWelcome)
             Link("Speed check", "Ten seconds, to see what suits this unit", "Check", onClick = a::checkSpeed)
         }
     }
@@ -414,6 +426,7 @@ private fun TalkPage(config: HelmConfig, access: Access, a: SettingsActions) {
     val c = t().colors
     val extra = a.wakeExtra
     val wake = config.wake && extra?.ready == true
+    val called = config.wakeName.ifEmpty { CallName.OURS }
     Row(Modifier.fillMaxWidth().pane().padding(24.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
         Box(Modifier.size(132.dp).tap("Talk", CircleShape, onClick = if (access.mic) a::talk else a::requestMic).drawBehind {
             val r = size.minDimension / 2
@@ -421,13 +434,17 @@ private fun TalkPage(config: HelmConfig, access: Access, a: SettingsActions) {
             drawCircle(c.primary, r * 0.74f); drawCircle(c.primary.copy(alpha = 0.45f), r * 0.92f, style = Stroke(2.dp.toPx()))
         }, Alignment.Center) { HelmIcon(Icon.Mic, c.onPrimary, 56.dp) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            HText(if (!access.mic) "The microphone is off" else if (wake) "Say \"Hey Dashscape\"" else "Tap and say what you want", t().title(32.sp), maxLines = 2)
+            HText(if (!access.mic) "The microphone is off" else if (wake) "Say \"Hey $called\"" else "Tap and say what you want", t().title(32.sp), maxLines = 2)
             HText(if (!access.mic) "Tap the microphone to allow it" else if (wake) "In any app, in English, a little slowly" else "The same button is in the menu bar on every screen", t().label(20.sp), maxLines = 2)
         }
     }
     Halves({
         Group("Hands-free") {
-            if (extra?.ready == true) ToggleRow("Hey Dashscape", "Works in any app", wake && access.mic, onChange = a::wake)
+            if (extra?.ready == true) {
+                ToggleRow("Hey $called", "Works in any app", wake && access.mic, onChange = a::wake)
+                Link("Your own name", if (config.wakeName.isEmpty()) "Call it what you like" else "\"Hey Dashscape\" works too", "Change", onClick = a::nameIt)
+                if (config.wakeName.isNotEmpty()) Link("Teach it my voice", if (config.wakeTaught.isEmpty()) "Say \"Hey $called\" 3 times, so it knows how you say it" else "It knows how you say \"Hey $called\". Do it again if it misses you.", if (config.wakeTaught.isEmpty()) "Start" else "Again", urgent = config.wakeTaught.isEmpty(), onClick = a::teachIt)
+            }
             else if (extra != null) SettingRow("Hey Dashscape", "One extra download of ${extra.megabytes} MB") {
                 if (extra.busy) PillButton("${((extra.part ?: 0f) * 100).toInt()}%", onClick = a::getWake) else PillButton("Download", icon = Icon.Save, primary = true, onClick = a::getWake)
             }
@@ -435,7 +452,10 @@ private fun TalkPage(config: HelmConfig, access: Access, a: SettingsActions) {
             ToggleRow("Call without a second tap", "Emergency numbers always wait for your tap", config.callNow, onChange = a::allowCalls)
             Pick("I speak", Language.entries.map { it to if (it == Language.Auto) "Same as the screen" else it.label }, config.talkIn) { l -> a.change { it.copy(talkIn = l) } }
         }
-        Group { Fold("Who hears you",
+        Group { if (BuildConfig.PLAY) Fold("Who hears you",
+            "What you say after you tap goes to the speech service on this unit, usually Google's, which may use the internet. Dashscape works out the meaning by itself and keeps nothing.",
+            "A voice button on the steering wheel works too, if your unit lets you choose Dashscape for it.",
+        ) else Fold("Who hears you",
             "\"Hey Dashscape\" keeps the microphone on, and Android shows its sign for that. The sound never leaves this unit and nothing is kept.",
             "What you say after it goes to the speech service on this unit, usually Google's, which may use the internet. Dashscape works out the meaning by itself and keeps nothing.",
             "A voice button on the steering wheel works too, if your unit lets you choose Dashscape for it.",
@@ -444,6 +464,9 @@ private fun TalkPage(config: HelmConfig, access: Access, a: SettingsActions) {
         Group("Things you can say") { Butler.HINTS.forEach { h -> Plain("“" + Words.tr(h) + "”", t().body(21.sp), Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), maxLines = 2) } }
     }
 }
+
+/** Google Play wants it inside the app too. */
+private const val PRIVACY = "dashscape.pages.dev/privacy"
 
 @Composable
 private fun SystemPage(config: HelmConfig, access: Access, a: SettingsActions, update: Update?, version: String) {
@@ -470,14 +493,18 @@ private fun SystemPage(config: HelmConfig, access: Access, a: SettingsActions, u
         }
     }) {
         Group("Your unit") {
-            Link("Sound", null, "Open", onClick = a::openSound)
+            Link("The unit's own sound screen", null, "Open", onClick = a::openSound)
             Link("Car settings", null, "Open", onClick = a::openCarSettings)
             Link("Android settings", null, "Open", onClick = a::openAndroidSettings)
         }
         Group("Dashscape") {
             Link("Setup guide", null, "Start", onClick = a::rerunSetup)
-            ToggleRow("Update by itself", "Looks at github.com and downloads the new one, about 3 MB. You tap once to install it.", config.updateNews) { v -> a.change { it.copy(updateNews = v) } }
-            if (version.isNotEmpty()) Link(Words.tr("Version") + " " + version, when {
+            if (BuildConfig.PLAY) {
+                val web = androidx.compose.ui.platform.LocalUriHandler.current
+                Link("Privacy", PRIVACY, "Open") { runCatching { web.openUri("https://$PRIVACY/") } }
+            }
+            if (BuildConfig.PLAY) { if (version.isNotEmpty()) SettingRow(Words.tr("Version") + " " + version, null, plain = true) } else ToggleRow("Update by itself", "Looks at github.com and downloads the new one, about 3 MB. You tap once to install it.", config.updateNews) { v -> a.change { it.copy(updateNews = v) } }
+            if (!BuildConfig.PLAY && version.isNotEmpty()) Link(Words.tr("Version") + " " + version, when {
                 update != null -> Words.tr("Dashscape ${update.version} is out")
                 a.news == News.Latest -> Words.tr("This is the newest one")
                 a.news == News.NoInternet -> Words.tr("GitHub didn't answer. Dashscape keeps trying.")

@@ -25,7 +25,7 @@ class TalkTest {
 
     @Test fun music() = check(
         "play Sindoor Se" to Play("Sindoor Se"), "Hey Dashscape, please play Kesariya." to Play("Kesariya"), "Play some songs by Arijit Singh" to Play("Arijit Singh"),
-        "play the song Tum Hi Ho on Spotify" to Play("Tum Hi Ho"), "Sindoor Se bajao" to Play("Sindoor Se"), "Kesariya gana chalao" to Play("Kesariya"), "Arijit Singh ke gane lagao" to Play("Arijit Singh"),
+        "play the song Tum Hi Ho on Spotify" to Play("Tum Hi Ho on Spotify"), "Sindoor Se bajao" to Play("Sindoor Se"), "Kesariya gana chalao" to Play("Kesariya"), "Arijit Singh ke gane lagao" to Play("Arijit Singh"),
         "सिंदूर से चलाओ" to Play("सिंदूर से"), "केसरिया गाना बजाओ" to Play("केसरिया"), "अरिजीत सिंह के गाने सुनाओ" to Play("अरिजीत सिंह"),
         "next song" to NextSong, "skip" to NextSong, "skip this song" to NextSong, "agla gana" to NextSong, "अगला गाना लगाओ" to NextSong, "gana badlo" to NextSong,
         "previous song" to LastSong, "pichla gana chalao" to LastSong, "पिछला गाना" to LastSong,

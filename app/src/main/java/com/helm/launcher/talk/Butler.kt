@@ -11,6 +11,7 @@ import com.helm.launcher.data.ThemeMode
 import com.helm.launcher.data.Words
 import com.helm.launcher.map.Guide
 import com.helm.launcher.map.Trek
+import com.helm.launcher.system.AppInfo
 import com.helm.launcher.system.Comms
 import com.helm.launcher.system.LinkState
 import com.helm.launcher.system.Obd
@@ -51,10 +52,14 @@ class Butler(private val k: Cockpit) {
     /** [readings] are the recogniser's guesses, best first. The first one that makes sense wins. */
     suspend fun handle(readings: List<String>, place: Boolean = false): Answer {
         val all = readings.map { it to Orders.all(it) }
-        val (said, orders) = all.firstOrNull { (_, o) -> o.none { it is Order.Unknown } } ?: all.firstOrNull() ?: return Answer("I didn't hear anything")
+        // "Open geo savan" makes sense too, but the reading with an app that is really there is the better one.
+        val (said, orders) = all.firstOrNull { (_, o) -> o.none { it is Order.Unknown || it is Order.Open && app(it.app) == null } } ?: all.firstOrNull { (_, o) -> o.none { it is Order.Unknown } } ?: all.firstOrNull() ?: return Answer("I didn't hear anything")
         // Asked "where to?", a bare name is the answer.
         if (place && orders.singleOrNull() is Order.Unknown && said.isNotBlank()) return go(said.trim())
         if (orders.none { it == Order.Yes || it == Order.No }) pending = null
+        // An app's name alone, or "open JioSaavn and play Kesariya".
+        if (orders.singleOrNull() is Order.Unknown) readings.firstNotNullOfOrNull { r -> k.allApps.firstOrNull { named(r, it) >= 0.9 } }?.let { k.launch(it); return Answer.None }
+        (orders.firstOrNull() as? Order.Open)?.let { o -> (orders.getOrNull(1) as? Order.Play)?.let { p -> musicApp(o.app)?.let { return play(p.what, it) } } }
         val answers = orders.map { run(it) }
         if (answers.size == 1) return answers[0]
         return Answer(answers.flatMap { it.lines }, answers.any { it.aloud }, answers.flatMap { it.picks }, answers.last().asks, answers.last().asksPlace)
@@ -108,7 +113,7 @@ class Butler(private val k: Cockpit) {
             }
             Answer.None
         }
-        is Order.Open -> Alike.find(o.app, k.allApps) { it.label }?.let { k.launch(it); Answer.None } ?: Answer("There is no app called ${o.app}", aloud = true)
+        is Order.Open -> app(o.app)?.let { k.launch(it); Answer.None } ?: Answer("There is no app called ${o.app}", aloud = true)
         is Order.Tell -> tell(o.fact)
         is Order.Paper -> {
             val now = System.currentTimeMillis()
@@ -137,11 +142,22 @@ class Butler(private val k: Cockpit) {
         )
     }
 
-    private fun play(what: String): Answer {
-        val known = Alike.find(what, k.songs()) { it.shortTitle }
+    private fun play(said: String, asked: AppInfo? = null): Answer {
+        // "Play JioSaavn" means the app, and "play Kesariya on JioSaavn" names both.
+        if (asked == null) k.musicApps.firstOrNull { named(said, it) >= 0.9 }?.let { k.launch(it); return Answer.None }
+        val both = if (asked != null) null else ON.find(said)?.let { m -> musicApp(m.groupValues[2])?.let { m.groupValues[1] to it } } ?: AT.find(said)?.let { m -> musicApp(m.groupValues[1])?.let { m.groupValues[2] to it } }
+        // An app that isn't here is still no part of the song's name.
+        val what = both?.first ?: ON.find(said)?.takeIf { it.groupValues[2].lowercase() in APPS }?.groupValues?.get(1) ?: said
+        val on = asked?.pkg ?: both?.second?.pkg
+        val known = Alike.find(what, k.songs().filter { it.pkg == (on ?: k.playerInUse ?: it.pkg) }) { it.shortTitle }
         if (known != null) { k.playSong(known); return Answer("Playing ${known.shortTitle}") }
-        return if (k.playWords(what)) Answer("Looking for ${cap(what)}") else Answer("There is no music app on this unit", aloud = true)
+        return if (k.playWords(what, on)) Answer("Looking for ${cap(what)}") else Answer("There is no music app on this unit", aloud = true)
     }
+
+    private fun named(said: String, app: AppInfo): Double = maxOf(Alike.score(said, app.label), if (NICK[app.pkg].orEmpty().any { Alike.sound(it) == Alike.sound(said) }) 1.0 else 0.0)
+    private fun best(said: String, all: List<AppInfo>) = all.map { it to named(said, it) }.filter { it.second >= 0.76 }.maxByOrNull { it.second }?.first
+    private fun app(said: String) = best(said, k.allApps)
+    private fun musicApp(said: String) = best(said, k.musicApps)
 
     /** A saved place, the parked car, or a recent place with exactly that name. */
     private fun known(where: String): Place? =
@@ -237,6 +253,15 @@ class Butler(private val k: Cockpit) {
     private fun cap(s: String) = s.trim().replaceFirstChar(Char::uppercase)
 
     companion object {
+        private val ON = Regex("^(.+) (?:on|in|from|using|with|pe|par|mein|me|se|पर|पे|में|से) (.+?)(?: app| ऐप)?$", RegexOption.IGNORE_CASE)
+        private val AT = Regex("^(.+?)(?: app| ऐप)? (?:pe|par|mein|me|se|पर|पे|में|से) (.+)$", RegexOption.IGNORE_CASE)
+        private val APPS = setOf("spotify", "youtube music", "youtube", "jiosaavn", "jio saavn", "saavn", "gaana", "wynk")
+        /** What the recogniser makes of names it doesn't know. */
+        private val NICK = mapOf(
+            "com.jio.media.jiobeats" to listOf("saavn", "savan", "sawan", "jio savan", "jio sawan", "geo savan", "geo sawan", "geo saavn", "jio seven", "jio 7", "geo seven", "jio music", "जियो सावन", "सावन"),
+            "com.google.android.apps.youtube.music" to listOf("yt music", "you tube music"),
+        )
+
         /** Shown while Dashscape listens and in Settings. */
         val HINTS = listOf(
             "Take me home", "Play Kesariya", "Call Mum", "Find a petrol pump", "Tell Mum when I'll reach", "Next song and volume 60", "Read my messages",

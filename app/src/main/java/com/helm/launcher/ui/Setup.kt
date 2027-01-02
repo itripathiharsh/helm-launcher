@@ -1,5 +1,6 @@
 package com.helm.launcher.ui
 
+import com.helm.launcher.BuildConfig
 import com.helm.launcher.data.Words
 import com.helm.launcher.data.Language
 import android.os.Build
@@ -105,7 +106,7 @@ private fun SwitchOn(config: HelmConfig, access: Access, actions: SettingsAction
         if (!access.mediaBlocked) add { Grant("Music, calls and messages", "Find Dashscape in the list and switch it on. What it reads stays on this unit.", access.media, actions::requestMedia) }
         add { Grant("Open Dashscape with the car", "Choose Dashscape, then Always. You can change back any time.", access.home, actions::requestHome) }
         if (Build.VERSION.SDK_INT >= 26) add { Grant("Appear on top", "Find Dashscape and switch it on. A small Dashscape button then brings you back from any other app.", access.onTop, actions::requestOnTop) }
-        add { Grant("Voice", "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Dashscape listens only after you tap, unless you switch on \"Hey Dashscape\" later.", access.mic, actions::requestMic) }
+        add { Grant("Voice", if (BuildConfig.PLAY) "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Dashscape listens only after you tap." else "Lets you say it: \"Take me home\", \"Play Kesariya\", \"Call Mum\". Dashscape listens only after you tap, unless you switch on \"Hey Dashscape\" later.", access.mic, actions::requestMic) }
         add { Grant("Screen brightness", "Lets Dashscape's slider dim every app, not just Dashscape.", access.brightness, actions::requestBrightness) }
         add { Grant("Weather", "Looks up the forecast for your rough position online.", config.weatherEnabled) { actions.change { it.copy(weatherEnabled = true) } } }
     }

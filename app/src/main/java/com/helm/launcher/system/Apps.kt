@@ -145,7 +145,7 @@ object HeadUnit {
     )
     val sound = listOf(
         "com.syu.eq", "com.spd.spdeq", "com.tw.eq", "com.nwd.audioset", "com.jancar.audiosettings", "com.hcn.autoeq", "com.qf.soundeffect",
-        "com.hzbhd.eq", "com.reglink.equalizer", "com.choiceway.dsp",
+        "com.hzbhd.eq", "com.hzbhd.ui.dsp", "com.reglink.equalizer", "com.choiceway.dsp",
     )
     val carSettings = listOf(
         "com.syu.settings", "com.dofun.carsetting", "com.xyauto.Settings", "com.jancar.settings", "com.hcn.autosetting", "com.qf.carsettings",

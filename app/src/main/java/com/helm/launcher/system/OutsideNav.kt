@@ -61,12 +61,13 @@ class OutsideNav(private val context: Context, private val scope: CoroutineScope
             ))
         }
         if (here) return
+        // The note that the route is starting stays up until it has, or until the other app is opened.
         curtain?.open()
-        _coming.value = null
         // Some apps only announce their turns once they are in the background. If still nothing comes, they are asking the driver something.
         if (arrives(navApp, old, 7_000)) return
         apps.toast("${apps.apps.value.firstOrNull { it.pkg == navApp }?.label ?: "The navigation app"} needs a look before it can start")
-        apps.launchPackage(navApp)
+        // Asked again, not just opened: that would land on its start page with the trip forgotten.
+        Navigate.to(apps, place, navApp)
     }
 
     private suspend fun arrives(pkg: String, old: NextTurn?, limit: Long): Boolean {

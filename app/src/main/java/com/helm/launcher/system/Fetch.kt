@@ -1,20 +1,22 @@
 package com.helm.launcher.system
 
+import com.helm.launcher.map.Net
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /** Something the driver can be told in plain words. */
 class Trouble(val text: String) : Exception(text)
@@ -59,18 +61,36 @@ class OneAtATime<T>(private val scope: CoroutineScope, private val state: Mutabl
 object Fetch {
     /** Fills [f] up to exactly [bytes]. What is there already from an earlier try stays, and only the rest is asked for. Call it off the main thread. */
     suspend fun into(f: File, url: String, bytes: Long, onPart: (Float) -> Unit) {
+        var lost = 0
+        while (true) {
+            val before = f.length()
+            try { return once(f, url, bytes, onPart) }
+            catch (e: Turned) { throw e }
+            catch (e: IOException) {
+                // A drop is normal in a car. Only when several tries in a row bring nothing at all is there no internet.
+                lost = if (f.length() > before) 1 else lost + 1
+                if (lost >= TRIES) throw e
+                delay(pause * lost)
+            }
+        }
+    }
+
+    /** The server answered, but not with the file, so asking again is no use. */
+    private class Turned(code: Int) : IOException("Answer $code")
+    private const val TRIES = 6
+    /** How long to wait after a drop, a little longer each time. */
+    @Volatile internal var pause = 2_000L
+    private val client by lazy { Net.client.newBuilder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
+
+    private suspend fun once(f: File, url: String, bytes: Long, onPart: (Float) -> Unit) {
         if (f.length() > bytes) f.delete()
         if (f.length() == bytes) return
-        val c = URL(url).openConnection() as HttpURLConnection
-        try {
-            c.connectTimeout = 15_000
-            c.readTimeout = 20_000
-            c.setRequestProperty("Accept-Encoding", "identity")
-            if (f.length() > 0) c.setRequestProperty("Range", "bytes=${f.length()}-")
-            val more = when (c.responseCode) { 206 -> true; 200 -> false; else -> throw IOException("Answer ${c.responseCode}") }
+        val ask = Request.Builder().url(url).header("Accept-Encoding", "identity").apply { if (f.length() > 0) header("Range", "bytes=${f.length()}-") }.build()
+        client.newCall(ask).execute().use { c ->
+            val more = when (c.code) { 206 -> true; 200 -> false; else -> throw Turned(c.code) }
             var got = if (more) f.length() else 0L
             var told = 0f
-            c.inputStream.use { s ->
+            c.body!!.byteStream().use { s ->
                 FileOutputStream(f, more).use { out ->
                     val b = ByteArray(64 * 1024)
                     while (true) {
@@ -88,7 +108,7 @@ object Fetch {
                 }
             }
             if (got < bytes) throw IOException("Cut short")
-        } finally { c.disconnect() }
+        }
     }
 
     fun sum(f: File): String {

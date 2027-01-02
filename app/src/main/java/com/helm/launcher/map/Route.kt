@@ -148,29 +148,40 @@ class Guide(val route: Route, private val hindi: () -> Boolean = { false }) {
     }
 }
 
+/** Best first. When there are none, [trouble] says why. */
+class Ways(val routes: List<Route>, val trouble: Trouble? = null)
+
 /**
  * OSRM and Valhalla: open-source routing on OpenStreetMap data. OSRM is quicker; Valhalla can keep off toll roads.
  * Each address is one constant, so a private server can take over.
  */
 object Router {
     private const val SERVER = "https://router.project-osrm.org"
+    val hosts = listOf("photon.komoot.io", "router.project-osrm.org", "tiles.openfreemap.org")
+
+    /** Gets the connection ready while the driver is still typing. */
+    suspend fun warm() { withContext(Dispatchers.IO) { Http.get("$SERVER/") } }
+
     private const val NO_TOLLS = "https://valhalla1.openstreetmap.de"
 
-    /** Best first. Empty when there is no route or no internet. */
-    suspend fun find(from: LatLng, heading: Float?, dest: Place, vias: List<Place> = emptyList(), avoidTolls: Boolean = false): List<Route> {
+    suspend fun find(from: LatLng, heading: Float?, dest: Place, vias: List<Place> = emptyList(), avoidTolls: Boolean = false): Ways {
         val stops = vias + dest
-        if (stops.any { it.lat == null || it.lon == null }) return emptyList()
+        if (stops.any { it.lat == null || it.lon == null }) return Ways(emptyList(), Trouble.Refused)
         return withContext(Dispatchers.IO) {
-            val free = if (!avoidTolls) null else ask(tollFree(from, heading, stops)) { valhalla(it, dest, vias) }
+            val free = if (!avoidTolls) null else ask(tollFree(from, heading, stops)) { valhalla(it, dest, vias) }.takeIf { it.trouble == null }
             free ?: osrm(from, stops).let { url ->
                 // The way the car points matters: without it a route may start with a U-turn. If no road matches, ask again without.
                 val hint = heading?.let { "&bearings=${it.roundToInt().mod(360)},60" + ";".repeat(stops.size) }
-                hint?.let { h -> ask(url + h) { osrm(it, dest, vias) } } ?: ask(url) { osrm(it, dest, vias) }
-            }.orEmpty()
+                hint?.let { h -> ask(url + h) { osrm(it, dest, vias) } }?.takeIf { it.trouble != Trouble.Refused } ?: ask(url) { osrm(it, dest, vias) }
+            }
         }
     }
 
-    private fun ask(url: String, read: (String) -> List<Route>) = Http.get(url)?.let { b -> runCatching { read(b.decodeToString()) }.getOrNull() }?.ifEmpty { null }
+    private suspend fun ask(url: String, read: (String) -> List<Route>): Ways {
+        val r = Net.soon(url)
+        val routes = r.body?.let { b -> runCatching { read(b.decodeToString()) }.getOrNull() }.orEmpty()
+        return Ways(routes, if (routes.isEmpty()) r.trouble ?: Trouble.Refused else null)
+    }
 
     private fun osrm(from: LatLng, stops: List<Place>): String {
         val points = stops.joinToString("") { String.format(Locale.ROOT, ";%.5f,%.5f", it.lon, it.lat) }
@@ -350,6 +361,9 @@ data class Found(val place: Place, val detail: String, val meters: Double?)
 object Search {
     private const val SERVER = "https://photon.komoot.io"
 
+    /** Gets the connection ready while the driver is still typing. */
+    suspend fun warm() { withContext(Dispatchers.IO) { Http.get("$SERVER/status") } }
+
     suspend fun find(text: String, near: LatLng?): List<Found>? {
         val here = near?.let { String.format(Locale.ROOT, "&lat=%.3f&lon=%.3f", it.lat, it.lon) }.orEmpty()
         return ask("$SERVER/api/?limit=10&q=${Uri.encode(text)}$here", near)
@@ -363,7 +377,7 @@ object Search {
     suspend fun at(p: LatLng): String? = ask(String.format(Locale.ROOT, "%s/reverse?lat=%.5f&lon=%.5f&limit=1", SERVER, p.lat, p.lon), null)?.firstOrNull()
         ?.let { f -> listOf(f.place.name, f.detail).filter { it.isNotBlank() }.joinToString(", ") }
 
-    private suspend fun ask(url: String, near: LatLng?) = withContext(Dispatchers.IO) { Http.get(url)?.let { runCatching { parse(it.decodeToString(), near) }.getOrNull() } }
+    private suspend fun ask(url: String, near: LatLng?) = withContext(Dispatchers.IO) { Net.soon(url).body?.let { runCatching { parse(it.decodeToString(), near) }.getOrNull() } }
 
     fun parse(text: String, near: LatLng?): List<Found> {
         val list = JSONObject(text).getJSONArray("features")

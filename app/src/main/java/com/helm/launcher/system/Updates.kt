@@ -45,7 +45,7 @@ class Updates(
     private val home = File(context.noBackupFilesDir, "update")
     val installed: String = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
 
-    private val _found = MutableStateFlow(prefs.getString("release", null)?.let { newer(it, installed) })
+    private val _found = MutableStateFlow(prefs.getString("release", null)?.takeUnless { BuildConfig.PLAY }?.let { newer(it, installed) })
     val found: StateFlow<Update?> = _found.asStateFlow()
 
     private val _news = MutableStateFlow(News.None)
@@ -82,6 +82,7 @@ class Updates(
     }
 
     private fun fetch() {
+        if (BuildConfig.PLAY) return
         val u = _found.value?.takeIf { it.direct } ?: return
         downloads.start(Getting(part = 0f)) { tell ->
             try {
@@ -115,6 +116,7 @@ class Updates(
 
     /** Dashscape closes when this works. */
     fun install() {
+        if (BuildConfig.PLAY) return
         val u = _found.value ?: return
         if (!_getting.value.ready || _getting.value.installing) return
         due = false
@@ -149,6 +151,7 @@ class Updates(
 
     /** Called every minute while Dashscape is open. */
     fun tick() {
+        if (BuildConfig.PLAY) return
         if (!wanted()) { if (!byHand) _found.value = null; return }
         val since = System.currentTimeMillis() - prefs.getLong("at", 0L)
         if (since !in 0..EVERY) check()
@@ -159,6 +162,7 @@ class Updates(
 
     /** Looks now. [hand]: the driver asked for it. */
     fun check(hand: Boolean = false) {
+        if (BuildConfig.PLAY) return
         if (_news.value == News.Looking || !hand && clock() - asked < AGAIN) return
         if (hand) { byHand = true; held = false; fetched = NEVER }
         asked = clock()

@@ -83,6 +83,7 @@ class WakePackTest {
         executor = threads
         start()
     }
+    @org.junit.Before fun hurry() { Fetch.pause = 1 }
     @After fun stop() { hold?.countDown(); scope.cancel(); server.stop(0); threads.shutdownNow(); home.deleteRecursively(); updates.deleteRecursively() }
 
     private fun wake(p: Pack? = pack()) = WakePack(context, scope, "http://127.0.0.1:${server.address.port}/", p)
@@ -102,10 +103,15 @@ class WakePackTest {
 
     @Test fun aLostConnectionCarriesOnWhereItStopped() {
         val w = wake(); cutAfter = 100_000
-        assertTrue(w.finish().trouble!!.startsWith("The download stopped")); assertFalse(w.state.value.ready)
+        assertTrue("by itself, however often it drops", w.finish().ready)
+        assertEquals(listOf(null) + (100_000 until good.size step 100_000).map { "bytes=$it-" }, asked.toList())
+    }
+
+    @Test fun withoutAnyInternetItSaysSoAndCarriesOnLater() {
+        cutAfter = 0
+        assertTrue(wake().finish().trouble!!.startsWith("The download stopped")); assertEquals("six tries that bring nothing", 6, asked.size)
         cutAfter = Int.MAX_VALUE
         assertTrue(wake().finish().ready)
-        assertEquals(listOf(null, "bytes=100000-"), asked.toList())
     }
 
     @Test fun anotherFileIsNeverUsed() {
@@ -259,10 +265,10 @@ class WakePackTest {
     }
 
     @Test fun aBrokenUpdateIsNeverInstalled() {
-        val u = update(); cutAfter = 100_000
-        assertTrue(u.finish().trouble!!.startsWith("The download stopped"))
-        cutAfter = Int.MAX_VALUE
-        assertTrue(u.finish().ready); assertEquals(listOf(null, "bytes=100000-"), asked.toList())
+        val u = update(); cutAfter = 0
+        assertTrue(u.finish().trouble!!.startsWith("The download stopped")); asked.clear()
+        cutAfter = 100_000
+        assertTrue(u.finish().ready); assertEquals(listOf(null, "bytes=100000-", "bytes=200000-"), asked.toList()); cutAfter = Int.MAX_VALUE
         assertTrue("another file than GitHub's", update(sum = "00").finish().let { !it.ready && it.trouble!!.contains("one piece") })
         assertEquals(0, updates.listFiles().orEmpty().size)
         assertFalse("not a newer Dashscape", update(fits = false).finish().ready)
